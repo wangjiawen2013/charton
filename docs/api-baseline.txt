@@ -418,6 +418,7 @@ src/lib.rs	pub mod render;
 src/lib.rs	pub mod scale;
 src/lib.rs	pub mod spec;
 src/lib.rs	pub mod stats;
+src/lib.rs	pub mod terminal;
 src/lib.rs	pub mod theme;
 src/lib.rs	pub mod transform;
 src/lib.rs	pub mod visual;
@@ -808,6 +809,13 @@ src/spec/validate/mod.rs	pub use channels::{MarkRequirements, mark_requirements}
 src/spec/validate/mod.rs	pub use data::validate_with_data;
 src/stats/kde.rs	pub enum BandwidthType {
 src/stats/kde.rs	pub enum KernelType {
+src/terminal.rs	pub const fn name(self) -> &'static str {
+src/terminal.rs	pub enum InlineStyle {
+src/terminal.rs	pub fn frame_for(
+src/terminal.rs	pub fn inline_scale(
+src/terminal.rs	pub fn parse(s: &str) -> Result<Self, String> {
+src/terminal.rs	pub fn write_to<W: Write>(&self, out: &mut W) -> std::io::Result<()> {
+src/terminal.rs	pub struct Frame {
 src/theme.rs	pub const fn is_dark(&self) -> bool {
 src/theme.rs	pub const fn is_dark(self) -> bool {
 src/theme.rs	pub const fn with_auto_tick_count(mut self) -> Self {

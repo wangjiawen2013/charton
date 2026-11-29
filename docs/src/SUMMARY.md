@@ -17,6 +17,7 @@
 - [Nushell Plugin Internals](ecosystem/nushell_internals.md)
 
 # Concepts & Philosophy
+- [One Vocabulary Across Surfaces](concepts/vocabulary.md)
 - [The Charton Mental Model](concepts/mental_model.md)
 - [The Layer Pipeline](concepts/grammar_pipeline.md)
 - [Design Rules: Marks, Tiers & Statistical Atoms](concepts/design_rules.md)

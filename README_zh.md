@@ -17,7 +17,11 @@
   <i>标准组件 — 无限图表</i>
 </p>
 
-Charton 是一个高性能绘图引擎，把图形语法（Grammar of Graphics）带到了 Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命令、Nushell 管道或 MCP 工具调用来描述一张图，并输出为 SVG、PNG 或 PDF。每个入口共享同一套图表模型、比例尺和样式，因此同一张图无论用哪种方式构建，结果都一致。
+Charton 是一个高性能绘图引擎，把图形语法（Grammar of Graphics）带到了
+Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命令、Nushell
+管道或 MCP 工具调用来描述一张图，并输出为 SVG、PNG 或 PDF，或直接在终端中
+显示。每个入口共享同一套图表模型、比例尺和样式，因此同一张图无论用哪种方式
+构建，结果都一致。
 
 它的 API 灵感来自 [Altair](https://altair-viz.github.io/)，并用 [Polars](https://github.com/pola-rs/polars) 做快速数据处理。它也能通过 evcxr_jupyter 在 Notebook 中运行，通过 WebAssembly 在浏览器中运行，并通过 wgpu 在 GPU 上渲染。
 
@@ -104,34 +108,43 @@ chart!(x, y)?
 
 ```sh
 charton plot points.csv --mark point --x x --y y -o scatter.svg
+charton plot points.csv --mark point --x x --y y --inline
 ```
 
-单个静态二进制，提供 `plot`、`render`、`validate` 和 `schema`，可读取 CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。→ [CLI README](charton-cli/README.md)
+单个静态二进制，提供 `plot`、`render`、`validate`、`schema` 和 `mcp`，可读取
+CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。加上 `--inline`
+即可直接在终端里显示图表，不再写文件；`--inline-style` 可选 `halfblock`、
+`iterm2`、`kitty` 或 `sixel`。→ [CLI README](charton-cli/README.md)
 
 ### Nushell 插件
 
 ```nu
 open points.csv | charton point -x x -y y -o scatter.svg
+open points.csv | charton point -x x -y y
 ```
 
-用 `plugin add` 注册一次，再用 `plugin use charton` 加载。→ [插件 README](nu_plugin_charton/README.md)
+第一条命令保存图片，第二条直接在终端中显示。用 `plugin add` 注册一次，再用
+`plugin use charton` 加载。→ [插件 README](nu_plugin_charton/README.md)
 
 ### MCP 服务
 
-在 MCP 客户端里指向一个数据目录：
+在 MCP 客户端里指向服务端允许工作的目录：
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--data-dir", "/home/you/data"]
+      "args": ["mcp", "--root", "/home/you/data"]
     }
   }
 }
 ```
 
-连接后，Agent 可以用七个工具分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，加上 `--allow-write`。→ [CLI README](charton-cli/README.md)
+Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
+Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用七个工具
+分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，
+加上 `--allow-write`。→ [CLI README](charton-cli/README.md)
 
 ## Rust 库详解
 
@@ -152,6 +165,7 @@ charton = { version = "0.9", features = ["parallel"] }     # 多线程数据处�
 charton = { version = "0.9", features = ["geo"] }          # 地理坐标支持
 charton = { version = "0.9", features = ["spec"] }         # JSON 图表文档（CLI/MCP 使用的格式）
 charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch 数据接入
+charton = { version = "0.9", features = ["terminal"] }     # 终端协议（与 "png" 一起用于图表栅格化）
 ```
 
 ### 从宏到生产级 API

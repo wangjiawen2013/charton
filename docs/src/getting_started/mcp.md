@@ -11,9 +11,13 @@ JSON-RPC exchange, and the limits — is the
 This chapter is the design behind it.
 
 ```bash
-charton mcp --data-dir ./data               # read-only
-charton mcp --data-dir ./data --allow-write # export_spec may write inside it
+charton mcp --root ./data               # read-only
+charton mcp --root ./data --allow-write # export_spec may write inside it
 ```
+
+`--root` is the one region of the file system the server may touch. Every path a
+tool is handed — a CSV to profile, a spec to render, a file to export — is
+resolved against it.
 
 Add it to a client the way any stdio server is added:
 
@@ -22,11 +26,17 @@ Add it to a client the way any stdio server is added:
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--data-dir", "/home/you/data"]
+      "args": ["mcp", "--root", "/home/you/data"]
     }
   }
 }
 ```
+
+In Pi this goes in `.pi/mcp.json` for one project or
+`~/.pi/agent/mcp.json` for every project. `pi mcp add -l charton -- charton mcp
+--root ./data` writes the project file for you (drop `-l` for the user file).
+Claude Code and other MCP clients use the same `mcpServers` entry — only the
+file name changes.
 
 ## The loop
 
@@ -66,9 +76,9 @@ auditable:
 | `render_spec` | SVG as text, or PNG as an image; problems replace the chart. |
 | `export_spec` | Write the validated document; needs `--allow-write`. |
 
-`spec` is either the document itself or a path inside the data directory. In the
+`spec` is either the document itself or a path inside the root directory. In the
 server, every path — including a spec's own `data.url` — is resolved against
-`--data-dir`, not against the document file.
+`--root`, not against the document file.
 
 ## Two error layers
 
@@ -84,8 +94,8 @@ server, every path — including a spec's own `data.url` — is resolved against
 These are not configurable in spirit: they are the reason a server is safe to run
 at all.
 
-- **One data directory.** Every path is joined to `--data-dir` and canonicalised
-  before the check; `../` and symlinks cannot climb out.
+- **One root.** Every path is joined to `--root` and canonicalised before the
+  check; `../` and symlinks cannot climb out.
 - **Read-only by default.** `export_spec` refuses unless the server was started
   with `--allow-write`, and never creates directories.
 - **Limits.** 64 MiB per input file, 32 MiB per output.

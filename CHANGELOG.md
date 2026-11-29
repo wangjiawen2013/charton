@@ -8,6 +8,14 @@ predate this file.
 
 ### Added
 
+- **`charton-cli` can draw a chart in the terminal.** `charton plot` and
+  `charton render` accept `--inline` (draw instead of writing the default
+  `chart.svg`), `--inline-style halfblock|iterm2|kitty|sixel` (implies
+  `--inline`), and `--force-inline` for a pipe or redirect; `-o` still writes a
+  file alongside the terminal chart. The protocol encoders now live in the
+  library as `charton::terminal` behind the `terminal` feature, so the CLI and
+  the Nushell plugin draw the same frame, and `CHARTON_INLINE_STYLE` selects the
+  protocol in both front-ends.
 - **View composition: several charts on one page.** `Composition` places
   independent views on a grid of tracks — `Composition::grid(rows, columns)`, or
   the `hconcat` / `vconcat` shorthands — sized with `with_column_width` /
@@ -145,6 +153,27 @@ predate this file.
 
 ### Changed
 
+- **The CLI and the Nushell plugin spell a channel the same way: as a column.**
+  `--size` and `--shape` name a column in both front-ends, which is what
+  `encoding.size.field` and `encoding.shape.field` mean in a document; a fixed
+  value takes the `--mark-` prefix (`--mark-size 8`, `--mark-shape square`), the
+  family `--mark-color` and `--mark-width` already used. The plugin's
+  `--size-by` / `--shape-by` are gone: the channel flag is `--size` / `--shape`,
+  and a layer record says `size: <column>` instead of `size_by`. The old names
+  meant the opposite of the CLI's, so a habit carried across front-ends produced
+  a confusing "expected a number" error rather than a chart.
+- **`charton mcp --data-dir` is now `charton mcp --root`.** The directory is not
+  where the data lives and not where the images go: it is the one region of the
+  file system the server may touch, and every path a tool is handed resolves
+  against it. Naming it after the input hid the output half and collided with
+  `validate --data`, which really does mean a table.
+- **Five short flags mean the same thing in the CLI and the plugin.** `-x`, `-y`,
+  `-c` (`--color`), `-o` (`--output`) and `-t` (`--title`) are the five a person
+  types most; everything else is long-only in both, so `-o` is no longer the one
+  arbitrary short flag in `charton` and a letter can be learned once.
+- **`--mark` accepts the hyphenated mark names as a hidden alias**, so
+  `density-2d` works next to the document's `density_2d`. The canonical spelling
+  stays the document's, and the help lists only that.
 - The raster export plan and the pixel-buffer pipeline moved into the raster
   backend (`RasterPlan`, `render_document`), so a composition and a single chart
   cannot disagree about supersampling or background fill.

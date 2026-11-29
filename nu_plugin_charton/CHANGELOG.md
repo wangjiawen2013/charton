@@ -7,6 +7,22 @@ neither is implied by the plugin's own version number. Releases are tagged
 
 ## [Unreleased]
 
+### Changed
+
+- **The inline encoders moved to the library.** Half-block, iTerm2, Kitty and
+  Sixel framing now live in `charton::terminal` (the `terminal` feature), which
+  the CLI also uses. The plugin's flags, defaults and on-screen behaviour are
+  unchanged; the two front-ends can no longer drift apart.
+- **A channel flag names a column, as it does in the CLI.** `--size` and
+  `--shape` are fields (bubble size, shape by category); a fixed value is
+  `--mark-size` / `--mark-shape`, beside the existing `--mark-color` and
+  `--mark-width`. `--size-by` and `--shape-by` are gone, and a `--layer` record
+  writes `size: <column>` / `shape: <column>` instead of `size_by` / `shape_by`.
+  A fixed size in a layer still lives in its `style` record (`style: {size: 8}`),
+  so the rule holds at both levels: bare name = channel, `style` = constant.
+- **The same five short flags as the CLI**: `-x`, `-y`, `-c`, `-o`, `-t`. Nothing
+  else takes a short form, in either front-end, so a letter means one thing.
+
 ### Added
 
 - **`charton render` draws a JSON chart document.** The document is the same

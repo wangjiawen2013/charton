@@ -30,7 +30,7 @@ exclude = [
 # the docs.rs builder, which would break the whole docs build. Add it here only
 # after a local `cargo doc --all-features` proves it builds in time.
 [package.metadata.docs.rs]
-features = ["png", "pdf", "geo", "arrow", "parallel", "spec"]
+features = ["png", "pdf", "geo", "arrow", "parallel", "spec", "terminal"]
 
 [features]
 default = []
@@ -52,6 +52,12 @@ png = ["raster"] # png is an alias of raster
 # who build charts with types never pay for serde/schemars, exactly like the
 # `load_polars_df!` macro keeps polars out of the dependency graph.
 spec = ["dep:serde", "dep:serde_json", "dep:schemars", "dep:serde_path_to_error"]
+
+# Enables `charton::terminal`: PNG bytes → Kitty / iTerm2 / Sixel / truecolor
+# half-blocks. The feature is transport-only, so pair it with `png` when the
+# PNG comes from `LayeredChart::to_png`. The CLI and the Nushell plugin share
+# these encoders, so a chart looks the same however it reaches the terminal.
+terminal = ["dep:base64", "dep:png", "dep:icy_sixel"]
 
 # Enables lightweight GPU-accelerated rendering for large datasets via wgpu.
 wgpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster"]
@@ -86,6 +92,11 @@ serde_path_to_error = { version = "0.1", optional = true }
 wgpu = { version = "29", optional = true }
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
 pollster = { version = "0.4", optional = true }
+# Terminal inline rendering. `png` is referenced with `dep:` so it does not
+# collide with the `png` *feature* above (which enables the raster backend).
+png = { version = "0.18", optional = true }
+base64 = { version = "0.22", optional = true }
+icy_sixel = { version = "0.7.0", optional = true }
 
 # --- WASM32 Target Specific Dependencies ---
 # Leveraged only when targeting WebAssembly; provides full access to browser DOM and Canvas APIs without impacting desktop builds.

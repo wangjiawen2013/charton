@@ -24,7 +24,9 @@ pub enum Exit {
 
 impl Exit {
     /// The code as the process exit status.
-    #[must_use]
+    ///
+    /// No `#[must_use]` here: `ExitCode` has carried its own since Rust 1.100,
+    /// and marking the function again is `clippy::double_must_use`.
     pub fn code(self) -> ExitCode {
         ExitCode::from(self as u8)
     }

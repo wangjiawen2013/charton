@@ -17,7 +17,12 @@
   <i>standard blocks — limitless charts</i>
 </p>
 
-Charton is a high-performance plotting engine that brings a grammar of graphics to Rust, the shell, and AI agents. Describe a chart in Rust code, as a JSON document, from the command line, in a Nushell pipeline, or through an MCP tool call — and render it to SVG, PNG, or PDF. Every interface shares the same chart model, scales, and styling, so a chart looks the same no matter where you build it.
+Charton is a high-performance plotting engine that brings a grammar of graphics
+to Rust, the shell, and AI agents. Describe a chart in Rust code, as a JSON
+document, from the command line, in a Nushell pipeline, or through an MCP tool
+call — and render it to SVG, PNG, or PDF, or draw it inline in the terminal.
+Every interface shares the same chart model, scales, and styling, so a chart
+looks the same no matter where you build it.
 
 Its API is inspired by [Altair](https://altair-viz.github.io/), with [Polars](https://github.com/pola-rs/polars) for fast data processing. It also runs in Jupyter through evcxr_jupyter, in the browser through WebAssembly, and on the GPU through wgpu.
 
@@ -104,34 +109,47 @@ The `chart!` macro is the shortest path. For production pipelines, use `Chart::b
 
 ```sh
 charton plot points.csv --mark point --x x --y y -o scatter.svg
+charton plot points.csv --mark point --x x --y y --inline
 ```
 
-A single static binary with `plot`, `render`, `validate`, and `schema`. It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. → [CLI README](charton-cli/README.md)
+A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
+It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. Add
+`--inline` to draw the chart in the terminal instead of writing a file;
+`--inline-style` picks `halfblock`, `iterm2`, `kitty`, or `sixel`.
+→ [CLI README](charton-cli/README.md)
 
 ### Nushell plugin
 
 ```nu
 open points.csv | charton point -x x -y y -o scatter.svg
+open points.csv | charton point -x x -y y
 ```
 
-Register the plugin once with `plugin add`, then load it with `plugin use charton`. → [Plugin README](nu_plugin_charton/README.md)
+The first command saves an image; the second draws it in the terminal. Register
+the plugin once with `plugin add`, then load it with `plugin use charton`.
+→ [Plugin README](nu_plugin_charton/README.md)
 
 ### MCP server
 
-Point your MCP client at a data directory:
+Point your MCP client at the directory the server is allowed to work in:
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--data-dir", "/home/you/data"]
+      "args": ["mcp", "--root", "/home/you/data"]
     }
   }
 }
 ```
 
-Once connected, the agent has seven tools to profile the data, write a chart document, validate it, and render it — without running generated code. Add `--allow-write` if it should also save documents. → [CLI README](charton-cli/README.md)
+Pi reads this entry from `.pi/mcp.json` in the project (or
+`~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
+same `mcpServers` shape. Once connected, the agent has seven tools to profile
+the data, write a chart document, validate it, and render it — without running
+generated code. Add `--allow-write` if it should also save documents.
+→ [CLI README](charton-cli/README.md)
 
 ## The Rust library
 
@@ -152,6 +170,7 @@ charton = { version = "0.9", features = ["parallel"] }     # Multi-threaded data
 charton = { version = "0.9", features = ["geo"] }          # Enable geospatial coordinate support
 charton = { version = "0.9", features = ["spec"] }         # JSON chart documents (the format used by the CLI/MCP)
 charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch ingestion
+charton = { version = "0.9", features = ["terminal"] }     # Terminal protocols (pair with "png" to rasterize a chart)
 ```
 
 ### From macros to production API

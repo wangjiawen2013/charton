@@ -4,6 +4,7 @@ mod cli;
 mod commands;
 mod errors;
 mod exit;
+mod inline;
 mod input;
 mod mcp;
 mod output;

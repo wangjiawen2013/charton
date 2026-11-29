@@ -18,6 +18,9 @@ renders a bar chart, and draws it inline in the terminal.
 > This chapter is the conceptual overview. The complete flag/config reference
 > lives in the plugin's own
 > [`README`](https://github.com/wangjiawen2013/charton/blob/main/nu_plugin_charton/README.md).
+> The naming rules those flags follow — a channel flag is a column, five short
+> flags shared with the CLI — are in
+> [One Vocabulary Across Surfaces](../concepts/vocabulary.md).
 > The non-obvious engineering — process model, inline protocols, resolution
 > fitting, protocol versioning — is covered in
 > [Nushell Plugin Internals](nushell_internals.md).

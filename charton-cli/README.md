@@ -19,10 +19,12 @@ This installs the `charton` binary.
 
 ```sh
 charton plot sales.csv --mark line --x month --y revenue -o revenue.svg
+charton plot sales.csv --mark line --x month --y revenue --inline
 ```
 
-`charton plot --help` prints the exact flags for the installed build. The rest of
-this README is the complete usage.
+The first command saves an image; the second draws the same chart in the
+terminal. `charton plot --help` prints the exact flags for the installed build.
+The rest of this README is the complete usage.
 
 ## Commands
 
@@ -41,20 +43,33 @@ charton mcp [OPTIONS]              # the MCP server for agents
 | Flag | Meaning |
 |---|---|
 | `--mark <MARK>` | What to draw. Defaults to `point`. |
-| `--x <COLUMN>` | Horizontal position. |
-| `--y <COLUMN>` | Vertical position. |
+| `-x, --x <COLUMN>` | Horizontal position. |
+| `-y, --y <COLUMN>` | Vertical position. |
 | `--y2 <COLUMN>` | Far end of a vertical span (`rule`, floating `bar` bodies). |
-| `--color <COLUMN>` | Colour / grouping channel. |
-| `--size <COLUMN>` | Mark size (points). |
-| `--shape <COLUMN>` | Mark shape (points). |
+| `-c, --color <COLUMN>` | Colour / grouping channel. |
+| `--size <COLUMN>` | Column that drives mark size. |
+| `--shape <COLUMN>` | Column that drives mark shape. |
 | `--text <COLUMN>` | Label text (`text`). |
 | `--path-group <COLUMN>` | Groups rows into one path or polygon. |
 | `--z <COLUMN>` | Surface height, for `--mark contour`. |
-| `--title <TEXT>` | Chart title. |
+| `-t, --title <TEXT>` | Chart title. |
 | `--description <TEXT>` | Accessible description. |
 | `--emit-spec <FILE>` | Write the equivalent document (`-` for stdout). |
-| `-o, --output <FILE>` | Output image; defaults to `chart.svg`. |
+| `-o, --output <FILE>` | Output file; without `-o` and `--inline`, defaults to `chart.svg`. |
 | `--force` | Overwrite existing files. |
+| `--inline` | Draw the chart in the terminal; no default file is written. |
+| `--inline-style <STYLE>` | `halfblock` (default), `iterm2`, `kitty` or `sixel`; implies `--inline`. |
+| `--force-inline` | Draw inline even when stdout is not a terminal; implies `--inline`. |
+
+Every encoding flag names a **column**, exactly as `encoding.<channel>.field`
+does in a document; there is no flag that makes an encoding a fixed value. That
+is the whole rule, and the Nushell plugin follows it too (`charton point --size
+price` means the same thing as `charton plot --size price`).
+
+Five flags take a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`)
+and `-t` (`--title`) — and they are the same five letters in the plugin.
+Everything else is long-only, so a short letter can be looked up once and
+remembered.
 
 `--mark` accepts both namespaces:
 
@@ -95,10 +110,12 @@ The document names its data:
 
 ```sh
 charton render chart.json -o report.svg
+charton render chart.json --inline --inline-style kitty
 cat data.csv | charton render chart.json -o report.svg   # if data.url is "-"
 ```
 
-`render` has no `--data`: the document is the single source of truth.
+`render` has no `--data`: the document is the single source of truth. It accepts
+the same `--inline` flags as `plot`.
 
 ### `validate` — check before you draw
 
@@ -143,24 +160,39 @@ same schema the `$schema` URL names.
 ### `mcp` — agents
 
 ```sh
-charton mcp --data-dir ./data
+charton mcp --root ./data
 ```
 
-A stdio [MCP](https://modelcontextprotocol.io) server. `--data-dir` is the only
-directory the tools may read; `--allow-write` lets `export_spec` write inside it.
-The complete tool and protocol reference is below. Add it to a client like any
-other local server:
+A stdio [MCP](https://modelcontextprotocol.io) server. `--root` is the one
+directory the tools are confined to: every path a tool is given resolves against
+it, reading is allowed inside it, and `--allow-write` lets `export_spec` write
+inside it too. The complete tool and protocol reference is below.
+
+For Pi, put the server in `.pi/mcp.json` in the project (or in
+`~/.pi/agent/mcp.json` to use it everywhere). A project file is read after the
+project is trusted.
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--data-dir", "/home/you/data"]
+      "args": ["mcp", "--root", "/home/you/data"]
     }
   }
 }
 ```
+
+Or add it from the shell:
+
+```sh
+pi mcp add -l charton -- charton mcp --root ./data
+```
+
+Claude Code and other MCP clients use the same `mcpServers` entry; only the
+file differs (Claude Code reads `.mcp.json` in the project or its user config).
+Copy the entry above, point `--root` at the directory the agent may read, and
+keep `--allow-write` off until the agent needs `export_spec`.
 
 ## From a command line to a document
 
@@ -209,10 +241,36 @@ document's directory. Remote URLs are refused.
 | `.png` | CPU-rendered raster image. |
 | `.pdf` | Tagged vector document. |
 
-- No `-o` writes `chart.svg`.
-- `-o -` writes to stdout. Stdout is only used for an SVG, a JSON report or the
-  schema; diagnostics never land there.
+- No `-o` and no inline request writes `chart.svg`.
+- `-o -` writes an SVG to stdout. Without `--inline`, stdout carries only an SVG,
+  a JSON report, or the schema; diagnostics never land there.
 - An existing file is kept unless `--force` is given.
+
+### Inline rendering
+
+`--inline` draws the chart where you are looking instead of writing the default
+file. `-o` still works alongside it, so this saves a PNG *and* shows the chart:
+
+```sh
+charton plot sales.csv --mark line --x month --y revenue --inline --inline-style kitty -o revenue.png
+```
+
+A terminal can only show the bitmap protocols it implements, and there is no
+portable way to ask. The renderer is therefore explicit; the default
+`halfblock` works on any UTF-8 terminal:
+
+| `--inline-style` | Protocol | Notes |
+|---|---|---|
+| `halfblock` | Truecolor `▀` cells | **Default**; works anywhere. |
+| `kitty` | Kitty graphics protocol (`ESC_G…`) | Sharp bitmap where supported. |
+| `iterm2` | iTerm2 inline images (`OSC 1337`) | Sharp bitmap where supported. |
+| `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where supported. |
+
+The choice is resolved as `--inline-style`, then `CHARTON_INLINE_STYLE`, then
+`halfblock`. `--inline` requires stdout to be a terminal; `--force-inline` is
+the override for a pipe or a redirect. `--inline` cannot be combined with
+`-o -`, because stdout cannot carry both an SVG document and terminal escape
+codes.
 
 ## Exit codes
 
@@ -240,10 +298,10 @@ Stdout is the transport: nothing else is ever written there. Logs go to stderr.
 | `render_spec` | `spec`, `format?` | SVG as text, or PNG as an image block. Problems replace the chart. |
 | `export_spec` | `spec`, `path`, `overwrite?` | Writes the validated document. Needs `--allow-write`. |
 
-`spec` is either the document itself (a JSON object) or a path inside the data
-directory. `data` is a path inside the data directory. In the server, every path
-— including a spec's own `data.url` — is resolved against `--data-dir`, not
-against the document file.
+`spec` is either the document itself (a JSON object) or a path inside the root
+directory. `data` is a path inside the root directory. In the server, every path
+— including a spec's own `data.url` — is resolved against `--root`, not against
+the document file.
 
 `profile_data` defaults to 5 sample rows (max 50). `render_spec` accepts `svg`
 (default) or `png`; a PNG comes back as a base64 `image` content block.
@@ -268,7 +326,7 @@ text block. JSON-RPC errors are reserved for protocol mistakes (`-32700` parse,
 
 ### Safety
 
-- **One data directory.** Every path is resolved against `--data-dir` before the check;
+- **One root.** Every path is resolved against `--root` before the check;
   `../` and symlinks cannot climb out.
 - **Read-only by default.** `export_spec` refuses unless the server was started
   with `--allow-write`, and never creates directories.
@@ -281,6 +339,8 @@ text block. JSON-RPC errors are reserved for protocol mistakes (`-32700` parse,
 The README is the reference. The book goes deeper:
 
 - [The command line](../docs/src/getting_started/cli.md) — why the CLI is five commands and how a chart is built.
+- [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md) — the rule
+  behind every flag name.
 - [Agents (MCP)](../docs/src/getting_started/mcp.md) — how the agent loop works, error handling, and the sandbox.
 - [Writing a chart document](../docs/src/spec/index.md) — the document format.
 - [Field reference](../docs/src/spec/lowering-map.md) — every field.

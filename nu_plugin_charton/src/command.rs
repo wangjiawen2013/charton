@@ -587,20 +587,25 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
     let sig = base_signature(name);
     match mark {
         "point" => sig
-            .named("size", SyntaxShape::Number, "Mark size", None)
             .named(
-                "shape",
-                SyntaxShape::String,
-                "Point shape: circle | square | triangle | star | diamond | pentagon | hexagon | octagon",
+                "mark-size",
+                SyntaxShape::Number,
+                "Fixed mark size; map a column instead with --size",
                 None,
             )
             .named(
-                "size-by",
+                "mark-shape",
+                SyntaxShape::String,
+                "Fixed point shape (circle | square | triangle | star | diamond | pentagon | hexagon | octagon); map a column instead with --shape",
+                None,
+            )
+            .named(
+                "size",
                 SyntaxShape::String,
                 "Column mapped to point size (bubble charts)",
                 None,
             )
-            .named("shape-by", SyntaxShape::String, "Column mapped to point shape", None)
+            .named("shape", SyntaxShape::String, "Column mapped to point shape", None)
             .named("size-label", SyntaxShape::String, "Size legend label", None)
             .named("shape-label", SyntaxShape::String, "Shape legend label", None)
             .named(
@@ -710,7 +715,7 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
             .named("bins", SyntaxShape::Int, "Number of iso-levels", None),
         "text" => sig
             .named("text", SyntaxShape::String, "Label column", None)
-            .named("size", SyntaxShape::Number, "Font size", None)
+            .named("mark-size", SyntaxShape::Number, "Font size", None)
             .named(
                 "anchor",
                 SyntaxShape::String,
@@ -724,7 +729,7 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
                 None,
             )
             .switch("italic", "Italic text", None),
-        "tick" => sig.named("size", SyntaxShape::Number, "Tick thickness", None),
+        "tick" => sig.named("mark-size", SyntaxShape::Number, "Tick thickness", None),
         "geo" => sig.named(
             "geojson",
             SyntaxShape::String,
@@ -908,10 +913,10 @@ pub(crate) fn run_chart(
     let style = Style {
         color: call.get_flag("mark-color")?,
         opacity: call.get_flag::<f64>("opacity")?,
-        size: call.get_flag::<f64>("size")?,
+        size: call.get_flag::<f64>("mark-size")?,
         stroke: call.get_flag("stroke")?,
         stroke_width: call.get_flag::<f64>("stroke-width")?,
-        shape: call.get_flag("shape")?,
+        shape: call.get_flag("mark-shape")?,
         dash: call
             .get_flag::<String>("dash")?
             .map(|s| parse_dash(&s, span))
@@ -983,8 +988,8 @@ pub(crate) fn run_chart(
         None => None,
     };
     let normalize = call.has_flag("normalize")?;
-    let size_by: Option<String> = call.get_flag("size-by")?;
-    let shape_by: Option<String> = call.get_flag("shape-by")?;
+    let size_field: Option<String> = call.get_flag("size")?;
+    let shape_field: Option<String> = call.get_flag("shape")?;
     let size_label: Option<String> = call.get_flag("size-label")?;
     let shape_label: Option<String> = call.get_flag("shape-label")?;
     let aggregate = match call.get_flag::<String>("aggregate")? {
@@ -1077,8 +1082,8 @@ pub(crate) fn run_chart(
         y_scale,
         stack,
         normalize,
-        size_by,
-        shape_by,
+        size_field,
+        shape_field,
         aggregate,
         bins,
         x_expand,
@@ -1271,10 +1276,8 @@ fn deliver(
         let max_cols = cols.saturating_sub(1).max(20);
         let max_rows = rows.saturating_sub(2).max(6);
 
-        // Bitmap protocols look best when the raster already matches the
-        // terminal's pixel area: the terminal then scales little or not at all,
-        // which keeps text crisp and strokes even. Half-blocks are downsampled
-        // by us per cell, so they keep the full-resolution raster.
+        // Bitmap protocols are fitted to the terminal's pixel area; half-blocks
+        // are downsampled per cell, so they keep the full-resolution raster.
         let terminal_sized = !opts.scale_explicit
             && matches!(
                 opts.inline_style,
@@ -1298,47 +1301,19 @@ fn deliver(
         let bytes = render::to_png(&inline_chart)
             .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
 
-        // Renders that fail share one phase and one span, so the error is built
-        // in one place instead of at every call site.
+        // The library selects the protocol and frames the cursor; the plugin
+        // only decides that stdout is the destination.
         let inline_error =
             |e: String| LabeledError::new("Inline rendering failed").with_label(e, span);
-
-        // The number of cells a bitmap protocol may draw into. iTerm2 and Kitty
-        // size the image in cells; Sixel and half-block fit the bitmap
-        // themselves.
-        let cell_budget = || -> Result<(usize, usize), LabeledError> {
-            let (w, h) = render::png_dimensions(&bytes).map_err(inline_error)?;
-            Ok(render::fit_cells_with_cell(
-                w,
-                h,
-                max_cols,
-                max_rows,
-                opts.cell_w,
-                opts.cell_h,
-            ))
-        };
-
-        // Each renderer builds its own frame: the protocol bytes plus the
-        // cursor handling that protocol needs (see `render::Frame`).
-        let frame = match opts.inline_style {
-            render::InlineStyle::Iterm2 => {
-                let (c, r) = cell_budget()?;
-                render::Frame::new(render::iterm2_image(&bytes, c, r))
-            }
-            render::InlineStyle::Kitty => {
-                let (c, r) = cell_budget()?;
-                // Kitty is asked to leave the cursor alone, so the frame
-                // reserves the rows the image covers.
-                render::Frame::advancing(render::kitty_image(&bytes, c, r), r)
-            }
-            render::InlineStyle::Sixel => render::Frame::new(
-                render::sixel_image(&bytes, max_cols, max_rows, opts.cell_w, opts.cell_h)
-                    .map_err(inline_error)?,
-            ),
-            render::InlineStyle::HalfBlock => render::Frame::new(
-                render::halfblock_image(&bytes, max_cols, max_rows).map_err(inline_error)?,
-            ),
-        };
+        let frame = render::frame_for(
+            opts.inline_style,
+            &bytes,
+            max_cols,
+            max_rows,
+            opts.cell_w,
+            opts.cell_h,
+        )
+        .map_err(inline_error)?;
 
         let mut out = std::io::stdout().lock();
         frame
@@ -1600,8 +1575,8 @@ struct LayerOpts {
     y_scale: Option<Scale>,
     stack: Option<String>,
     normalize: bool,
-    size_by: Option<String>,
-    shape_by: Option<String>,
+    size_field: Option<String>,
+    shape_field: Option<String>,
     aggregate: Option<String>,
     bins: Option<usize>,
     /// `--x-expand`: see [`parse_expansion`].
@@ -2030,8 +2005,8 @@ fn validate_columns(table: &Table, opts: &BuildOpts<'_>) -> Result<(), LabeledEr
         check(&layer.path_group, "--path-group")?;
         check(&layer.color, "--color")?;
         check(&layer.text, "--text")?;
-        check(&layer.size_by, "--size-by")?;
-        check(&layer.shape_by, "--shape-by")?;
+        check(&layer.size_field, "--size")?;
+        check(&layer.shape_field, "--shape")?;
     }
     Ok(())
 }
@@ -2122,7 +2097,7 @@ fn build_layer(
     let (x_scale, y_scale) = (layer.x_scale, layer.y_scale);
     let stack = layer.stack.as_deref();
     let normalize = layer.normalize;
-    let (size_by, shape_by) = (layer.size_by.as_deref(), layer.shape_by.as_deref());
+    let (size_field, shape_field) = (layer.size_field.as_deref(), layer.shape_field.as_deref());
     let aggregate = layer.aggregate.as_deref();
     let bins = layer.bins;
     let (x_expand, y_expand) = (layer.x_expand, layer.y_expand);
@@ -2174,7 +2149,7 @@ fn build_layer(
             };
             let xe = make_x(x);
             let ye = make_y(y);
-            match (color, size_by, shape_by) {
+            match (color, size_field, shape_field) {
                 (None, None, None) => $chart.encode((xe, ye)),
                 (Some(c), None, None) => $chart.encode((xe, ye, alt::color(c))),
                 (None, Some(sz), None) => $chart.encode((xe, ye, alt::size(sz))),
@@ -3145,12 +3120,8 @@ fn parse_layers(
             y_scale,
             stack,
             normalize,
-            size_by: field("size_by")
-                .or_else(|| field("size-by"))
-                .or_else(|| primary.size_by.clone()),
-            shape_by: field("shape_by")
-                .or_else(|| field("shape-by"))
-                .or_else(|| primary.shape_by.clone()),
+            size_field: field("size").or_else(|| primary.size_field.clone()),
+            shape_field: field("shape").or_else(|| primary.shape_field.clone()),
             aggregate: match field("aggregate") {
                 Some(s) => Some(parse_aggregate(&s, layer_span)?),
                 None => primary.aggregate.clone(),
@@ -3470,11 +3441,14 @@ fn style_bool(value: &Value) -> Result<bool, &'static str> {
 /// Build a per-layer [`Style`] by overriding `base` with the fields present in
 /// a `--layer` `style` record.
 ///
-/// Keys may be kebab-case or snake_case; they mirror the per-mark flags, with
-/// the two negative switches written as booleans: `center: false` is
-/// `--no-center`, and `outliers: false` is `--no-outliers`. A wrong value type
-/// or an unknown key is an error, so a typo surfaces instead of leaving the
-/// field at its default.
+/// Keys may be kebab-case or snake_case; they name the same style a per-mark
+/// flag sets, but without the `--mark-` prefix the flags need — a channel flag
+/// owns the bare name (`--size` is a column, `--color` is a column), so a fixed
+/// value is written `--mark-size` on the command line and `size: 12` inside a
+/// `style` record. The two negative switches are written as booleans:
+/// `center: false` is `--no-center`, and `outliers: false` is `--no-outliers`. A
+/// wrong value type or an unknown key is an error, so a typo surfaces instead of
+/// leaving the field at its default.
 fn parse_style_record(rec: &Record, base: &Style) -> Result<Style, LabeledError> {
     let mut s = base.clone();
     for (key, value) in rec.iter() {
@@ -4169,7 +4143,7 @@ mod tests {
     #[test]
     fn style_and_flip_render() -> Result<(), ShellError> {
         let out = run(
-            "charton point -x t -y petal_length --opacity 0.5 --size 8 --mark-color red --flip",
+            "charton point -x t -y petal_length --opacity 0.5 --mark-size 8 --mark-color red --flip",
         )?;
         assert!(out.as_str()?.contains("<svg"));
         Ok(())
@@ -4241,7 +4215,7 @@ mod tests {
 
     #[test]
     fn mark_options_render() -> Result<(), ShellError> {
-        let out = run("charton point -x t -y petal_length --shape square")?;
+        let out = run("charton point -x t -y petal_length --mark-shape square")?;
         assert!(out.as_str()?.contains("<svg"));
         let out = run("charton line -x t -y petal_length --dash 6,4 --interpolation step")?;
         assert!(out.as_str()?.contains("<svg"));
@@ -4448,12 +4422,20 @@ mod tests {
     #[test]
     fn size_and_shape_encoding_render() -> Result<(), ShellError> {
         let out =
-            run("charton point -x t -y petal_length --size-by petal_length --size-label Weight")?;
+            run("charton point -x t -y petal_length --size petal_length --size-label Weight")?;
         assert!(out.as_str()?.contains("<svg"));
-        let out =
-            run("charton point -x t -y petal_length --shape-by species --shape-label Species")?;
+        let out = run("charton point -x t -y petal_length --shape species --shape-label Species")?;
         assert!(out.as_str()?.contains("<svg"));
         Ok(())
+    }
+
+    /// A channel flag names a column, here as in the CLI: `--size` is a field,
+    /// and a fixed size is `--mark-size`. A number where a column is expected is
+    /// an error, not a silently drawn chart.
+    #[test]
+    fn size_is_a_column_and_mark_size_is_a_value() {
+        assert!(run("charton point -x t -y petal_length --mark-size 8").is_ok());
+        assert!(run("charton point -x t -y petal_length --size 8").is_err());
     }
 
     #[test]

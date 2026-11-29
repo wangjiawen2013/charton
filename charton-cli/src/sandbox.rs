@@ -1,10 +1,10 @@
 //! Path confinement for the MCP server.
 //!
 //! The command line is trusted: a person typed those paths. A server's paths
-//! come from a model, so each one is resolved against a data directory and
-//! refused if it escapes. Reading is allowed inside the data directory;
-//! writing also needs `--allow-write`, and the target directory must already
-//! exist.
+//! come from a model, so each one is resolved against one *root* — the whole
+//! file system region the server may touch — and refused if it escapes. Reading
+//! is allowed inside it; writing also needs `--allow-write`, and the target
+//! directory must already exist.
 use std::path::{Path, PathBuf};
 
 use crate::errors::CliError;
@@ -15,39 +15,36 @@ const MAX_READ_BYTES: u64 = 64 * 1024 * 1024;
 /// The largest output a tool may write, in bytes.
 const MAX_WRITE_BYTES: u64 = 32 * 1024 * 1024;
 
-/// A data directory, and whether writing is allowed at all.
+/// The root everything is resolved against, and whether writing is allowed at all.
 #[derive(Debug, Clone)]
 pub struct Sandbox {
-    data_dir: PathBuf,
+    root: PathBuf,
     allow_write: bool,
 }
 
 impl Sandbox {
-    /// Confine to the data directory, which must exist.
+    /// Confine to the root, which must exist.
     ///
     /// # Errors
     ///
-    /// Fails when the data directory does not exist or cannot be canonicalised.
-    pub fn new(data_dir: &Path, allow_write: bool) -> Result<Self, CliError> {
-        let data_dir = data_dir.canonicalize().map_err(|error| {
+    /// Fails when the root does not exist or cannot be canonicalised.
+    pub fn new(root: &Path, allow_write: bool) -> Result<Self, CliError> {
+        let root = root.canonicalize().map_err(|error| {
             CliError::usage(format!(
-                "the data directory {} is not a directory: {error}",
-                data_dir.display()
+                "the root {} is not a directory: {error}",
+                root.display()
             ))
         })?;
-        if !data_dir.is_dir() {
+        if !root.is_dir() {
             return Err(CliError::usage(format!(
-                "the data directory {} is not a directory",
-                data_dir.display()
+                "the root {} is not a directory",
+                root.display()
             )));
         }
-        Ok(Self {
-            data_dir,
-            allow_write,
-        })
+        Ok(Self { root, allow_write })
     }
 
-    /// Resolve a path the caller asked for, refusing anything outside the data directory.
+    /// Resolve a path the caller asked for, refusing anything outside the root.
     ///
     /// The path is canonicalised *before* the check, so `../` and symlinks cannot
     /// be used to climb out.
@@ -55,17 +52,17 @@ impl Sandbox {
     /// # Errors
     ///
     /// Fails when the file does not exist, is larger than the read limit, or
-    /// resolves outside the data directory.
+    /// resolves outside the root.
     pub fn read(&self, requested: &str) -> Result<PathBuf, CliError> {
-        let candidate = self.data_dir.join(requested);
+        let candidate = self.root.join(requested);
         let resolved = candidate
             .canonicalize()
             .map_err(|error| CliError::data(format!("cannot read `{requested}`: {error}")))?;
 
-        if !resolved.starts_with(&self.data_dir) {
+        if !resolved.starts_with(&self.root) {
             return Err(CliError::data(format!(
-                "`{requested}` is outside the data directory {}, which is the only place this server reads",
-                self.data_dir.display()
+                "`{requested}` is outside the root {}, which is the only place this server reads",
+                self.root.display()
             )));
         }
 
@@ -84,14 +81,14 @@ impl Sandbox {
     /// Resolve a path to write to.
     ///
     /// Writing is off unless the server was started with `--allow-write`, and the
-    /// target's directory must already exist inside the data directory — the sandbox never
+    /// target's directory must already exist inside the root — the sandbox never
     /// creates directories, because `mkdir -p` on model-provided input is how
     /// surprises happen.
     ///
     /// # Errors
     ///
     /// Fails when writing is disabled, the directory is missing, or the target
-    /// resolves outside the data directory.
+    /// resolves outside the root.
     pub fn write(
         &self,
         requested: &str,
@@ -109,17 +106,17 @@ impl Sandbox {
             )));
         }
 
-        let candidate = self.data_dir.join(requested);
+        let candidate = self.root.join(requested);
         let parent = candidate
             .parent()
             .ok_or_else(|| CliError::usage(format!("`{requested}` has no directory")))?;
         let parent = parent
             .canonicalize()
             .map_err(|error| CliError::data(format!("cannot write `{requested}`: {error}")))?;
-        if !parent.starts_with(&self.data_dir) {
+        if !parent.starts_with(&self.root) {
             return Err(CliError::data(format!(
-                "`{requested}` is outside the data directory {}",
-                self.data_dir.display()
+                "`{requested}` is outside the root {}",
+                self.root.display()
             )));
         }
 

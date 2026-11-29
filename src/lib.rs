@@ -40,6 +40,12 @@ pub mod position;
 pub mod render;
 pub mod scale;
 pub mod stats;
+/// Inline terminal rendering: PNG bytes → Kitty / iTerm2 / Sixel / half-blocks.
+///
+/// The CLI and the Nushell plugin share these encoders, so a chart looks the
+/// same however it reaches the terminal. Enabled by the `terminal` feature.
+#[cfg(feature = "terminal")]
+pub mod terminal;
 pub mod theme;
 pub mod transform;
 pub mod visual;

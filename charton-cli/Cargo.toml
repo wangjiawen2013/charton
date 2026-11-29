@@ -15,16 +15,23 @@ name = "charton"
 path = "src/main.rs"
 
 [dependencies]
-# `spec` turns JSON chart documents on; PNG and PDF make `-o report.pdf` work.
+# `spec` turns JSON chart documents on; PNG and PDF make `-o report.pdf` work;
+# `terminal` supplies the inline encoders shared with the Nushell plugin.
 # The CLI is a separate crate so these never reach a library user's build.
-charton = { path = "..", version = "0.9.1", features = ["spec", "png", "pdf"] }
+charton = { path = "..", version = "0.9.1", features = ["spec", "png", "pdf", "terminal"] }
+# `render_spec` returns a PNG as a base64 `image` content block over MCP.
 base64 = "0.22"
-clap = { version = "4", features = ["derive"] }
+# `string` lets the mark list carry runtime-built aliases: `--mark` accepts
+# `density-2d` next to the document's `density_2d`, and an alias is built by
+# replacing the separator at parse-construction time.
+clap = { version = "4", features = ["derive", "string"] }
 csv = "1"
 schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+# Read the interactive terminal dimensions for fitting inline charts.
+terminal_size = "0.4"
 
 [dev-dependencies]
 # Integration tests drive the real binary through CARGO_BIN_EXE_charton; no

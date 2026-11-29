@@ -21,8 +21,15 @@ charton mcp                     the agent server
 
 `plot` is the short path. It exposes only the common encodings (`--x`, `--y`,
 `--y2`, `--color`, `--size`, `--shape`, `--text`, `--path-group`, `--z`) and
-deliberately has no `--transform`, `--layer` or `--facet`. A flag for every core
-capability is how a command line turns into a second, worse dialect.
+deliberately has no `--transform`, `--layer` or `--facet`: a flag for every core
+capability is how a command line turns into a second, worse dialect. Every one of
+those flags names a *column* — the flag is the channel, the value is the field,
+exactly as in a document — and a chart that outgrows them becomes a document.
+
+Five flags carry a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`),
+`-t` (`--title`) — and they are the same five letters in the Nushell plugin, so a
+short flag means one thing everywhere. The rest are long-only. The rules behind
+the names are in [One Vocabulary Across Surfaces](../concepts/vocabulary.md).
 
 When a chart outgrows the flags, it becomes a document. `render` takes that
 document, and `validate` checks it without drawing. `schema` is the same dialect
@@ -70,9 +77,22 @@ The short version:
   date strings stay categorical.
 - A document's `data.url` is a local path, resolved against the document's
   directory. Remote URLs are refused.
-- Output is chosen by extension: `.svg`, `.png`, `.pdf`. No `-o` writes
-  `chart.svg`; `-o -` writes an SVG to stdout; `--force` overwrites.
+- Output is chosen by extension: `.svg`, `.png`, `.pdf`. `-o` writes that file;
+  without `-o` and without `--inline`, the default is `chart.svg`; `-o -` writes
+  an SVG to stdout; `--force` overwrites.
 - Diagnostics go to stderr, artifacts to stdout. `-o -` pipes cleanly.
+
+A chart can also stay in the terminal. `--inline` draws it there instead of
+writing the default file, with `--inline-style halfblock|iterm2|kitty|sixel`
+selecting the protocol (`halfblock`, the universal truecolor fallback, is the
+default). `-o` still works alongside it, so a single command can save a PNG and
+show the chart. The flag is opt-in on purpose: switching a script between a file
+and escape sequences based on whether stdout is a TTY would make its behaviour
+depend on where it was run. `--force-inline` is the override for a pipe or a
+redirect, and `CHARTON_INLINE_STYLE` sets the protocol when the flag is omitted.
+
+The Nushell plugin uses the same encoders from `charton::terminal`, so the two
+front-ends draw the same frame.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
 

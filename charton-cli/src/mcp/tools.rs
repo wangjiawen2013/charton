@@ -143,8 +143,8 @@ static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "export_spec",
-        description: "Write a chart document to a file inside the data directory. Disabled unless the server \
-                      was started with --allow-write.",
+        description: "Write a chart document to a file inside the server's root directory (set with \
+                      --root). Disabled unless the server was started with --allow-write.",
         schema: export_schema,
         call: export_spec,
     },
@@ -161,7 +161,7 @@ fn empty_schema() -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ProfileArgs {
-    /// Path to a CSV, TSV or NDJSON file inside the data directory.
+    /// Path to a CSV, TSV or NDJSON file inside the root directory.
     path: String,
     /// How many sample rows to include. Defaults to 5.
     #[serde(default)]
@@ -175,7 +175,7 @@ fn profile_schema() -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ValidateArgs {
-    /// The spec: either the document itself, or a path to one inside the data directory.
+    /// The spec: either the document itself, or a path to one inside the root directory.
     spec: Value,
     /// Optional path to the rows, to check field names and types too.
     #[serde(default)]
@@ -189,7 +189,7 @@ fn validate_schema() -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct RenderArgs {
-    /// The spec: either the document itself, or a path to one inside the data directory.
+    /// The spec: either the document itself, or a path to one inside the root directory.
     spec: Value,
     /// `svg` (default) or `png`.
     #[serde(default)]
@@ -203,9 +203,9 @@ fn render_schema() -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ExportArgs {
-    /// The spec: either the document itself, or a path to one inside the data directory.
+    /// The spec: either the document itself, or a path to one inside the root directory.
     spec: Value,
-    /// Where to write it, inside the data directory.
+    /// Where to write it, inside the root directory.
     path: String,
     /// Replace an existing file.
     #[serde(default)]
@@ -395,7 +395,7 @@ where
         .map_err(|error| Outcome::failed(format!("bad arguments: {error}")))
 }
 
-/// A spec, given either inline or as a path inside the data directory.
+/// A spec, given either inline or as a path inside the root directory.
 fn spec_from(value: &Value, sandbox: &Sandbox) -> Result<Spec, Outcome> {
     match value {
         Value::String(path) => {

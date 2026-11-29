@@ -187,6 +187,153 @@ fn plot_reads_stdin_and_writes_stdout() {
 }
 
 #[test]
+fn plot_draws_the_chart_in_the_terminal() {
+    let scratch = Scratch::new("inline");
+    let input = sales(&scratch);
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--inline",
+            "--force-inline",
+        ],
+    );
+
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let art = stdout(&output);
+    assert!(art.contains('\u{2580}'), "half-block art expected");
+    assert!(art.contains("\x1b[38;2;"), "truecolor expected");
+    assert!(
+        !scratch.join("chart.svg").exists(),
+        "--inline must not also write the default file"
+    );
+}
+
+#[test]
+fn inline_can_save_a_file_at_the_same_time() {
+    let scratch = Scratch::new("inline-save");
+    let input = sales(&scratch);
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--inline",
+            "--force-inline",
+            "-o",
+            "revenue.png",
+        ],
+    );
+
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(stdout(&output).contains('\u{2580}'));
+    let png = std::fs::read(scratch.join("revenue.png")).expect("png written");
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+}
+
+#[test]
+fn an_inline_style_selects_the_protocol_and_implies_inline() {
+    let scratch = Scratch::new("inline-style");
+    let spec = scratch.write(
+        "chart.json",
+        r#"{"data":{"values":[{"month":"Jan","revenue":12.5},{"month":"Feb","revenue":15},{"month":"Mar","revenue":9.5}]},"mark":"line","encoding":{"x":{"field":"month"},"y":{"field":"revenue"}}}"#,
+    );
+
+    let output = run(
+        &scratch,
+        &[
+            "render",
+            spec.to_str().unwrap(),
+            "--inline-style",
+            "iterm2",
+            "--force-inline",
+        ],
+    );
+
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(
+        stdout(&output).contains("\x1b]1337;File=inline=1"),
+        "--inline-style must choose the iTerm2 protocol"
+    );
+    assert!(
+        !scratch.join("chart.svg").exists(),
+        "a style alone still means inline, not the default file"
+    );
+}
+
+#[test]
+fn inline_refuses_a_non_terminal_and_a_stdout_document() {
+    let scratch = Scratch::new("inline-refusals");
+    let input = sales(&scratch);
+
+    // The test harness pipes stdout, so this is the non-terminal path.
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--inline",
+        ],
+    );
+    assert_eq!(code(&output), 2);
+    assert!(stderr(&output).contains("--force-inline"));
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--inline",
+            "--force-inline",
+            "-o",
+            "-",
+        ],
+    );
+    assert_eq!(code(&output), 2);
+    assert!(stderr(&output).contains("-o -"));
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--inline-style",
+            "nope",
+            "--force-inline",
+        ],
+    );
+    assert_eq!(code(&output), 2);
+    assert!(stderr(&output).contains("halfblock"));
+}
+
+#[test]
 fn an_unknown_extension_is_a_usage_error() {
     let scratch = Scratch::new("ext");
     let input = sales(&scratch);

@@ -483,11 +483,14 @@ dependencies = [
  "arrow-array",
  "arrow-schema",
  "arrow-select",
+ "base64",
  "bytemuck",
  "csscolorparser",
  "fontdb",
  "geojson",
+ "icy_sixel",
  "krilla",
+ "png",
  "pollster",
  "rayon",
  "schemars",
@@ -513,6 +516,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "terminal_size",
  "thiserror 2.0.21",
 ]
 
@@ -2410,13 +2414,10 @@ dependencies = [
 name = "nu_plugin_charton"
 version = "0.9.1"
 dependencies = [
- "base64",
  "charton",
- "icy_sixel",
  "nu-plugin",
  "nu-plugin-test-support",
  "nu-protocol",
- "png",
  "serde_json",
  "terminal_size",
 ]

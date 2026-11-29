@@ -18,9 +18,11 @@ use crate::output;
 ///
 /// # Errors
 ///
-/// Fails on unreadable data (exit 3), an invalid combination of flags (exit 4),
-/// or a failed render (exit 5).
+/// Fails on unreadable data (exit 3), an unknown mark or a bad output
+/// combination (exit 2), or a failed render (exit 5).
 pub fn run(args: PlotArgs) -> Result<(), CliError> {
+    let delivery = commands::Delivery::from_args(&args.output)?;
+
     let loaded = input::load(args.input.input.as_deref())?;
     let spec = spec_from(&args, &loaded)?;
 
@@ -32,8 +34,7 @@ pub fn run(args: PlotArgs) -> Result<(), CliError> {
     }
 
     let chart = commands::build_chart(&spec, loaded.dataset)?;
-    output::write_chart(&chart, args.output.output.as_deref(), args.output.force)?;
-    Ok(())
+    delivery.send(&chart)
 }
 
 /// The spec these flags describe.
