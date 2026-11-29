@@ -588,6 +588,10 @@ config > `halfblock`. Flags remain available for a single command.
 
 Inline drawing only happens when the plugin is **not** in stdio mode and its
 `stdout` is a TTY; otherwise it falls back to `-o`, `--raw`, or an SVG string.
+The chart is built before delivery, so inline and saved output use the same
+layout and tick count. The default `font_scale` (1.5) applies to both; pass
+`--font-scale 1` to match the CLI's default text size.
+
 The rationale (process model, resolution fitting, protocol versioning) is in
 [Nushell Plugin Internals](https://wangjiawen2013.github.io/charton/ecosystem/nushell_internals.html).
 

@@ -2,8 +2,8 @@
 //!
 //! The flow is: resolve the protocol, render the chart to a PNG fitted to the
 //! terminal's cell budget, then let [`charton::terminal`] wrap that PNG in the
-//! protocol's cursor frame. Those encoders are shared with the Nushell plugin,
-//! so both front-ends draw the same picture.
+//! protocol's cursor frame. The encoders are shared with the Nushell plugin, so
+//! the protocol output cannot drift between the two front-ends.
 //!
 //! Inline is opt-in. A default that switched between a file and escape
 //! sequences based on whether stdout is a terminal would make a script depend
@@ -27,11 +27,6 @@ const LOGICAL_HEIGHT: u32 = 400;
 /// `--force-inline` was given).
 const FALLBACK_COLS: usize = 100;
 const FALLBACK_ROWS: usize = 30;
-
-/// Charton's base type is sized for a standalone figure; a terminal makes it
-/// look small. The Nushell plugin uses the same factor, so both front-ends read
-/// alike.
-const INLINE_FONT_SCALE: f64 = 1.5;
 
 /// Resolve the renderer from the flag, then `CHARTON_INLINE_STYLE`, then the
 /// universal half-block default.
@@ -78,11 +73,12 @@ pub fn show(chart: &LayeredChart, style: InlineStyle, force: bool) -> Result<(),
         InlineStyle::Iterm2 | InlineStyle::Kitty | InlineStyle::Sixel
     );
 
-    let mut chart = chart
-        .clone()
-        .configure_theme(|theme| theme.with_font_scale(INLINE_FONT_SCALE));
+    // Keep the chart's logical layout identical to the saved output. Only the
+    // raster density changes for bitmap protocols; `with_scale_factor` does not
+    // affect layout, so ticks and labels match the file exactly.
+    let mut inline_chart = chart.clone();
     if terminal_sized {
-        chart = chart.with_scale_factor(inline_scale(
+        inline_chart = inline_chart.with_scale_factor(inline_scale(
             LOGICAL_WIDTH,
             LOGICAL_HEIGHT,
             max_cols,
@@ -92,7 +88,7 @@ pub fn show(chart: &LayeredChart, style: InlineStyle, force: bool) -> Result<(),
         ));
     }
 
-    let bytes = chart
+    let bytes = inline_chart
         .to_png()
         .map_err(|error| CliError::render(format!("cannot render the inline chart: {error}")))?;
 
