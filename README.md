@@ -1,7 +1,9 @@
 [English](./README.md) | [简体中文](./README_zh.md)
 
-# Charton - A versatile plotting library for Rust
-**Altair-style declarative plotting for Rust. High-performance, Polars-friendly, and Wasm-ready.**
+# Charton
+
+**A declarative plotting engine for Rust, the shell, and AI agents.**
+
 > *"Really nice project. ... This works perfectly as an ecosystem."*
 > — [**Ritchie Vink**](https://github.com/pola-rs/polars/issues/25941), Creator of Polars
 
@@ -15,9 +17,14 @@
   <i>standard blocks — limitless charts</i>
 </p>
 
-Charton is a high-performance Rust plotting library featuring a declarative API inspired by [Altair](https://altair-viz.github.io/). It provides [Polars](https://github.com/pola-rs/polars) support for fast data processing. Integrated with evcxr_jupyter, it enables seamless interactive data exploration in notebooks.
+Charton is a high-performance plotting engine that brings a grammar of graphics
+to Rust, the shell, and AI agents. Describe a chart in Rust code, as a JSON
+document, from the command line, in a Nushell pipeline, or through an MCP tool
+call — and render it to SVG, PNG, or PDF, or draw it inline in the terminal.
+Every interface shares the same chart model, scales, and styling, so a chart
+looks the same no matter where you build it.
 
-> **Using Nushell?** Charton also ships as a Nushell plugin: `nu_plugin_charton` turns any pipeline table into a chart, inline or saved as SVG/PNG. Install and usage → [plugin README](nu_plugin_charton/README.md).
+Its API is inspired by [Altair](https://altair-viz.github.io/), with [Polars](https://github.com/pola-rs/polars) for fast data processing. It also runs in Jupyter through evcxr_jupyter, in the browser through WebAssembly, and on the GPU through wgpu.
 
 <table>
     <tr>
@@ -69,62 +76,132 @@ Charton is a high-performance Rust plotting library featuring a declarative API 
     </tr>
 </table>
 
-## Installation
-Add to `Cargo.toml`:
+## Quick start
+
+Choose how you want to use Charton:
+
+| Interface | Best for | Install |
+| --- | --- | --- |
+| Rust library | Rust developers | `cargo add charton` |
+| Command line | Shell and automation | `cargo install charton-cli` |
+| Nushell plugin | Nushell pipeline charts | `cargo install nu_plugin_charton` |
+| MCP server | AI agents | `cargo install charton-cli` |
+
+The examples below draw a simple scatter plot to show each interface in use.
+
+### Rust library
+
+```rust
+use charton::prelude::*;
+
+let x = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+let y = vec![2.1, 3.2, 3.8, 5.1, 5.9, 7.2];
+
+chart!(x, y)?
+    .mark_point()?
+    .encode((alt::x("x"), alt::y("y")))?
+    .save("scatter.svg")?;
+```
+
+The `chart!` macro is the shortest path. For production pipelines, use `Chart::build` with a `Dataset` or a Polars `DataFrame`.
+
+### Command line
+
+```sh
+charton plot points.csv --mark point --x x --y y -o scatter.svg
+charton plot points.csv --mark point --x x --y y --inline
+```
+
+A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
+It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. Add
+`--inline` to draw the chart in the terminal instead of writing a file;
+`--inline-style` picks `halfblock`, `iterm2`, `kitty`, or `sixel`.
+→ [CLI README](charton-cli/README.md)
+
+### Nushell plugin
+
+```nu
+open points.csv | charton point -x x -y y -o scatter.svg
+open points.csv | charton point -x x -y y
+```
+
+The first command saves an image; the second draws it in the terminal. Register
+the plugin once with `plugin add`, then load it with `plugin use charton`.
+→ [Plugin README](nu_plugin_charton/README.md)
+
+### MCP server
+
+Point your MCP client at the directory the server is allowed to work in:
+
+```json
+{
+  "mcpServers": {
+    "charton": {
+      "command": "charton",
+      "args": ["mcp", "--root", "/home/you/data"]
+    }
+  }
+}
+```
+
+Pi reads this entry from `.pi/mcp.json` in the project (or
+`~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
+same `mcpServers` shape. Once connected, the agent has seven tools to profile
+the data, write a chart document, validate it, and render it — without running
+generated code. Add `--allow-write` if it should also save documents.
+→ [CLI README](charton-cli/README.md)
+
+## The Rust library
+
+The quick start above shows the smallest possible chart. The rest of this section covers the Rust API in more depth.
+
+### Feature flags
+
+Enable only what you need:
 
 ```toml
 [dependencies]
 charton = "0.9"                                            # Standard (Single-threaded + SVG export)
-charton = { version = "0.9", features = ["png"] }          # Pure Headless Raster Renderer (CPU only)
+charton = { version = "0.9", features = ["png"] }          # PNG export on the CPU (no GPU required)
 charton = { version = "0.9", features = ["pdf"] }          # Export charts to PDF format
 charton = { version = "0.9", features = ["wgpu", "png"] }  # Local Desktop with GPU acceleration + PNG export
 charton = { version = "0.9", features = ["wgpu"] }         # Web Browsers (WebAssembly/Wasm target)
 charton = { version = "0.9", features = ["parallel"] }     # Multi-threaded data processing (Rayon)
 charton = { version = "0.9", features = ["geo"] }          # Enable geospatial coordinate support
+charton = { version = "0.9", features = ["spec"] }         # JSON chart documents (the format used by the CLI/MCP)
+charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch ingestion
+charton = { version = "0.9", features = ["terminal"] }     # Terminal protocols (pair with "png" to rasterize a chart)
 ```
 
-## Quick Start
-Charton provides a high-level, declarative API. Standard visualizations can be generated using a concise one-liner syntax:
+### From macros to production API
 
-```rust
-use charton::prelude::*;
-
-// Data: Physical measurements (Height vs. Weight)
-let height = vec![160.0, 165.0, 170.0, 175.0, 180.0];
-let weight = vec![55.0, 62.0, 68.0, 75.0, 82.0];
-
-// One-liner plotting
-chart!(height, weight)?.mark_point()?.encode((alt::x("height"), alt::y("weight")))?.save("out.svg")?;
-```
-
-## From Macros to Production API
 While the `chart!` macro is a convenient syntactic sugar for rapid prototyping and simple scripts, the underlying `Chart::build` API is recommended for production environments where explicit data handling is required.
 
-### 1. Professional Build API
+#### 1. Professional Build API
 For complex applications, use `Chart::build` to gain full control over the `Dataset` lifecycle.
 
 ```rust
 let ds = Dataset::new()
-    .with_column("height", height)?
-    .with_column("weight", weight)?;
+    .with_column("x", x)?
+    .with_column("y", y)?;
 
 Chart::build(ds)? // Equivalent to chart!(ds)?
     .mark_point()?
-    .encode((alt::x("height"), alt::y("weight")))?
-    .save("out.svg")?;
+    .encode((alt::x("x"), alt::y("y")))?
+    .save("scatter.svg")?;
 ```
 
 > **Tip**: Use `add_column` instead if you need to add columns dynamically within loops or conditional logic.
 
-### 2. Polars Integration
+#### 2. Polars Integration
 For Polars users, Charton provides the `load_polars_df!` macro to seamlessly convert a `DataFrame` into a Charton-ready `Dataset`.
 
 ```rust
 use polars::prelude::*;
 
 let df = df![
-    "height" => vec![160.0, 165.0, 170.0, 175.0, 180.0],
-    "weight" => vec![55.0, 62.0, 68.0, 75.0, 82.0]
+    "x" => vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+    "y" => vec![2.1, 3.2, 3.8, 5.1, 5.9, 7.2]
 ]?;
 
 // Efficiently convert Polars DataFrame to Charton Dataset
@@ -132,8 +209,8 @@ let ds = load_polars_df!(df)?;
 
 Chart::build(ds)? // Equivalent to chart!(ds)?
     .mark_point()?
-    .encode((alt::x("height"), alt::y("weight")))?
-    .save("out.svg")?;
+    .encode((alt::x("x"), alt::y("y")))?
+    .save("scatter.svg")?;
 ```
 
 **Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported. The standard macro is tested against Polars 0.53, 0.54, and 0.55.
@@ -145,52 +222,60 @@ Chart::build(ds)? // Equivalent to chart!(ds)?
 | < 0.44                   | N/A                        | Unsupported       |
 
 ## Layered Grammar
+
 Inspired by the Grammar of Graphics (as seen in `ggplot2` and `Altair`), Charton replaces rigid templates with a modular, layer-based system. Visualizations are constructed by stacking atomic marks, offering infinite flexibility beyond fixed chart types.
 
 ```rust
 // Create individual layers
-let line = chart!(height, weight)?
+let line = chart!(x, y)?
     .mark_line()?
-    .encode((alt::x("height"), alt::y("weight")))?;
+    .encode((alt::x("x"), alt::y("y")))?;
 
-let point = chart!(height, weight)?
+let point = chart!(x, y)?
     .mark_point()?
-    .encode((alt::x("height"), alt::y("weight")))?;
+    .encode((alt::x("x"), alt::y("y")))?;
 
 // Combine into a composite chart
 line.and(point).save("layered.svg")?;
 ```
 
 ## Faceting Support
+
 Now supporting multi-panel faceting (`wrap` and `grid` layouts), enabling you to easily split and compare complex datasets across coordinated subplots.
 
 <p align="center"> <img src="docs/src/images/facet_grid.svg" alt="Facet Grid"> </p>
 
 ## Desktop GUI Integration
-Charton can render directly into native desktop applications via its GPU-accelerated backend. Below is a real-time system telemetry dashboard built with Charton and egui, demonstrating live CPU, memory, swap, and network monitoring with per-core load distribution:
+
+Charton can render directly into native desktop applications with GPU acceleration. Below is a real-time system telemetry dashboard built with Charton and egui, demonstrating live CPU, memory, swap, and network monitoring with per-core load distribution:
 
 <p align="center"> <img src="assets/monitor.png" alt="Charton gui Dashboard"> </p>
 
-Charton offers two integration paths for GUI applications: `render_to_surface` for zero-copy GPU rendering (ideal for 60 FPS game loops where wgpu versions align), or the standalone `WgpuRenderer` that manages its own wgpu instance and returns a pixel buffer — slightly slower but immune to wgpu version conflicts between crates.
+Charton offers two integration paths for GUI applications: `render_to_surface` for zero-copy GPU rendering in a 60 FPS loop, or the standalone `WgpuRenderer` when you need to avoid wgpu version conflicts between crates.
 
 ## WebAssembly and Frontend
-Charton supports WebAssembly and modern web frontend. Below is an interactive demo simulates a 50,000-point Lorenz Attractor at 60 FPS, demonstrating how WebAssembly enables high-performance, real-time data visualization in the browser.
+
+Charton supports WebAssembly and modern web frontends. Below is an interactive demo that simulates a 50,000-point Lorenz Attractor at 60 FPS, demonstrating how WebAssembly enables high-performance, real-time data visualization in the browser.
 
 <p align="center"> <img src="assets/lorenz.gif" alt="Charton Wasm demo"> </p>
 
 The SVG it returns is a semantic document: elements carry role classes (`charton-axis`, `charton-mark`, `charton-legend`, …) and identity attributes, so a page stylesheet can restyle a chart — dark mode, brand colors, print — without re-rendering it, and screen readers get the chart's title and description instead of a stream of tick numbers. Exported PDFs carry the equivalent structure as tags. See [Semantic Output](https://wangjiawen2013.github.io/charton/export/semantic_output.html).
 
 ## Interactive Notebooks (Jupyter)
+
 Charton integrates with evcxr_jupyter for interactive data exploration. Replacing `.save()` with `.show()` renders SVGs directly within notebook cells:
 
 ![evcxr jupyter](assets/evcxr_jupyter.png)
 
 ## True Layer Synchronization
+
 Stop fighting with fragile, hard-coded patches. Charton treats scaling as a **Single Source of Truth**, making it possible to combine heterogeneous data sources into one plot while maintaining total mathematical consistency across every mark and axis.
+
 ![Comparison](assets/comparison.png)
 *This figure demonstrates semantic synchronization in Charton. Point samples and bar backgrounds from different data sources are anchored to a unified scale, ensuring absolute color and spatial consistency.*
 
 ## Publish Quality
+
 Designed for precision, Charton provides pixel-perfect control over complex marks. Whether it is a multi-layered ErrorBar for biomedical research or a high-density scatter plot for finance, Charton delivers the aesthetic rigor required by top-tier journals.
 
 <table>
@@ -203,20 +288,17 @@ Designed for precision, Charton provides pixel-perfect control over complex mark
 *A reproduction of Figure 1A from the 2021 NEJM landmark study on once-weekly semaglutide for weight management, implemented using Charton.*
 
 ## Documentation
+
 Please go to the [Charton Docs](https://wangjiawen2013.github.io/charton) for full documentation.
 
-## Ecosystem
-
-Charton ships a first-party [Nushell plugin](nu_plugin_charton/README.md) that
-turns pipeline tables into charts, inline or as SVG/PNG.
-
-Other Rust plotting libraries worth knowing about:
+## Other Rust plotting libraries
 
 [kuva](https://github.com/Psy-Fer/kuva): A scientific plotting library in Rust. 64 plot types, SVG output, optional PNG/PDF backends, and a CLI binary that renders plots directly from the shell.
 
 [charts-rs](https://github.com/vicanso/charts-rs): An ECharts-inspired Rust charting library with multiple chart types, built-in themes, SVG animations, and multi-format export—tailored for dashboards and web-style visualizations rather than scientific plotting.
 
 ## License
+
 Charton is licensed under the Apache License 2.0.
 
 ## AI Declaration

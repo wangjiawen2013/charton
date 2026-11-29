@@ -8,6 +8,14 @@ predate this file.
 
 ### Added
 
+- **`charton-cli` can draw a chart in the terminal.** `charton plot` and
+  `charton render` accept `--inline` (draw instead of writing the default
+  `chart.svg`), `--inline-style halfblock|iterm2|kitty|sixel` (implies
+  `--inline`), and `--force-inline` for a pipe or redirect; `-o` still writes a
+  file alongside the terminal chart. The protocol encoders now live in the
+  library as `charton::terminal` behind the `terminal` feature, so the CLI and
+  the Nushell plugin draw the same frame, and `CHARTON_INLINE_STYLE` selects the
+  protocol in both front-ends.
 - **View composition: several charts on one page.** `Composition` places
   independent views on a grid of tracks — `Composition::grid(rows, columns)`, or
   the `hconcat` / `vconcat` shorthands — sized with `with_column_width` /
@@ -86,6 +94,39 @@ predate this file.
 - `Role::View`, the semantic scope around one composition cell.
 - `Theme` margins now also apply to a composition's page, so a page of charts and
   a single chart share the same outer spacing.
+- **A JSON chart document — a Vega-Lite v5 subset (`spec` feature).** A chart can
+  now be written as data instead of Rust: `data` (inline values or a local path),
+  `mark`, `encoding` (`x`, `y`, `y2`, `color`, `size`, `shape`, `text`,
+  `pathGroup`), `transform` (`filter`, `fold`, `aggregate`, `bin`, `window`),
+  `layer`, `facet`, plus `title` / `description` / `theme`. Validation runs
+  entirely before lowering and reports stable codes with a JSON Pointer to the
+  original document, a message and a hint; the dialect is a *subset*, so an
+  unsupported field is an error, never a silent no-op. `charton::spec::schema()`
+  emits the JSON Schema, and `tests/spec/{accept,reject}` keep the boundary
+  (20 documents that must render, 59 that must be refused at an exact pointer).
+  The field-by-field lossless / lossy / rejected table is
+  `docs/src/spec/lowering-map.md`.
+- **Four pure data transforms and one binning implementation.** `Filter`, `Fold`,
+  `Aggregate`, `Bin` and `WindowTransform` are `Dataset -> Dataset` functions the
+  typed `Chart` API and the spec layer share. `BinEdges` is now the only place
+  that computes histogram edges, so `hist`, `rect` and the `bin` transform can no
+  longer drift apart.
+- **`charton-cli`, a command line and an MCP server.** The `charton` binary turns
+  a CSV/TSV/NDJSON/stdin table into a chart (`plot`), renders a document
+  (`render`), checks one without drawing (`validate`, with `--json` diagnostics
+  and exit code 4), and prints the dialect's JSON Schema (`schema`). `plot` is
+  sugar over `render`: its flags build the same `Spec` and take the same
+  validation + lowering path, so `--emit-spec` exports *the* chart, and
+  `render(emit-spec(plot(...)))` is byte-identical to `plot(...)`. `charton mcp`
+  exposes `get_schema`, `profile_data`, `list_marks`, `list_themes`,
+  `validate_spec`, `render_spec` and `export_spec` over JSON-RPC, confined to
+  `--data-dir` (paths are canonicalised first), read-only unless `--allow-write`, with
+  size limits, no network and no expressions.
+- **Contract guards for the new surface.** `tests/api_baseline.rs` records the
+  public items in `docs/api-baseline.txt`; `tests/spec_schema.rs` fails when the
+  committed `schema/charton-v0.schema.json` drifts from the Rust types; the
+  negative corpus asserts that every diagnostic code is reachable and carries a
+  pointer.
 
 ### Fixed
 
@@ -112,9 +153,39 @@ predate this file.
 
 ### Changed
 
+- **The CLI and the Nushell plugin spell a channel the same way: as a column.**
+  `--size` and `--shape` name a column in both front-ends, which is what
+  `encoding.size.field` and `encoding.shape.field` mean in a document; a fixed
+  value takes the `--mark-` prefix (`--mark-size 8`, `--mark-shape square`), the
+  family `--mark-color` and `--mark-width` already used. The plugin's
+  `--size-by` / `--shape-by` are gone: the channel flag is `--size` / `--shape`,
+  and a layer record says `size: <column>` instead of `size_by`. The old names
+  meant the opposite of the CLI's, so a habit carried across front-ends produced
+  a confusing "expected a number" error rather than a chart.
+- **`charton mcp --data-dir` is now `charton mcp --root`.** The directory is not
+  where the data lives and not where the images go: it is the one region of the
+  file system the server may touch, and every path a tool is handed resolves
+  against it. Naming it after the input hid the output half and collided with
+  `validate --data`, which really does mean a table.
+- **Five short flags mean the same thing in the CLI and the plugin.** `-x`, `-y`,
+  `-c` (`--color`), `-o` (`--output`) and `-t` (`--title`) are the five a person
+  types most; everything else is long-only in both, so `-o` is no longer the one
+  arbitrary short flag in `charton` and a letter can be learned once.
+- **`--mark` accepts the hyphenated mark names as a hidden alias**, so
+  `density-2d` works next to the document's `density_2d`. The canonical spelling
+  stays the document's, and the help lists only that.
 - The raster export plan and the pixel-buffer pipeline moved into the raster
   backend (`RasterPlan`, `render_document`), so a composition and a single chart
   cannot disagree about supersampling or background fill.
+
+### Documentation
+
+- **The book leads with the entry points.** Installation, the command line, MCP,
+  the JSON dialect and the Nushell plugin now come before the engine internals;
+  the installation page lists the real feature set (`spec`, `png`, `pdf`,
+  `wgpu`, `geo`, `arrow`, `parallel`), and the error, theme, performance and
+  production pages describe the current API instead of the pre-spec one. The CLI,
+  MCP and plugin guides share one description of the dialect and its exit codes.
 
 ## [0.9.1] - 2026-11-13
 

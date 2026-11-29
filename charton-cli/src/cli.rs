@@ -1,0 +1,275 @@
+//! The command line.
+//!
+//! Five commands, deliberately: `plot` for the common case, `render` for a
+//! document, `validate` to check one, `schema` for editors and agents, and `mcp`
+//! to serve the same dialect to an agent. Adding a flag for every core capability
+//! is how a CLI turns into a second, worse interface — a complex chart is written
+//! as a document, not as a hundred switches.
+//!
+//! # Flag vocabulary
+//!
+//! A channel flag names a *column*: `--x`, `--y`, `--color`, `--size`, `--shape`
+//! and their siblings take a column name and become `encoding.<channel>.field` in
+//! the emitted document. A fixed value is never spelled with a channel's name: it
+//! either takes a `--mark-` name (`--mark-size 8`) or lives in the document.
+//!
+//! Only the five flags a person types most take a short form, and the Nushell
+//! plugin gives the same five letters to the same five concepts: `-x`, `-y`,
+//! `-c` (= `--color`), `-o` (= `--output`), `-t` (= `--title`). Everything else is
+//! long-only, so a short flag always means one thing in either front-end.
+
+use std::path::PathBuf;
+
+use charton::spec::{ExtensionMark, MarkType};
+use clap::{Args, Parser, Subcommand};
+
+/// The command-line entry point.
+#[derive(Debug, Parser)]
+#[command(
+    name = "charton",
+    version,
+    about = "Render charts from CSV, NDJSON or stdin — no Rust toolchain needed",
+    long_about = "Charton speaks a subset of Vega-Lite v5. `plot` is the short path \
+                  from a table to a chart; `render` takes a chart document; \
+                  `validate` checks a document and explains what is wrong; \
+                  `schema` prints the JSON Schema for editors and agents; \
+                  `mcp` serves the same operations to an agent over stdio."
+)]
+pub struct Cli {
+    /// The command to run.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// The five commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Draw a chart from a table with a few flags.
+    Plot(Box<PlotArgs>),
+    /// Draw a chart from a JSON spec.
+    Render(RenderArgs),
+    /// Check a spec, and optionally its data.
+    Validate(ValidateArgs),
+    /// Print the JSON Schema for this build.
+    Schema(SchemaArgs),
+    /// Serve the Model Context Protocol tools over stdio.
+    Mcp(Box<McpArgs>),
+}
+
+/// Where the rows come from.
+#[derive(Debug, Args)]
+pub struct InputArg {
+    /// CSV or NDJSON file. Omit to read stdin.
+    #[arg(value_name = "INPUT")]
+    pub input: Option<PathBuf>,
+}
+
+/// Where the image goes.
+#[derive(Debug, Args)]
+pub struct OutputArgs {
+    /// Output file: .svg, .png or .pdf, or `-` for stdout.
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+
+    /// Overwrite the output file if it exists.
+    #[arg(long)]
+    pub force: bool,
+
+    /// Draw the chart in the terminal instead of writing the default file.
+    ///
+    /// With `--output`, the file is written first and the chart is then drawn.
+    #[arg(long)]
+    pub inline: bool,
+
+    /// Inline renderer: halfblock | iterm2 | kitty | sixel (implies --inline).
+    #[arg(long, value_name = "STYLE")]
+    pub inline_style: Option<String>,
+
+    /// Draw inline even when stdout is not a terminal (implies --inline).
+    #[arg(long)]
+    pub force_inline: bool,
+}
+
+/// `charton plot`
+#[derive(Debug, Args)]
+pub struct PlotArgs {
+    /// The rows to draw.
+    #[command(flatten)]
+    pub input: InputArg,
+
+    /// The mark to draw.
+    #[arg(long, value_name = "MARK", value_parser = mark_names(), default_value = "point")]
+    pub mark: String,
+
+    /// Column for the horizontal position.
+    #[arg(short, long, value_name = "COLUMN")]
+    pub x: Option<String>,
+
+    /// Column for the vertical position.
+    #[arg(short, long, value_name = "COLUMN")]
+    pub y: Option<String>,
+
+    /// Column for the far end of a vertical span.
+    #[arg(long, value_name = "COLUMN")]
+    pub y2: Option<String>,
+
+    /// Column that drives colour.
+    #[arg(short = 'c', long, value_name = "COLUMN")]
+    pub color: Option<String>,
+
+    /// Column that drives mark size.
+    #[arg(long, value_name = "COLUMN")]
+    pub size: Option<String>,
+
+    /// Column that drives mark shape.
+    #[arg(long, value_name = "COLUMN")]
+    pub shape: Option<String>,
+
+    /// Column that supplies label text.
+    #[arg(long, value_name = "COLUMN")]
+    pub text: Option<String>,
+
+    /// Column that groups rows into separate lines.
+    #[arg(long, value_name = "COLUMN")]
+    pub path_group: Option<String>,
+
+    /// Column holding the surface height, for `--mark contour`.
+    #[arg(long, value_name = "COLUMN")]
+    pub z: Option<String>,
+
+    /// Chart title.
+    #[arg(short = 't', long)]
+    pub title: Option<String>,
+
+    /// Accessible description.
+    #[arg(long)]
+    pub description: Option<String>,
+
+    /// Write the equivalent spec to this file (`-` for stdout).
+    #[arg(long, value_name = "FILE")]
+    pub emit_spec: Option<PathBuf>,
+
+    /// Where the image goes.
+    #[command(flatten)]
+    pub output: OutputArgs,
+}
+
+/// `charton render`
+#[derive(Debug, Args)]
+pub struct RenderArgs {
+    /// The spec to render.
+    #[arg(value_name = "SPEC")]
+    pub spec: PathBuf,
+
+    /// Where the image goes.
+    #[command(flatten)]
+    pub output: OutputArgs,
+}
+
+/// `charton validate`
+#[derive(Debug, Args)]
+pub struct ValidateArgs {
+    /// The spec to check.
+    #[arg(value_name = "SPEC")]
+    pub spec: PathBuf,
+
+    /// Also check the spec against these rows.
+    #[arg(long, value_name = "DATA")]
+    pub data: Option<PathBuf>,
+
+    /// Print the report as JSON on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `charton mcp`
+#[derive(Debug, Args)]
+pub struct McpArgs {
+    /// Root the tools are confined to: every path resolves against it, and
+    /// nothing outside it is reachable.
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    pub root: PathBuf,
+
+    /// Allow `export_spec` to write files inside the root.
+    #[arg(long)]
+    pub allow_write: bool,
+}
+
+/// `charton schema`
+#[derive(Debug, Args)]
+pub struct SchemaArgs {
+    /// Write the schema here instead of stdout.
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+
+    /// Overwrite the output file if it exists.
+    #[arg(long)]
+    pub force: bool,
+}
+
+/// Every mark name `--mark` accepts: Vega-Lite's, then Charton's own.
+///
+/// The canonical spelling is the document's, which is snake_case
+/// (`density_2d`); the hyphenated form Nushell spells as a subcommand
+/// (`charton density-2d`) is accepted as a hidden alias, so a person moving
+/// between the two front-ends does not have to remember which one renames.
+fn mark_names() -> clap::builder::PossibleValuesParser {
+    let names = MarkType::ALL
+        .iter()
+        .map(|mark| mark.as_str())
+        .chain(ExtensionMark::ALL.iter().map(|mark| mark.as_str()))
+        .map(|name| {
+            let value = clap::builder::PossibleValue::new(name);
+            if name.contains('_') {
+                value.alias(name.replace('_', "-"))
+            } else {
+                value
+            }
+        });
+    clap::builder::PossibleValuesParser::new(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::Cli;
+
+    /// Exactly five flags take a short form, and they are the five the Nushell
+    /// plugin declares with the same letters. A sixth would make `-o` the
+    /// arbitrary exception again, and a letter that means something else in the
+    /// plugin is worse than no short flag at all.
+    #[test]
+    fn only_five_flags_have_a_short_form() {
+        let command = Cli::command();
+        let mut short: Vec<(String, char)> = command
+            .get_arguments()
+            .chain(
+                command
+                    .get_subcommands()
+                    .flat_map(clap::Command::get_arguments),
+            )
+            // `-h` and `-V` are clap's, not ours.
+            .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
+            .filter_map(|arg| {
+                let short = arg.get_short()?;
+                Some((arg.get_long().unwrap_or_default().to_owned(), short))
+            })
+            .collect();
+        // `--output` is declared by three commands with the same letter; the
+        // rule is about the letter-to-name mapping, not how often it appears.
+        short.sort();
+        short.dedup();
+
+        assert_eq!(
+            short,
+            [
+                ("color".to_owned(), 'c'),
+                ("output".to_owned(), 'o'),
+                ("title".to_owned(), 't'),
+                ("x".to_owned(), 'x'),
+                ("y".to_owned(), 'y'),
+            ]
+        );
+    }
+}

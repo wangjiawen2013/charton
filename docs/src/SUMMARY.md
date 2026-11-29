@@ -3,9 +3,21 @@
 # Getting Started
 - [Installation](getting_started/installation.md)
 - [Quick Start](getting_started/quick_start.md)
+- [The Command Line](getting_started/cli.md)
+- [Agents (MCP)](getting_started/mcp.md)
 - [Interactive Notebooks](getting_started/notebooks.md)
 
+# The JSON Spec
+- [Writing a chart document](spec/index.md)
+- [Field reference: the lowering map](spec/lowering-map.md)
+
+# The Nushell Plugin
+- [The Nushell Plugin](ecosystem/nushell.md)
+- [Writing Transforms in the Nushell Plugin](ecosystem/nushell_transforms.md)
+- [Nushell Plugin Internals](ecosystem/nushell_internals.md)
+
 # Concepts & Philosophy
+- [One Vocabulary Across Surfaces](concepts/vocabulary.md)
 - [The Charton Mental Model](concepts/mental_model.md)
 - [The Layer Pipeline](concepts/grammar_pipeline.md)
 - [Design Rules: Marks, Tiers & Statistical Atoms](concepts/design_rules.md)
@@ -39,11 +51,11 @@
 - [Space Manager](layout/space.md)
 - [Guides: Axis & Legends](layout/guides.md)
 
-# Industrial Mastery
+# Production
 - [Performance & Scaling](industrial/performance.md)
-- [Publication-Ready Themes](industrial/themes.md)
-- [Safety & Error Registry](industrial/safety.md)
-- [Production Integration](industrial/production.md)
+- [Themes](industrial/themes.md)
+- [Errors & Diagnostics](industrial/safety.md)
+- [CI & Deployment](industrial/production.md)
 
 # Cookbook
 - [Recipe Index](gallery/index.md)
@@ -86,8 +98,3 @@
 - [Integrating with Winit & WGPU](gui/winit.md)
 - [Integrating with Bevy](gui/bevy.md)
 - [Integrating with egui](gui/egui.md)
-
-# Ecosystem & Integrations
-- [The Nushell Plugin](ecosystem/nushell.md)
-- [Writing Transforms in the Nushell Plugin](ecosystem/nushell_transforms.md)
-- [Nushell Plugin Internals](ecosystem/nushell_internals.md)

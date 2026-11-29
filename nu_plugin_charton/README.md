@@ -7,7 +7,7 @@ plotting library.
 ![charton drawing a bubble chart inline in the terminal](assets/nushell-demo.gif)
 
 ```nu
-open assets/demo.csv | charton point -x x -y y -c group --size-by size --theme dark
+open assets/demo.csv | charton point -x x -y y -c group --size size --theme dark
 ```
 
 That one line reads the table, infers column types, builds the chart, and draws
@@ -98,13 +98,15 @@ type" never means "not possible".
 
 A *mark* is the thing that draws. `charton <mark>` picks one; each command
 declares only the flags it understands, so `help charton bar` and
-`charton bar --<TAB>` stay focused. There are two kinds:
+`charton bar --<TAB>` stay focused. There are three kinds:
 
 - Primitives draw the rows as they are: one row in, one shape out. `-x` /
   `-y` name existing columns.
 - Atoms run one canonical statistic first, which replaces the table,
   then draw its output. `-y` is often a generated column (`count`, `density`, a
   five-number summary, …).
+- Geo draws polygons read from a GeoJSON file, with `-c` mapping a column to
+  fill colour.
 
 | Kind | Marks |
 |---|---|
@@ -356,7 +358,51 @@ Because a transform is just a record, the same pieces recombine into new charts
 
 ---
 
+## Documents — a chart you can save, review and replay
+
+Everything above is a flag recipe. The same chart can be written as a JSON
+document — a Vega-Lite v5 subset — and `charton render` draws it:
+
+```nu
+# The document carries its rows inline (`open` parses the JSON for you).
+open chart.json | charton render
+
+# A path names the document; the pipeline is then the data.
+open sales.csv | charton render chart.json -o report.svg
+```
+
+A document is the unit the CLI and the MCP server also speak, so it is what you
+save in a repository, review in a diff, and let an agent edit. The grammar
+(marks, encodings, transforms, layers, facets) lives in the document; the entry
+point decides the canvas (`--width`, `--height`, `--scale`, `--font-scale`) and
+how the result leaves the process (`-o`, `--raw`, inline), exactly like a mark
+command.
+
+Two boundaries keep this one dialect rather than two:
+
+- **A piped table replaces the document's `data`.** That is how a document stays
+  free of data and is replayed against any table.
+- **A document read from the pipeline cannot reference files.** Its `data.url`
+  is not resolved, because the plugin has no document directory to anchor it to,
+  and reading files is the shell's job. Inline the rows, or pipe the table.
+
+`charton render --help` lists the output flags, and the CLI's `charton schema`
+prints the JSON Schema an editor or an agent can use.
+
+---
+
 ## Flag reference
+
+One rule covers every flag in this table and in the CLI: **a channel flag names a
+column**. `--size` is a column, `--shape` is a column, `-c` is a column — exactly
+as `encoding.size.field` is a column in a chart document, so the same command
+translates between the two front-ends without a lookup table. A *fixed* value for
+the same channel takes the `--mark-` prefix (`--mark-size 8`, `--mark-shape
+square`), the same family as `--mark-color` and `--mark-width`. Only five flags
+carry a short form — `-x`, `-y`, `-c`, `-o`, `-t` — and they are the same five
+letters the CLI uses. The full rule set, including what each surface deliberately
+leaves out, is
+[One Vocabulary Across Surfaces](https://wangjiawen2013.github.io/charton/concepts/vocabulary.html).
 
 ### Encodings
 
@@ -368,7 +414,7 @@ Because a transform is just a record, the same pieces recombine into new charts
 | `--path-group` | Column grouping rows into one `path` / `polygon` |
 | `--y2` | Second y value: upper bound for `errorbar` / `rule`, or a floating `bar` |
 | `--text` | Label column for `text` |
-| `--size-by`, `--shape-by`, `--size-label`, `--shape-label` | Point size / shape channels and their legend labels (`point`) |
+| `--size`, `--shape`, `--size-label`, `--shape-label` | Point size / shape channels and their legend labels (`point`) |
 | `--geojson` | GeoJSON file to render (`geo`) |
 
 ### Statistics and transforms
@@ -425,10 +471,10 @@ These are declared only on the marks that use them.
 
 | Flag | Meaning |
 |---|---|
-| `--mark-color`, `--opacity`, `--size`, `--stroke`, `--stroke-width` | Colour, opacity, size, stroke |
+| `--mark-color`, `--opacity`, `--mark-size`, `--stroke`, `--stroke-width` | Colour, opacity, size, stroke |
 | `--mark-width` | Band width 0.0–1.0 (`bar` / `boxplot` / `point` / `errorbar`) |
 | `--cell-padding` | Heatmap cell size in device pixels (`rect` / `density-2d`); the default 0.5 closes tile seams, negative opens a gap |
-| `--shape` | Point shape: `circle` \| `square` \| `triangle` \| `star` \| `diamond` \| `pentagon` \| `hexagon` \| `octagon` |
+| `--mark-shape` | Point shape: `circle` \| `square` \| `triangle` \| `star` \| `diamond` \| `pentagon` \| `hexagon` \| `octagon` |
 | `--layout`, `--quasirandom-method` | Point layout (`standard` / `jitter` / `beeswarm` / `quasirandom`) and pairing (`tukey` / `pseudorandom`) |
 | `--dash`, `--interpolation` | Line dash pattern (`6,4`) and interpolation (`linear` / `step` / `step-before`) |
 | `--outlier-color`, `--outlier-size`, `--no-outliers` | Boxplot outliers |
@@ -449,6 +495,8 @@ An unknown key or a wrong value type is an error, so a typo does not silently
 fall back to the default.
 
 ### Output and inline rendering
+
+These flags are shared by every mark command and by `charton render`.
 
 | Flag | Meaning |
 |---|---|
@@ -540,6 +588,10 @@ config > `halfblock`. Flags remain available for a single command.
 
 Inline drawing only happens when the plugin is **not** in stdio mode and its
 `stdout` is a TTY; otherwise it falls back to `-o`, `--raw`, or an SVG string.
+The chart is built before delivery, so inline and saved output use the same
+layout and tick count. The default `font_scale` (1.5) applies to both; pass
+`--font-scale 1` to match the CLI's default text size.
+
 The rationale (process model, resolution fitting, protocol versioning) is in
 [Nushell Plugin Internals](https://wangjiawen2013.github.io/charton/ecosystem/nushell_internals.html).
 
@@ -583,9 +635,9 @@ charton-probe | to md
 ## Compatibility
 
 `nu-plugin` / `nu-protocol` **must match the installed Nushell version**; this
-crate is pinned to `=0.117`, so it targets **Nushell 0.117**. After upgrading
-Nushell, install the plugin release that targets it (or rebuild) and re-run
-`plugin add`.
+crate stays on the `0.117` line, so it targets **Nushell 0.117.x**. After
+upgrading Nushell across a minor (or rebuilding), install the plugin release
+that targets it and re-run `plugin add`.
 
 | `nu_plugin_charton` | Nushell | `charton` floor |
 |---|---|---|
