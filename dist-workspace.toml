@@ -10,7 +10,12 @@
 #
 #   * Tag `vX.Y.Z`, never `charton-vX.Y.Z`: dist reads a `<package>-v<version>`
 #     tag as "release only that package", and `charton` has no binaries.
-#   * Run `cargo publish -p charton` before tagging; the other two depend on it.
+#   * Run `cargo publish -p charton` before tagging, and before publishing the two
+#     front ends: they ask for the `spec` and `terminal` features, which arrived
+#     in 0.9.2, so `cargo publish -p charton-cli` cannot resolve until 0.9.2 is
+#     on crates.io.
+#   * The release body is the `## [X.Y.Z]` section of `CHANGELOG.md`, so cut that
+#     heading before tagging.
 
 [workspace]
 members = ["cargo:."]
