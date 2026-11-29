@@ -12,7 +12,7 @@ use crate::errors::CliError;
 /// The largest data file a tool will read.
 const MAX_READ_BYTES: u64 = 64 * 1024 * 1024;
 
-/// The largest image a tool will return.
+/// The largest output a tool may write, in bytes.
 const MAX_WRITE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// A data directory, and whether writing is allowed at all.

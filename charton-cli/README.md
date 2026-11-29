@@ -280,7 +280,7 @@ text block. JSON-RPC errors are reserved for protocol mistakes (`-32700` parse,
 
 The README is the reference. The book goes deeper:
 
-- [The command line](../docs/src/getting_started/cli.md) — why the CLI is four commands and how a chart is built.
+- [The command line](../docs/src/getting_started/cli.md) — why the CLI is five commands and how a chart is built.
 - [Agents (MCP)](../docs/src/getting_started/mcp.md) — how the agent loop works, error handling, and the sandbox.
 - [Writing a chart document](../docs/src/spec/index.md) — the document format.
 - [Field reference](../docs/src/spec/lowering-map.md) — every field.

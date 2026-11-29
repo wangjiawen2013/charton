@@ -6,10 +6,10 @@ binary: no Node, no Python, no container.
 The **complete reference** — every flag, the mark list, input/output rules, the
 MCP tools and the raw protocol — is the
 [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md).
-This chapter is the design behind it: why there are four commands, how a chart
+This chapter is the design behind it: why there are five commands, how a chart
 is built, and what the exit codes promise.
 
-## Four commands, on purpose
+## Five commands, on purpose
 
 ```text
 charton plot [INPUT] ...        a table and a few flags
@@ -26,7 +26,9 @@ capability is how a command line turns into a second, worse dialect.
 
 When a chart outgrows the flags, it becomes a document. `render` takes that
 document, and `validate` checks it without drawing. `schema` is the same dialect
-as a JSON Schema, for an editor or an agent.
+as a JSON Schema, for an editor or an agent. `mcp` serves `schema`, `validate`
+and `render` to an agent over stdio, so the same dialect stays reachable when
+nobody is at a shell.
 
 ## One build path
 

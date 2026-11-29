@@ -1,10 +1,10 @@
 //! The command line.
 //!
-//! Four commands, deliberately: `plot` for the common case, `render` for a
-//! document, `validate` to check one, `schema` for editors and agents. Adding a
-//! flag for every core capability is how a CLI turns into a second, worse
-//! interface — a complex chart is written as a document, not as a hundred
-//! switches.
+//! Five commands, deliberately: `plot` for the common case, `render` for a
+//! document, `validate` to check one, `schema` for editors and agents, and `mcp`
+//! to serve the same dialect to an agent. Adding a flag for every core capability
+//! is how a CLI turns into a second, worse interface — a complex chart is written
+//! as a document, not as a hundred switches.
 
 use std::path::PathBuf;
 
@@ -20,7 +20,8 @@ use clap::{Args, Parser, Subcommand};
     long_about = "Charton speaks a subset of Vega-Lite v5. `plot` is the short path \
                   from a table to a chart; `render` takes a chart document; \
                   `validate` checks a document and explains what is wrong; \
-                  `schema` prints the JSON Schema for editors and agents."
+                  `schema` prints the JSON Schema for editors and agents; \
+                  `mcp` serves the same operations to an agent over stdio."
 )]
 pub struct Cli {
     /// The command to run.
@@ -28,7 +29,7 @@ pub struct Cli {
     pub command: Command,
 }
 
-/// The four commands.
+/// The five commands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Draw a chart from a table with a few flags.

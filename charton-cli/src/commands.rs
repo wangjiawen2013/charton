@@ -1,4 +1,4 @@
-//! The four commands, and the path they share.
+//! The five commands, and the path they share.
 //!
 //! `plot` does not have its own rendering path: it builds the spec a user would
 //! have written, then runs the same validation and the same lowering `render`
