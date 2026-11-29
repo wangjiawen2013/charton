@@ -4,8 +4,13 @@
 #
 # Versioning is unified: one `vX.Y.Z` tag announces every dist-able package, so
 # `charton-cli` and `nu_plugin_charton` share the workspace version and land in
-# the same GitHub Release. The crates are published to crates.io by hand;
-# cargo-dist only builds and uploads binaries. See `RELEASING.md`.
+# the same GitHub Release. The release body is the tag's `## [X.Y.Z]` section in
+# `CHANGELOG.md`, and the crates are published to crates.io by hand, library
+# first. Two rules that fail loudly if forgotten:
+#
+#   * Tag `vX.Y.Z`, never `charton-vX.Y.Z`: dist reads a `<package>-v<version>`
+#     tag as "release only that package", and `charton` has no binaries.
+#   * Run `cargo publish -p charton` before tagging; the other two depend on it.
 
 [workspace]
 members = ["cargo:."]

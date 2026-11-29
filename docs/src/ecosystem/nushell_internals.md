@@ -278,7 +278,7 @@ rule is one line long:
 | anything, in any of the three crates | `vX.Y.Z`: publish `charton`, then `charton-cli`, then `nu_plugin_charton`, then push the tag |
 
 The library still goes first on crates.io, because the other two are built on
-it. The step-by-step checklist is `RELEASING.md` in the repository root.
+it.
 
 ## 6. The plugin model Nushell introduced in 0.116
 

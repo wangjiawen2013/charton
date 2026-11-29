@@ -186,7 +186,9 @@ predate this file.
   `vX.Y.Z` with no crate prefix, because one tag now announces all three crates.
   The version lives once in `[workspace.package]`, and the `charton` requirement
   in the CLI and the plugin is the `0.9` line instead of an exact patch, so a
-  library patch no longer invalidates a released front end. See `RELEASING.md`.
+  library patch no longer invalidates a released front end. The pipeline is
+  `dist-workspace.toml` plus the generated
+  `.github/workflows/release.yml`.
 - **The release build is tuned for the download.** `[profile.release]` enables
   thin LTO, a single codegen unit and symbol stripping; cargo-dist builds through
   `[profile.dist]`, which inherits it. The library crate is unchanged — only the
