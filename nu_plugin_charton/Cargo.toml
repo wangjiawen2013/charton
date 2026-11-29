@@ -1,10 +1,11 @@
 [package]
 name = "nu_plugin_charton"
-version = "0.9.1"
-edition = "2024"
-license = "Apache-2.0"
-repository = "https://github.com/wangjiawen2013/charton"
-homepage = "https://wangjiawen2013.github.io/charton"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
 documentation = "https://wangjiawen2013.github.io/charton/ecosystem/nushell.html"
 description = "Nushell plugin for charton: turn pipeline tables into charts"
 readme = "README.md"
@@ -12,11 +13,13 @@ keywords = ["nushell", "charts", "plotting", "cli", "visualization"]
 categories = ["command-line-utilities", "visualization"]
 
 [dependencies]
-# Path + version so the crate stays publishable; the version is the floor this
-# plugin's rendering relies on. `png` gives it raster output, `geo` its map
-# layer, `spec` lets `charton render` speak the JSON chart document, and
-# `terminal` supplies the inline encoders shared with the CLI.
-charton = { path = "..", version = "0.9.1", features = ["png", "geo", "spec", "terminal"] }
+# Path + version so the crate stays publishable; the version is the `0.9` line
+# rather than an exact patch, so a released plugin is not invalidated by a
+# library patch release. The workspace always builds from the path.
+# `png` gives it raster output, `geo` its map layer, `spec` lets `charton render`
+# speak the JSON chart document, and `terminal` supplies the inline encoders
+# shared with the CLI.
+charton = { path = "..", version = "0.9", features = ["png", "geo", "spec", "terminal"] }
 # The plugin protocol is versioned with Nushell and the engine rejects a
 # plugin built against a different minor, so both crates stay on the `0.117`
 # line: patches of that line are protocol-compatible, the next minor is not.

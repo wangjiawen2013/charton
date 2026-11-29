@@ -67,7 +67,10 @@ rules described in [The Dataset Struct](../engine/dataset_core.md).
 ## Quick start
 
 ```sh
-cargo install --path nu_plugin_charton --locked
+# Linux / macOS prebuilt binary (Windows: nu_plugin_charton-installer.ps1)
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.sh | sh
+# or, from a checkout:
+# cargo install --path nu_plugin_charton --locked
 ```
 
 ```nu

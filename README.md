@@ -83,9 +83,9 @@ Choose how you want to use Charton:
 | Interface | Best for | Install |
 | --- | --- | --- |
 | Rust library | Rust developers | `cargo add charton` |
-| Command line | Shell and automation | `cargo install charton-cli` |
-| Nushell plugin | Nushell pipeline charts | `cargo install nu_plugin_charton` |
-| MCP server | AI agents | `cargo install charton-cli` |
+| Command line | Shell and automation | Prebuilt binary, or `cargo install charton-cli` |
+| Nushell plugin | Nushell pipeline charts | Prebuilt binary, or `cargo install nu_plugin_charton` |
+| MCP server | AI agents | Same binary as the command line |
 
 The examples below draw a simple scatter plot to show each interface in use.
 
@@ -108,6 +108,16 @@ The `chart!` macro is the shortest path. For production pipelines, use `Chart::b
 ### Command line
 
 ```sh
+# Linux x64 (static musl) and Apple Silicon — no Rust toolchain needed
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
+```
+
+```powershell
+# Windows x64
+irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.ps1 | iex
+```
+
+```sh
 charton plot points.csv --mark point --x x --y y -o scatter.svg
 charton plot points.csv --mark point --x x --y y --inline
 ```
@@ -116,17 +126,45 @@ A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
 It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. Add
 `--inline` to draw the chart in the terminal instead of writing a file;
 `--inline-style` picks `halfblock`, `iterm2`, `kitty`, or `sixel`.
+
+Each [release](https://github.com/wangjiawen2013/charton/releases) also attaches
+the archives themselves — `charton-cli-x86_64-unknown-linux-musl.tar.xz`,
+`charton-cli-x86_64-pc-windows-msvc.zip`, `charton-cli-aarch64-apple-darwin.tar.xz`,
+each with a `.sha256` — for a hand install, and `cargo install charton-cli`
+builds the same binary from source.
 → [CLI README](charton-cli/README.md)
 
 ### Nushell plugin
+
+```sh
+# Linux x64 (static musl) and Apple Silicon — no Rust toolchain needed
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.sh | sh
+```
+
+```powershell
+# Windows x64
+irm https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.ps1 | iex
+```
+
+The installer drops the binary in the same `~/.cargo/bin` that `cargo install`
+would use, so one `plugin add` covers either install method:
+
+```nu
+plugin add ~/.cargo/bin/nu_plugin_charton                      # Linux/macOS
+plugin add 'C:/Users/you/.cargo/bin/nu_plugin_charton.exe'     # Windows
+plugin use charton
+```
+
+The binary is built against **Nushell 0.117**; a Nushell minor upgrade needs the
+plugin release built for it. Check the [compatibility
+table](nu_plugin_charton/README.md#compatibility) before downloading.
 
 ```nu
 open points.csv | charton point -x x -y y -o scatter.svg
 open points.csv | charton point -x x -y y
 ```
 
-The first command saves an image; the second draws it in the terminal. Register
-the plugin once with `plugin add`, then load it with `plugin use charton`.
+The first command saves an image; the second draws it in the terminal.
 → [Plugin README](nu_plugin_charton/README.md)
 
 ### MCP server

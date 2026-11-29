@@ -14,15 +14,34 @@ That one line reads the table, infers column types, builds the chart, and draws
 it in the terminal. The command is `charton`; the plugin is registered without
 the `nu_plugin_` prefix.
 
-> Compatibility: targets Nushell 0.117. The plugin has its own version number;
-> the Nushell release it targets and the `charton` library it draws with are
-> stated per release. See [Compatibility](#compatibility).
+> Compatibility: targets Nushell 0.117. The plugin is versioned together with
+> `charton` — one `vX.Y.Z` release carries both binaries — but the Nushell
+> release it is built against is stated per release. See
+> [Compatibility](#compatibility).
 
 ## Install
 
 ```sh
+# Linux / macOS (x64 musl, Apple Silicon) — no Rust toolchain needed
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.sh | sh
+```
+
+```powershell
+# Windows x64
+irm https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.ps1 | iex
+```
+
+```sh
+# or build it from source
 cargo install nu_plugin_charton
 ```
+
+Both routes leave the binary in `$CARGO_HOME/bin` (`~/.cargo/bin` by default).
+The archives — `nu_plugin_charton-x86_64-unknown-linux-musl.tar.xz`,
+`nu_plugin_charton-x86_64-pc-windows-msvc.zip`,
+`nu_plugin_charton-aarch64-apple-darwin.tar.xz` — are attached to the same
+[release](https://github.com/wangjiawen2013/charton/releases) with a `.sha256`
+each.
 
 `plugin add` needs the path to the executable:
 
@@ -639,18 +658,20 @@ crate stays on the `0.117` line, so it targets **Nushell 0.117.x**. After
 upgrading Nushell across a minor (or rebuilding), install the plugin release
 that targets it and re-run `plugin add`.
 
-| `nu_plugin_charton` | Nushell | `charton` floor |
+| `nu_plugin_charton` | Nushell | `charton` requirement |
 |---|---|---|
-| 0.9.1 | 0.117.x | 0.9.1 |
-| 0.9.0 | 0.116.x | 0.9.0 |
+| 0.9.2 | 0.117.x | `0.9` (any `0.9.x`) |
+| 0.9.1 | 0.117.x | `0.9.1` (any `0.9.x` from 0.9.1) |
+| 0.9.0 | 0.116.x | `0.9.0` |
 
-The version number belongs to the plugin alone: it describes what changed in
-this crate, not which Nushell it targets and not which `charton` it ships with —
-the table above and each release note say those. A `charton` patch reaches new
-plugin installs on its own (the requirement is a caret range starting at the
-floor in that column), while a new `charton` minor such as `0.10` is breaking for
-`0.x` and needs a plugin release that raises it. How the two crates are released
-from here is spelled out in [Nushell Plugin
+The three crates share one version and ship as one `vX.Y.Z` release: `charton`,
+`charton-cli` and `nu_plugin_charton` are published to crates.io from the same
+commit, and the GitHub Release for that tag carries the `charton` and
+`nu_plugin_charton` binaries for each target. A `charton` patch therefore reaches
+plugin users through the caret requirement (`charton = "0.9"`), while a new
+`charton` minor (`0.10`) or a new Nushell line needs a new release of all three.
+The library is published first because the other two are built on it. How the
+crates are versioned and released is spelled out in [Nushell Plugin
 Internals](https://wangjiawen2013.github.io/charton/ecosystem/nushell_internals.html#what-the-plugins-own-version-number-means).
 
 ## Uninstall
@@ -659,8 +680,10 @@ Internals](https://wangjiawen2013.github.io/charton/ecosystem/nushell_internals.
 plugin rm charton
 ```
 
-Delete any `plugin use charton` line from `config.nu`, and remove the binary
-(`cargo uninstall nu_plugin_charton`) if you installed it with `cargo install`.
+Delete any `plugin use charton` line from `config.nu`, and remove the binary —
+`cargo uninstall nu_plugin_charton` if it came from `cargo install`, or delete
+`~/.cargo/bin/nu_plugin_charton` (`.exe` on Windows) if the installer script put
+it there.
 Commands already loaded stay in scope until the session ends, so restart
 Nushell. `plugin rm` does not touch `$env.config.plugins.charton`; delete that
 yourself if you no longer want it.

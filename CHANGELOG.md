@@ -177,6 +177,20 @@ predate this file.
 - The raster export plan and the pixel-buffer pipeline moved into the raster
   backend (`RasterPlan`, `render_document`), so a composition and a single chart
   cannot disagree about supersampling or background fill.
+- **The CLI is a downloadable binary, not only a `cargo install`.** A GitHub
+  Release is now built by [cargo-dist](https://axodotdev.github.io/cargo-dist):
+  pushing a `vX.Y.Z` tag produces `charton` and `nu_plugin_charton` archives for
+  `x86_64-unknown-linux-musl` (static, so the download does not depend on the
+  host's glibc), `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`, each with a
+  `.sha256`, plus one-line `install.sh` / `install.ps1` installers. Tags are
+  `vX.Y.Z` with no crate prefix, because one tag now announces all three crates.
+  The version lives once in `[workspace.package]`, and the `charton` requirement
+  in the CLI and the plugin is the `0.9` line instead of an exact patch, so a
+  library patch no longer invalidates a released front end. See `RELEASING.md`.
+- **The release build is tuned for the download.** `[profile.release]` enables
+  thin LTO, a single codegen unit and symbol stripping; cargo-dist builds through
+  `[profile.dist]`, which inherits it. The library crate is unchanged — only the
+  two shipped binaries get smaller and faster at the cost of a longer link.
 
 ### Documentation
 

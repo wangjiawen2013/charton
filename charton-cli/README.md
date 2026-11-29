@@ -9,11 +9,36 @@ use.
 
 ## Install
 
+Prebuilt binaries — Linux x64 (static musl), Windows x64, Apple Silicon — need no
+Rust toolchain:
+
+```sh
+# Linux / macOS
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
+```
+
+```powershell
+# Windows
+irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.ps1 | iex
+```
+
+Both drop `charton` into `$CARGO_HOME/bin` (`~/.cargo/bin` by default) and wire
+that directory into your shell's `PATH` — open a new shell, or `source` the env
+file the installer prints, before calling `charton`. Each
+[release](https://github.com/wangjiawen2013/charton/releases) also attaches the
+plain archives with a `.sha256` each, if you would rather unpack one by hand:
+
+| Target | Archive |
+|---|---|
+| `x86_64-unknown-linux-musl` | `charton-cli-x86_64-unknown-linux-musl.tar.xz` |
+| `x86_64-pc-windows-msvc` | `charton-cli-x86_64-pc-windows-msvc.zip` |
+| `aarch64-apple-darwin` | `charton-cli-aarch64-apple-darwin.tar.xz` |
+
+Or build it from source; this installs the same `charton` binary:
+
 ```sh
 cargo install charton-cli
 ```
-
-This installs the `charton` binary.
 
 ## Sixty seconds
 

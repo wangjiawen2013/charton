@@ -1,14 +1,25 @@
 # Changelog
 
-All notable changes to `nu_plugin_charton` are documented here. Each release
-names the Nushell release it targets and the `charton` library it draws with;
-neither is implied by the plugin's own version number. Releases are tagged
-`nu-plugin-charton-vX.Y.Z`.
+All notable changes to `nu_plugin_charton` are documented here. Releases are
+tagged `vX.Y.Z`: the three crates share one version, and the same tag announces
+`charton` and `charton-cli`. Each release names the Nushell release the plugin is
+built against; that is not implied by the version number.
 
 ## [Unreleased]
 
 ### Changed
 
+- **The plugin is a downloadable binary, not only a `cargo install`.** Each
+  `vX.Y.Z` release attaches `nu_plugin_charton-<target>` archives for
+  `x86_64-unknown-linux-musl`, `x86_64-pc-windows-msvc` and
+  `aarch64-apple-darwin` with a `.sha256` each, plus `install.sh` /
+  `install.ps1` one-liners, all built by cargo-dist. Registering the plugin still
+  needs `plugin add`; `cargo install nu_plugin_charton` keeps working and drops
+  the binary in the same `~/.cargo/bin`.
+- **The version is the workspace version.** This crate no longer carries its own
+  number: it inherits `[workspace.package] version` like `charton` and
+  `charton-cli`, and its `charton` requirement is the `0.9` line rather than an
+  exact patch, so a library patch does not invalidate a released plugin.
 - **The inline encoders moved to the library.** Half-block, iTerm2, Kitty and
   Sixel framing now live in `charton::terminal` (the `terminal` feature), which
   the CLI also uses. The plugin's flags, defaults and on-screen behaviour are
