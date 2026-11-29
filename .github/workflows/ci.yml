@@ -144,6 +144,25 @@ jobs:
       - name: Run tests
         run: cargo test -p nu_plugin_charton
 
+  # `release.yml` is generated from `dist-workspace.toml`, and nothing else
+  # would notice if the two drifted: the release workflow reads the config, not
+  # the script it was generated into. Regenerating here keeps the committed file
+  # honest, at the cost of one `cargo dist generate --check`.
+  release_config:
+    name: Release pipeline
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check the release workflow matches dist-workspace.toml
+        run: |
+          version=$(sed -n 's/^cargo-dist-version = "\(.*\)"$/\1/p' dist-workspace.toml)
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            "https://github.com/axodotdev/cargo-dist/releases/download/v${version}/cargo-dist-installer.sh" | sh
+          cargo dist generate --check
+
   # The raster (PNG) backend is only compiled behind `--features png`, so it is
   # invisible to the default-feature job above. Text rendering is inherently
   # platform dependent, which is why this runs on all three OSes. `macos-15` is

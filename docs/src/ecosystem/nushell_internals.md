@@ -240,7 +240,7 @@ Three consequences:
 
 1. **Only `nu-plugin-protocol`'s version is checked.** The plugin's own
    `version()` (what `plugin list` shows) is pure metadata — the plugin can
-   report `0.9.1` and still load under Nushell `0.117.0`.
+   report `1.2.3` and still load under Nushell `0.117.0`.
 2. **Patch versions are compatible.** For `0.x`, a caret requirement locks the
    minor: `^0.117.0` means `>= 0.117.0, < 0.118.0`. So `0.117.1` and
    `0.117.0` are compatible in either direction. The dependency therefore names
@@ -258,27 +258,27 @@ Three consequences:
 
 ### What the plugin's own version number means
 
-`nu_plugin_charton`'s version is its own semver. It does not follow Nushell's
-version and it does not follow `charton`'s, because neither of those would carry
-useful information: the Nushell target is already pinned exactly in
-`Cargo.toml`, and the library it draws with is a caret requirement
-(`charton = "0.9.1"`, i.e. any `0.9.x` from 0.9.1 up), not a fixed pairing. The
-floor rises only when the plugin's behaviour depends on a library change, so the
-release note's "draws with `charton` X" is enforced rather than promised.
+The three crates ship one release: `nu_plugin_charton` carries the same version
+as `charton` and `charton-cli`, and a single `vX.Y.Z` tag produces the GitHub
+Release that carries both binaries. Lockstep is the cheapest thing that can
+work while `charton` is pre-1.0, because every `charton` minor is breaking for a
+`0.x` crate, so the plugin has to be rebuilt against it anyway.
 
-That gives publishing a simple rule:
+What the number does *not* say is which Nushell the binary loads into. That is
+pinned exactly in `Cargo.toml` (`nu-plugin = "0.117"`), tabulated in the plugin
+README, and stated in every release note; `plugin list` shows the release
+version alone.
+
+The split arrives with `charton` 1.0: the plugin gets its own tag and its own
+semver, so a Nushell release no longer forces a library release. Until then the
+rule is one line long:
 
 | What changed | Release |
 |---|---|
-| the library only, still `0.9.x` | `charton` — plugin users get it from the caret range |
-| the library with a breaking change (`0.10`) | `charton`, then `nu_plugin_charton` with the raised requirement |
-| the plugin only (command, inline rendering, docs) | `nu_plugin_charton` alone |
-| the Nushell target moved | `nu_plugin_charton` alone |
-| the plugin needs a specific library fix | raise the `charton` floor and release `nu_plugin_charton` |
+| anything, in any of the three crates | `vX.Y.Z`: publish `charton`, then `charton-cli`, then `nu_plugin_charton`, then push the tag |
 
-When both move, the library is published first because the plugin depends on it.
-The number a user sees on `plugin list` therefore describes only the plugin; the
-README keeps the version → Nushell mapping.
+The library still goes first on crates.io, because the other two are built on
+it.
 
 ## 6. The plugin model Nushell introduced in 0.116
 

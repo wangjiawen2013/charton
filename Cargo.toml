@@ -5,25 +5,31 @@ members = [".", "nu_plugin_charton", "charton-cli"]
 # their heavier dependency trees.
 default-members = ["."]
 
-[package]
-name = "charton"
-version = "0.9.1"
+# Everything the three crates release together lives here, so a release bumps
+# one line instead of three. `name`, `description`, `keywords`, `categories`
+# and `documentation` stay in each crate's own `[package]` table because they
+# differ per crate.
+[workspace.package]
+version = "0.9.2"
 edition = "2024"
-description = "A declarative plotting engine for Rust, the shell, and AI agents. Polars-friendly, with SVG/PNG/PDF export, Wasm, a CLI, a Nushell plugin, and an MCP server."
 license = "Apache-2.0"
 repository = "https://github.com/wangjiawen2013/charton"
 homepage = "https://wangjiawen2013.github.io/charton"
+authors = ["Jiawen Wang <wangjiawen2013@163.com>"]
+
+[package]
+name = "charton"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "A declarative plotting engine for Rust, the shell, and AI agents. Polars-friendly, with SVG/PNG/PDF export, Wasm, a CLI, a Nushell plugin, and an MCP server."
 documentation = "https://docs.rs/charton"
 readme = "README.md"
-authors = ["Jiawen Wang <wangjiawen2013@163.com>"]
 keywords = ["plotting", "charts", "visualization", "polars", "grammar-of-graphics"]
 categories = ["visualization", "science", "graphics", "wasm"]
-
-# Exclude heavy files when uploading to crates.io
-exclude = [
-    "assets/wasm.gif",
-    "nu_plugin_charton",
-]
 
 # Build docs.rs with the optional-feature APIs visible (PNG/PDF/Geo/Arrow/parallel).
 # NOTE: `wgpu` is intentionally omitted — its heavy dependency tree can time out
@@ -116,3 +122,16 @@ required-features = ["geo"]
 # file, so both halves have to be callable from an integration test.
 serde_json = "1.0"
 schemars = "1.2"
+
+# The CLI and the plugin are shipped as prebuilt archives attached to a GitHub
+# Release (see `dist-workspace.toml`), so the shipped build is tuned for a
+# smaller download rather than for the shortest link step.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

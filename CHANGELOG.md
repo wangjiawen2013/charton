@@ -6,6 +6,14 @@ predate this file.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.9.2] - 2026-11-29
+
+The release that makes the front ends downloadable: `charton` and
+`nu_plugin_charton` now ship as prebuilt binaries for Linux x64, Windows x64 and
+Apple Silicon, next to the library on crates.io.
+
 ### Added
 
 - **`charton-cli` can draw a chart in the terminal.** `charton plot` and
@@ -177,6 +185,22 @@ predate this file.
 - The raster export plan and the pixel-buffer pipeline moved into the raster
   backend (`RasterPlan`, `render_document`), so a composition and a single chart
   cannot disagree about supersampling or background fill.
+- **The CLI is a downloadable binary, not only a `cargo install`.** A GitHub
+  Release is now built by [cargo-dist](https://axodotdev.github.io/cargo-dist):
+  pushing a `vX.Y.Z` tag produces `charton` and `nu_plugin_charton` archives for
+  `x86_64-unknown-linux-musl` (static, so the download does not depend on the
+  host's glibc), `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`, each with a
+  `.sha256`, plus one-line `install.sh` / `install.ps1` installers. Tags are
+  `vX.Y.Z` with no crate prefix, because one tag now announces all three crates.
+  The version lives once in `[workspace.package]`, and the `charton` requirement
+  in the CLI and the plugin is the `0.9` line instead of an exact patch, so a
+  library patch no longer invalidates a released front end. The pipeline is
+  `dist-workspace.toml` plus the generated
+  `.github/workflows/release.yml`.
+- **The release build is tuned for the download.** `[profile.release]` enables
+  thin LTO, a single codegen unit and symbol stripping; cargo-dist builds through
+  `[profile.dist]`, which inherits it. The library crate is unchanged — only the
+  two shipped binaries get smaller and faster at the cost of a longer link.
 
 ### Documentation
 
@@ -810,6 +834,7 @@ No API changes. This release bumps the version to stay in lockstep with
   legend ink instead of a hard-coded `#333333`, which was nearly invisible on
   dark backgrounds.
 
+[0.9.2]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.2
 [0.9.1]: https://github.com/wangjiawen2013/charton/releases/tag/charton-v0.9.1
 [0.9.0]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.0
 [0.8.5]: https://github.com/wangjiawen2013/charton/releases/tag/v0.8.5

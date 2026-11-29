@@ -79,12 +79,12 @@ Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命
 
 选择你的使用方式：
 
-| 使用方式 | 适合场景 | 安装 |
+| 使用方式 | 适合场景 | 入门 |
 | --- | --- | --- |
 | Rust 库 | Rust 开发者 | `cargo add charton` |
-| 命令行 | Shell 与自动化 | `cargo install charton-cli` |
-| Nushell 插件 | Nushell 管道绘图 | `cargo install nu_plugin_charton` |
-| MCP 服务 | AI Agent | `cargo install charton-cli` |
+| 命令行 | Shell 与自动化 | [Charton CLI](charton-cli/README.md) |
+| Nushell 插件 | Nushell 管道绘图 | [Nushell 插件](nu_plugin_charton/README.md) |
+| MCP 服务 | AI Agent | [Charton CLI](charton-cli/README.md#the-mcp-server) |
 
 下面用一张简单的散点图演示每种方式怎么用。
 
@@ -114,7 +114,10 @@ charton plot points.csv --mark point --x x --y y --inline
 单个静态二进制，提供 `plot`、`render`、`validate`、`schema` 和 `mcp`，可读取
 CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。加上 `--inline`
 即可直接在终端里显示图表，不再写文件；`--inline-style` 可选 `halfblock`、
-`iterm2`、`kitty` 或 `sixel`。→ [CLI README](charton-cli/README.md)
+`iterm2`、`kitty` 或 `sixel`。
+
+怎么装（Linux x64、Windows x64、Apple Silicon 的预编译二进制，或
+`cargo install charton-cli`）以及全部参数都在 [CLI README](charton-cli/README.md)。
 
 ### Nushell 插件
 
@@ -123,8 +126,11 @@ open points.csv | charton point -x x -y y -o scatter.svg
 open points.csv | charton point -x x -y y
 ```
 
-第一条命令保存图片，第二条直接在终端中显示。用 `plugin add` 注册一次，再用
-`plugin use charton` 加载。→ [插件 README](nu_plugin_charton/README.md)
+第一条命令保存图片，第二条直接在终端中显示。
+
+怎么装（同样是预编译二进制，或 `cargo install nu_plugin_charton`）、`plugin add`
+那一步以及全部命令都在[插件 README](nu_plugin_charton/README.md)；它针对
+Nushell 0.117 编译，该用哪个版本查[兼容表](nu_plugin_charton/README.md#compatibility)。
 
 ### MCP 服务
 
@@ -144,7 +150,8 @@ open points.csv | charton point -x x -y y
 Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
 Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用七个工具
 分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，
-加上 `--allow-write`。→ [CLI README](charton-cli/README.md)
+加上 `--allow-write`；工具与协议的完整细节在
+[CLI README](charton-cli/README.md#the-mcp-server) 里。
 
 ## Rust 库详解
 
