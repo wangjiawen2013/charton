@@ -44,7 +44,7 @@ cargo install charton-cli
 
 ```sh
 charton plot sales.csv --mark line --x month --y revenue -o revenue.svg
-charton plot sales.csv --mark line --x month --y revenue --inline
+charton plot sales.csv --mark line --x month --y revenue --inline-style iterm2  # or kitty/sixel
 ```
 
 The first command saves an image; the second draws the same chart in the
