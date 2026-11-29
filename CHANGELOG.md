@@ -6,6 +6,14 @@ predate this file.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.9.2] - 2026-11-29
+
+The release that makes the front ends downloadable: `charton` and
+`nu_plugin_charton` now ship as prebuilt binaries for Linux x64, Windows x64 and
+Apple Silicon, next to the library on crates.io.
+
 ### Added
 
 - **`charton-cli` can draw a chart in the terminal.** `charton plot` and
@@ -826,6 +834,7 @@ No API changes. This release bumps the version to stay in lockstep with
   legend ink instead of a hard-coded `#333333`, which was nearly invisible on
   dark backgrounds.
 
+[0.9.2]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.2
 [0.9.1]: https://github.com/wangjiawen2013/charton/releases/tag/charton-v0.9.1
 [0.9.0]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.0
 [0.8.5]: https://github.com/wangjiawen2013/charton/releases/tag/v0.8.5

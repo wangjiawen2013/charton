@@ -7,6 +7,12 @@ built against; that is not implied by the version number.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.9.2] - 2026-11-29
+
+Targets **Nushell 0.117** and draws with **`charton` 0.9.2**.
+
 ### Changed
 
 - **The plugin is a downloadable binary, not only a `cargo install`.** Each
@@ -371,6 +377,7 @@ First public release. Targets Nushell 0.116.
 - Configuration via `$env.config.plugins.charton`.
 - `charton-probe` diagnostic command behind an off-by-default `probe` feature.
 
+[0.9.2]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.2
 [0.9.1]: https://github.com/wangjiawen2013/charton/releases/tag/nu-plugin-charton-v0.9.1
 [0.9.0]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.0
 [0.8.5]: https://github.com/wangjiawen2013/charton/releases/tag/v0.8.5
