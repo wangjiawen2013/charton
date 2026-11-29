@@ -240,7 +240,7 @@ Three consequences:
 
 1. **Only `nu-plugin-protocol`'s version is checked.** The plugin's own
    `version()` (what `plugin list` shows) is pure metadata — the plugin can
-   report `0.9.1` and still load under Nushell `0.117.0`.
+   report `1.2.3` and still load under Nushell `0.117.0`.
 2. **Patch versions are compatible.** For `0.x`, a caret requirement locks the
    minor: `^0.117.0` means `>= 0.117.0, < 0.118.0`. So `0.117.1` and
    `0.117.0` are compatible in either direction. The dependency therefore names

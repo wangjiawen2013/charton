@@ -85,7 +85,7 @@ Choose how you want to use Charton:
 | Rust library | Rust developers | `cargo add charton` |
 | Command line | Shell and automation | [Charton CLI](charton-cli/README.md) |
 | Nushell plugin | Nushell pipeline charts | [Nushell plugin](nu_plugin_charton/README.md) |
-| MCP server | AI agents | [Charton CLI](charton-cli/README.md) |
+| MCP server | AI agents | [Charton CLI](charton-cli/README.md#the-mcp-server) |
 
 The examples below draw a simple scatter plot to show each interface in use.
 
@@ -117,8 +117,8 @@ It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. Add
 `--inline` to draw the chart in the terminal instead of writing a file;
 `--inline-style` picks `halfblock`, `iterm2`, `kitty`, or `sixel`.
 
-Install (a prebuilt binary for Linux x64, Windows x64 and Apple Silicon, or
-`cargo install charton-cli`) and the full flag reference are in the
+How to install it (a prebuilt binary for Linux x64, Windows x64 and Apple Silicon,
+or `cargo install charton-cli`) and the full flag reference are in the
 [CLI README](charton-cli/README.md).
 
 ### Nushell plugin
@@ -130,7 +130,7 @@ open points.csv | charton point -x x -y y
 
 The first command saves an image; the second draws it in the terminal.
 
-Install (again a prebuilt binary, or `cargo install nu_plugin_charton`), the
+How to install it (a prebuilt binary, or `cargo install nu_plugin_charton`), the
 `plugin add` step and the command reference are in the [plugin
 README](nu_plugin_charton/README.md); it is built against Nushell 0.117, and its
 [compatibility table](nu_plugin_charton/README.md#compatibility) says which
@@ -155,8 +155,9 @@ Pi reads this entry from `.pi/mcp.json` in the project (or
 `~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
 same `mcpServers` shape. Once connected, the agent has seven tools to profile
 the data, write a chart document, validate it, and render it — without running
-generated code. Add `--allow-write` if it should also save documents.
-→ [CLI README](charton-cli/README.md)
+generated code. Add `--allow-write` if it should also save documents. The tool
+and protocol reference is in the [CLI
+README](charton-cli/README.md#the-mcp-server).
 
 ## The Rust library
 

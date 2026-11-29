@@ -67,19 +67,26 @@ rules described in [The Dataset Struct](../engine/dataset_core.md).
 ## Quick start
 
 ```sh
-# Linux / macOS prebuilt binary (Windows: nu_plugin_charton-installer.ps1)
+# Linux / macOS (Windows: the -installer.ps1 one-liner, same URL)
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.sh | sh
 # or, from a checkout:
 # cargo install --path nu_plugin_charton --locked
 ```
 
 ```nu
-plugin add '~/.cargo/bin/nu_plugin_charton.exe'   # Windows: full path is most reliable
+plugin add ~/.cargo/bin/nu_plugin_charton                     # Linux/macOS
+plugin add 'C:/Users/you/.cargo/bin/nu_plugin_charton.exe'    # Windows
+```
+
+`plugin add` registers the plugin; the binary is the one the installer or
+`cargo install` just placed on `PATH`.
+
+```nu
 plugin use charton
 ```
 
-`plugin use` is a parser keyword, so the two lines must be separate inputs, not
-one script.
+`plugin use` is a parser keyword, so it must be its own input: it cannot share a
+script with `plugin add`, and a loaded command stays in scope for the session.
 
 ```nu
 # inline

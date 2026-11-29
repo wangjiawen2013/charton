@@ -31,12 +31,6 @@ readme = "README.md"
 keywords = ["plotting", "charts", "visualization", "polars", "grammar-of-graphics"]
 categories = ["visualization", "science", "graphics", "wasm"]
 
-# Exclude heavy files when uploading to crates.io
-exclude = [
-    "assets/wasm.gif",
-    "nu_plugin_charton",
-]
-
 # Build docs.rs with the optional-feature APIs visible (PNG/PDF/Geo/Arrow/parallel).
 # NOTE: `wgpu` is intentionally omitted — its heavy dependency tree can time out
 # the docs.rs builder, which would break the whole docs build. Add it here only

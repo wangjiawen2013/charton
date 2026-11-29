@@ -84,7 +84,7 @@ Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命
 | Rust 库 | Rust 开发者 | `cargo add charton` |
 | 命令行 | Shell 与自动化 | [Charton CLI](charton-cli/README.md) |
 | Nushell 插件 | Nushell 管道绘图 | [Nushell 插件](nu_plugin_charton/README.md) |
-| MCP 服务 | AI Agent | [Charton CLI](charton-cli/README.md) |
+| MCP 服务 | AI Agent | [Charton CLI](charton-cli/README.md#the-mcp-server) |
 
 下面用一张简单的散点图演示每种方式怎么用。
 
@@ -150,7 +150,8 @@ Nushell 0.117 编译，该用哪个版本查[兼容表](nu_plugin_charton/README
 Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
 Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用七个工具
 分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，
-加上 `--allow-write`。→ [CLI README](charton-cli/README.md)
+加上 `--allow-write`；工具与协议的完整细节在
+[CLI README](charton-cli/README.md#the-mcp-server) 里。
 
 ## Rust 库详解
 

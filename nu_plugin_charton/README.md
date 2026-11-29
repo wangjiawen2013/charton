@@ -36,8 +36,9 @@ irm https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin
 cargo install nu_plugin_charton
 ```
 
-Both routes leave the binary in `$CARGO_HOME/bin` (`~/.cargo/bin` by default).
-The archives — `nu_plugin_charton-x86_64-unknown-linux-musl.tar.xz`,
+Both routes leave the binary in `$CARGO_HOME/bin` (`~/.cargo/bin` by default);
+the installer also wires that directory into `PATH`. The archives —
+`nu_plugin_charton-x86_64-unknown-linux-musl.tar.xz`,
 `nu_plugin_charton-x86_64-pc-windows-msvc.zip`,
 `nu_plugin_charton-aarch64-apple-darwin.tar.xz` — are attached to the same
 [release](https://github.com/wangjiawen2013/charton/releases) with a `.sha256`
