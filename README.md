@@ -85,7 +85,7 @@ Choose how you want to use Charton:
 | Rust library | Rust developers | `cargo add charton` |
 | Command line | Shell and automation | [Charton CLI](charton-cli/README.md) |
 | Nushell plugin | Nushell pipeline charts | [Nushell plugin](nu_plugin_charton/README.md) |
-| MCP server | AI agents | Same binary as the command line |
+| MCP server | AI agents | [Charton CLI](charton-cli/README.md) |
 
 The examples below draw a simple scatter plot to show each interface in use.
 

@@ -84,7 +84,7 @@ Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命
 | Rust 库 | Rust 开发者 | `cargo add charton` |
 | 命令行 | Shell 与自动化 | [Charton CLI](charton-cli/README.md) |
 | Nushell 插件 | Nushell 管道绘图 | [Nushell 插件](nu_plugin_charton/README.md) |
-| MCP 服务 | AI Agent | 与命令行是同一个二进制 |
+| MCP 服务 | AI Agent | [Charton CLI](charton-cli/README.md) |
 
 下面用一张简单的散点图演示每种方式怎么用。
 
