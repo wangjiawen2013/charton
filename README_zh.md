@@ -79,11 +79,11 @@ Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命
 
 选择你的使用方式：
 
-| 使用方式 | 适合场景 | 安装 |
+| 使用方式 | 适合场景 | 入门 |
 | --- | --- | --- |
 | Rust 库 | Rust 开发者 | `cargo add charton` |
-| 命令行 | Shell 与自动化 | 下载预编译二进制，或 `cargo install charton-cli` |
-| Nushell 插件 | Nushell 管道绘图 | 下载预编译二进制，或 `cargo install nu_plugin_charton` |
+| 命令行 | Shell 与自动化 | [Charton CLI](charton-cli/README.md) |
+| Nushell 插件 | Nushell 管道绘图 | [Nushell 插件](nu_plugin_charton/README.md) |
 | MCP 服务 | AI Agent | 与命令行是同一个二进制 |
 
 下面用一张简单的散点图演示每种方式怎么用。
@@ -107,16 +107,6 @@ chart!(x, y)?
 ### 命令行
 
 ```sh
-# Linux x64（静态 musl）与 Apple Silicon，不需要 Rust 工具链
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
-```
-
-```powershell
-# Windows x64
-irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.ps1 | iex
-```
-
-```sh
 charton plot points.csv --mark point --x x --y y -o scatter.svg
 charton plot points.csv --mark point --x x --y y --inline
 ```
@@ -126,36 +116,10 @@ CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。加�
 即可直接在终端里显示图表，不再写文件；`--inline-style` 可选 `halfblock`、
 `iterm2`、`kitty` 或 `sixel`。
 
-每个 [Release](https://github.com/wangjiawen2013/charton/releases) 也直接附上压缩包：
-`charton-cli-x86_64-unknown-linux-musl.tar.xz`、
-`charton-cli-x86_64-pc-windows-msvc.zip`、
-`charton-cli-aarch64-apple-darwin.tar.xz`，各带 `.sha256`，
-可以手动解压安装；已有工具链的话 `cargo install charton-cli` 也能编出同样的二进制。
-→ [CLI README](charton-cli/README.md)
+怎么装（Linux x64、Windows x64、Apple Silicon 的预编译二进制，或
+`cargo install charton-cli`）以及全部参数都在 [CLI README](charton-cli/README.md)。
 
 ### Nushell 插件
-
-```sh
-# Linux x64（静态 musl）与 Apple Silicon，不需要 Rust 工具链
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.sh | sh
-```
-
-```powershell
-# Windows x64
-irm https://github.com/wangjiawen2013/charton/releases/latest/download/nu_plugin_charton-installer.ps1 | iex
-```
-
-安装脚本会把二进制放到 `cargo install` 使用的同一个 `~/.cargo/bin` 里，所以两种
-装法共用一条 `plugin add`：
-
-```nu
-plugin add ~/.cargo/bin/nu_plugin_charton                      # Linux/macOS
-plugin add 'C:/Users/you/.cargo/bin/nu_plugin_charton.exe'     # Windows
-plugin use charton
-```
-
-二进制针对 **Nushell 0.117** 编译，Nushell 升一个小版本就需要换成对应版本的插件。
-下载前先查[兼容表](nu_plugin_charton/README.md#compatibility)。
 
 ```nu
 open points.csv | charton point -x x -y y -o scatter.svg
@@ -163,7 +127,10 @@ open points.csv | charton point -x x -y y
 ```
 
 第一条命令保存图片，第二条直接在终端中显示。
-→ [插件 README](nu_plugin_charton/README.md)
+
+怎么装（同样是预编译二进制，或 `cargo install nu_plugin_charton`）、`plugin add`
+那一步以及全部命令都在[插件 README](nu_plugin_charton/README.md)；它针对
+Nushell 0.117 编译，该用哪个版本查[兼容表](nu_plugin_charton/README.md#compatibility)。
 
 ### MCP 服务
 
