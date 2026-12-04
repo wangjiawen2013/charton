@@ -1,8 +1,9 @@
 //! Reading rows from a file or stdin.
 //!
 //! The library never reads a file; each entry point does it itself. CSV, TSV,
-//! NDJSON and stdin all become the same shape — a `Data` block with inline rows
-//! — so column typing follows `charton::spec::inline_dataset`.
+//! NDJSON and GeoJSON all become the same shape — a `Dataset` — so column typing
+//! follows `charton::spec::inline_dataset` (or the GeoJSON loader for a
+//! FeatureCollection).
 //!
 //! The format comes from the extension, or from the first non-space character
 //! when reading stdin. A CSV column is numeric only when every cell in it parses
@@ -11,6 +12,7 @@ use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
 use charton::core::data::Dataset;
+use charton::prelude::geojson_to_dataset;
 use charton::spec::{Data, InlineRow, InlineValue};
 
 use crate::errors::CliError;
@@ -37,7 +39,7 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     let (text, label, format) = if from_stdin {
         if std::io::stdin().is_terminal() {
             return Err(CliError::usage(
-                "no input: pass a CSV or NDJSON file, or pipe data on stdin",
+                "no input: pass a CSV, NDJSON or GeoJSON file, or pipe data on stdin",
             ));
         }
         let mut text = String::new();
@@ -58,21 +60,28 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
         return Err(CliError::data(format!("{label} contains no rows")));
     }
 
-    let rows = match format {
-        Format::Csv { delimiter } => rows_from_csv(&text, &label, delimiter)?,
-        Format::Ndjson => rows_from_ndjson(&text, &label)?,
+    let dataset = match format {
+        Format::GeoJson => geojson_to_dataset(&text)
+            .map_err(|error| CliError::data(format!("{label}: {error}")))?,
+        Format::Csv { .. } | Format::Ndjson => {
+            let rows = match format {
+                Format::Csv { delimiter } => rows_from_csv(&text, &label, delimiter)?,
+                Format::Ndjson => rows_from_ndjson(&text, &label)?,
+                Format::GeoJson => unreachable!("handled above"),
+            };
+
+            if rows.is_empty() {
+                return Err(CliError::data(format!("{label} contains no rows")));
+            }
+
+            charton::spec::inline_dataset(&Data {
+                url: None,
+                values: Some(rows),
+            })
+            .map_err(|error| CliError::data(format!("{label}: {error}")))?
+            .ok_or_else(|| CliError::data(format!("{label} contains no rows")))?
+        }
     };
-
-    if rows.is_empty() {
-        return Err(CliError::data(format!("{label} contains no rows")));
-    }
-
-    let dataset = charton::spec::inline_dataset(&Data {
-        url: None,
-        values: Some(rows),
-    })
-    .map_err(|error| CliError::data(format!("{label}: {error}")))?
-    .ok_or_else(|| CliError::data(format!("{label} contains no rows")))?;
 
     // A file records its own path; stdin records `-`, which both this loader and
     // `render` treat as stdin. An emitted spec therefore replays through a pipe.
@@ -161,6 +170,8 @@ enum Format {
     Csv { delimiter: u8 },
     /// One JSON object per line.
     Ndjson,
+    /// A GeoJSON FeatureCollection, loaded into longitude/latitude polygons.
+    GeoJson,
 }
 
 impl Format {
@@ -169,18 +180,24 @@ impl Format {
             "csv" => Some(Self::Csv { delimiter: b',' }),
             "tsv" => Some(Self::Csv { delimiter: b'\t' }),
             "ndjson" | "jsonl" => Some(Self::Ndjson),
+            "geojson" => Some(Self::GeoJson),
             _ => None,
         }
     }
 }
 
-/// Guess the format of stdin: a JSON object starts with `{`.
+/// Guess the format of stdin: a GeoJSON FeatureCollection, another JSON
+/// object, or a delimited table.
 fn sniff(text: &str) -> Format {
-    if text.trim_start().starts_with('{') {
-        Format::Ndjson
-    } else {
-        Format::Csv { delimiter: b',' }
+    let trimmed = text.trim_start();
+    if trimmed.starts_with('{') {
+        let head: String = trimmed.chars().take(4096).collect();
+        if head.contains("\"FeatureCollection\"") && head.contains("\"features\"") {
+            return Format::GeoJson;
+        }
+        return Format::Ndjson;
     }
+    Format::Csv { delimiter: b',' }
 }
 
 fn rows_from_csv(text: &str, label: &str, delimiter: u8) -> Result<Vec<InlineRow>, CliError> {

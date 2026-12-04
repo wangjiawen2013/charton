@@ -13,20 +13,26 @@
 //! encoders stay private so the public surface is only what a front-end needs:
 //! the frame, its style, and the raster-fitting helper.
 //!
-//! This module is transport-only: it takes PNG bytes and never decides whether
-//! the terminal *should* be drawn into. That policy belongs to the front-end —
-//! the CLI's `--inline` flag and the Nushell plugin's `--no-inline` /
-//! `--force-inline` — which is why there is no `IsTerminal` check and no
-//! `terminal_size` dependency here. Both front-ends use these same encoders, so
-//! a chart looks the same however it reaches the terminal.
+//! The module does not decide whether the terminal *should* be drawn into: that
+//! policy belongs to the front-end — the CLI's `--inline` flag and the Nushell
+//! plugin's `--no-inline` / `--force-inline` — which is why there is no
+//! `IsTerminal` check and no `terminal_size` dependency here. What it *does*
+//! own is the part both front-ends must agree on: a [`Presentation`] (canvas
+//! size, raster density, typography and terminal cell size), the cell budget,
+//! and the encoders. A chart therefore looks the same whether the CLI or the
+//! plugin drew it.
 //!
-//! Enabled by the `terminal` feature. It is transport-only, so a caller that
-//! starts from a chart also enables `png` and passes `chart.to_png()` to
+//! Enabled by the `terminal` feature. A caller that starts from a chart also
+//! enables `png` and passes `chart.to_png()` to
 //! [`frame_for`](crate::terminal::frame_for).
 
 use base64::Engine as _;
 use icy_sixel::{BackgroundMode, PixelAspectRatio, SixelImage};
 use std::io::{Cursor, Write};
+
+use crate::core::composite::LayeredChart;
+use crate::core::conversion::IntoLayered;
+use crate::theme::ThemeMode;
 
 /// Assumed terminal cell width in device pixels.
 ///
@@ -38,6 +44,168 @@ pub const DEFAULT_CELL_W: usize = 9;
 
 /// Assumed terminal cell height in device pixels; see [`DEFAULT_CELL_W`].
 pub const DEFAULT_CELL_H: usize = 20;
+
+/// The logical canvas a terminal-oriented front-end draws on by default.
+///
+/// 800x600 is shared by the CLI and the Nushell plugin, so `charton plot` and
+/// the plugin's mark commands draw the same document.
+pub const DEFAULT_WIDTH: u32 = 800;
+
+/// The default logical canvas height; see [`DEFAULT_WIDTH`].
+pub const DEFAULT_HEIGHT: u32 = 600;
+
+/// Default multiplier for every chart font and its surrounding text spacing.
+///
+/// Charton's base sizes target a standalone figure; fitted into a terminal they
+/// look small, so the front-ends enlarge the glyphs and the gaps between them
+/// together. Override with `--font-scale` (the plugin also reads `font_scale`
+/// from its config).
+pub const DEFAULT_FONT_SCALE: f64 = 1.5;
+
+/// Terminal size assumed when the host does not report one: a typical 80-120
+/// column shell, with room left below the chart.
+pub const FALLBACK_COLS: usize = 100;
+
+/// Terminal height assumed when the host does not report one; see
+/// [`FALLBACK_COLS`].
+pub const FALLBACK_ROWS: usize = 30;
+
+/// The character budget an inline chart may use.
+///
+/// One column and two rows are reserved: the chart must not push the prompt off
+/// the screen, and the frame's clearing carriage return needs the last column.
+/// The floor keeps a reported-but-tiny terminal from producing an unreadable
+/// chart.
+pub fn cell_budget(cols: usize, rows: usize) -> (usize, usize) {
+    (
+        cols.saturating_sub(1).max(20),
+        rows.saturating_sub(2).max(6),
+    )
+}
+
+/// Everything a terminal front-end decides about the canvas rather than the
+/// chart's grammar.
+///
+/// The same value is used for a saved file and for an inline chart: only the
+/// raster density is refitted for bitmap protocols (see [`Self::fit_inline`]),
+/// so ticks, labels and margins are identical in `chart.svg` and on screen.
+///
+/// `theme` is optional because a chart document may already name its own theme;
+/// in that case the document wins and the front-end leaves it alone. `None`
+/// means "keep charton's default / the document's theme".
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Presentation {
+    /// Logical canvas width in pixels.
+    pub width: u32,
+    /// Logical canvas height in pixels.
+    pub height: u32,
+    /// Raster density. `None` keeps charton's default; inline bitmap protocols
+    /// refit it to the terminal.
+    pub scale: Option<f32>,
+    /// Multiplier for every chart font size and its surrounding spacing.
+    pub font_scale: f64,
+    /// Assumed terminal cell width in device pixels.
+    pub cell_w: usize,
+    /// Assumed terminal cell height in device pixels.
+    pub cell_h: usize,
+    /// Theme preset to apply, or `None` to leave the chart's theme untouched.
+    pub theme: Option<ThemeMode>,
+}
+
+impl Default for Presentation {
+    fn default() -> Self {
+        Self {
+            width: DEFAULT_WIDTH,
+            height: DEFAULT_HEIGHT,
+            scale: None,
+            font_scale: DEFAULT_FONT_SCALE,
+            cell_w: DEFAULT_CELL_W,
+            cell_h: DEFAULT_CELL_H,
+            theme: None,
+        }
+    }
+}
+
+impl Presentation {
+    /// Apply the canvas, density and typography to a chart.
+    ///
+    /// This is the one place the front-ends set the size and font scale, so a
+    /// flag recipe and a document cannot disagree about either.
+    #[must_use]
+    pub fn apply(&self, mut chart: LayeredChart) -> LayeredChart {
+        chart = chart.with_size(self.width.max(16), self.height.max(16));
+        if let Some(scale) = self.scale.filter(|scale| *scale > 0.0) {
+            chart = chart.with_scale_factor(scale);
+        }
+        let font_scale = if self.font_scale > 0.0 {
+            self.font_scale
+        } else {
+            DEFAULT_FONT_SCALE
+        };
+        let theme = self.theme;
+        chart.configure_theme(|mut theme_config| {
+            if let Some(mode) = theme {
+                theme_config = theme_config.with_mode(mode);
+            }
+            if (font_scale - 1.0).abs() > f64::EPSILON {
+                theme_config = theme_config.with_font_scale(font_scale);
+            }
+            theme_config
+        })
+    }
+
+    /// Fit the raster density to an inline chart.
+    ///
+    /// Bitmap protocols display the PNG at its own resolution, so their density
+    /// is matched to the terminal's pixel area; the logical layout is unchanged.
+    /// Half-blocks are downsampled per character cell and keep the full raster.
+    /// An explicit `scale` always wins.
+    #[must_use]
+    pub fn fit_inline(
+        &self,
+        chart: LayeredChart,
+        style: InlineStyle,
+        max_cols: usize,
+        max_rows: usize,
+    ) -> LayeredChart {
+        if self.scale.is_some() || !style.is_bitmap() {
+            return chart;
+        }
+        chart.with_scale_factor(inline_scale(
+            self.width.max(16),
+            self.height.max(16),
+            max_cols,
+            max_rows,
+            self.cell_w,
+            self.cell_h,
+        ))
+    }
+}
+
+/// Best-effort detection of the terminal background from `COLORFGBG`.
+///
+/// The variable is commonly formatted as `"fg;bg"` (for example `"15;0"`),
+/// where the last field is the background color index. Indices 0-6 and 8 are
+/// dark; 7 and 9-15 are light. Absent or malformed values keep the light
+/// default.
+pub fn theme_mode_from_environment() -> ThemeMode {
+    std::env::var("COLORFGBG")
+        .ok()
+        .as_deref()
+        .and_then(parse_colorfgbg)
+        .unwrap_or(ThemeMode::Light)
+}
+
+/// Parse a `COLORFGBG` value into a mode, if it carries a usable background
+/// index.
+#[must_use]
+fn parse_colorfgbg(value: &str) -> Option<ThemeMode> {
+    let bg = value.rsplit(';').next()?;
+    match bg.trim().parse::<u8>().ok()? {
+        7 | 9..=15 => Some(ThemeMode::Light),
+        _ => Some(ThemeMode::Dark),
+    }
+}
 
 /// Cell size assumed for the half-block fallback. One character always covers a
 /// 1x2 block of pixels, so this ratio is fixed at 2:1 regardless of the font.
@@ -104,6 +272,13 @@ impl InlineStyle {
             Self::Kitty => "kitty",
             Self::Sixel => "sixel",
         }
+    }
+
+    /// Whether the protocol carries a bitmap whose density is worth fitting to
+    /// the terminal. Half-blocks are downsampled per cell and keep the full
+    /// raster.
+    pub const fn is_bitmap(self) -> bool {
+        matches!(self, Self::Iterm2 | Self::Kitty | Self::Sixel)
     }
 }
 
@@ -736,6 +911,39 @@ mod tests {
             assert_eq!(out.first(), Some(&b'\r'), "{style:?} starts at column 0");
             assert_eq!(out.last(), Some(&b'\r'), "{style:?} ends at column 0");
         }
+    }
+
+    #[test]
+    fn presentation_defaults_are_shared_by_terminal_front_ends() {
+        let p = Presentation::default();
+        assert_eq!((p.width, p.height), (DEFAULT_WIDTH, DEFAULT_HEIGHT));
+        assert_eq!((p.width, p.height), (800, 600));
+        assert_eq!(p.font_scale, DEFAULT_FONT_SCALE);
+        assert_eq!((p.cell_w, p.cell_h), (DEFAULT_CELL_W, DEFAULT_CELL_H));
+        assert_eq!(p.theme, None);
+    }
+
+    #[test]
+    fn cell_budget_leaves_room_for_the_prompt() {
+        assert_eq!(cell_budget(100, 30), (99, 28));
+        // A tiny reported terminal still gets a usable chart.
+        assert_eq!(cell_budget(5, 5), (20, 6));
+    }
+
+    #[test]
+    fn bitmap_protocols_are_the_sized_ones() {
+        assert!(InlineStyle::Iterm2.is_bitmap());
+        assert!(InlineStyle::Kitty.is_bitmap());
+        assert!(InlineStyle::Sixel.is_bitmap());
+        assert!(!InlineStyle::HalfBlock.is_bitmap());
+    }
+
+    #[test]
+    fn colorfgbg_picks_light_and_dark_backgrounds() {
+        assert_eq!(parse_colorfgbg("15;0"), Some(ThemeMode::Dark));
+        assert_eq!(parse_colorfgbg("0;15"), Some(ThemeMode::Light));
+        assert_eq!(parse_colorfgbg("default;7"), Some(ThemeMode::Light));
+        assert_eq!(parse_colorfgbg("garbage"), None);
     }
 
     #[test]

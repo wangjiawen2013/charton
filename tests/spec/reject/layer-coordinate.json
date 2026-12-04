@@ -1,0 +1,10 @@
+{
+  "data": { "values": [{ "x": "a", "y": 1 }] },
+  "layer": [
+    {
+      "mark": "point",
+      "encoding": { "x": { "field": "x" }, "y": { "field": "y" } },
+      "charton": { "coord": "polar" }
+    }
+  ]
+}

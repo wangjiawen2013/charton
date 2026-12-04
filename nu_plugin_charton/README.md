@@ -118,21 +118,22 @@ type" never means "not possible".
 
 A *mark* is the thing that draws. `charton <mark>` picks one; each command
 declares only the flags it understands, so `help charton bar` and
-`charton bar --<TAB>` stay focused. There are three kinds:
+`charton bar --<TAB>` stay focused. There are two kinds:
 
 - Primitives draw the rows as they are: one row in, one shape out. `-x` /
   `-y` name existing columns.
 - Atoms run one canonical statistic first, which replaces the table,
   then draw its output. `-y` is often a generated column (`count`, `density`, a
   five-number summary, …).
-- Geo draws polygons read from a GeoJSON file, with `-c` mapping a column to
-  fill colour.
 
 | Kind | Marks |
 |---|---|
 | Primitives | `point` `line` `path` `polygon` `bar` `area` `rect` `rule` `text` `tick` |
 | Atoms | `hist` `boxplot` `violin` `errorbar` `density` `density-2d` `contour` |
-| Geo | `geo` (`mark_polygon` with `CoordSystem::Geo`, fed by a GeoJSON file; interior rings stay as holes) |
+
+A geographic choropleth is not a separate mark: it is the ordinary `polygon`
+mark under `--coord geo`, with `--geojson` naming the file. `-c` maps a property
+column to fill colour.
 
 This is exactly Charton's public mark list. `beeswarm` is
 `point --layout beeswarm`, not a mark. A `--layer` record accepts short geom
@@ -181,7 +182,7 @@ open assets/data.csv | charton bar -x category -y amount -c category --coord pol
 
 # Facets, and a geographic choropleth from GeoJSON
 open assets/data.csv | charton point -x a -y b --facet-wrap group
-charton geo --geojson assets/world.geojson -c POP_EST -o world.png
+charton polygon --geojson assets/world.geojson --coord geo -c POP_EST -o world.png
 ```
 
 Every example reads a small CSV from `assets/`:
@@ -191,7 +192,7 @@ Every example reads a small CSV from `assets/`:
 | `data.csv` | `date,value,group,score,a,b,t,v,category,amount` | the distribution marks and the recipes |
 | `sales.csv` | `region,quarter,revenue` | grouped and stacked bars |
 | `grid.csv` | `x,y,z` | `contour` / `hist` |
-| `world.geojson` | — | `geo` |
+| `world.geojson` | — | `polygon --geojson --coord geo` |
 | `dumbbell.csv` | `country,y2011,y2021` | the dumbbell recipe |
 | `range.csv` | `month,low,high` | the range recipe |
 | `slope.csv` | `country,period,rate` | the slope recipe |
@@ -396,7 +397,9 @@ save in a repository, review in a diff, and let an agent edit. The grammar
 (marks, encodings, transforms, layers, facets) lives in the document; the entry
 point decides the canvas (`--width`, `--height`, `--scale`, `--font-scale`) and
 how the result leaves the process (`-o`, `--raw`, inline), exactly like a mark
-command.
+command. The same document can also draw a map (the existing `polygon` mark
+with `"charton": {"coord": "geo"}` and a GeoJSON `data.url`) or a pie/donut
+(`"charton": {"coord": "polar", "innerRadius": 0.5}`).
 
 Two boundaries keep this one dialect rather than two:
 
@@ -404,7 +407,10 @@ Two boundaries keep this one dialect rather than two:
   free of data and is replayed against any table.
 - **A document read from the pipeline cannot reference files.** Its `data.url`
   is not resolved, because the plugin has no document directory to anchor it to,
-  and reading files is the shell's job. Inline the rows, or pipe the table.
+  and reading files is the shell's job. Inline the rows, or pipe the table. The
+  one exception is a geo-coordinate document read from a path: a GeoJSON
+  FeatureCollection is geometry rather than a pipeline table, so `data.url` is
+  loaded relative to the document.
 
 `charton render --help` lists the output flags, and the CLI's `charton schema`
 prints the JSON Schema an editor or an agent can use.
@@ -435,7 +441,7 @@ leaves out, is
 | `--y2` | Second y value: upper bound for `errorbar` / `rule`, or a floating `bar` |
 | `--text` | Label column for `text` |
 | `--size`, `--shape`, `--size-label`, `--shape-label` | Point size / shape channels and their legend labels (`point`) |
-| `--geojson` | GeoJSON file to render (`geo`) |
+| `--geojson` | GeoJSON file for a `polygon` mark; pair with `--coord geo` |
 
 ### Statistics and transforms
 
@@ -534,7 +540,10 @@ Set defaults in `$env.config.plugins.charton`. Flags win over config, and config
 wins over built-in defaults; `CHARTON_INLINE_STYLE` sits between the flag and
 config for the inline renderer. Unknown keys warn on stderr, so typos surface.
 Keys accept snake_case or kebab-case, so `inline_style` and `inline-style` are
-the same setting.
+the same setting. The built-in defaults — 800x600, font scale 1.5, 9x20 terminal
+cells — are the same ones `charton-cli` uses (and exposes as `--width`,
+`--height`, `--font-scale`, `--scale`); these config keys are how Nushell
+persists overrides.
 
 ```nu
 $env.config.plugins.charton = {

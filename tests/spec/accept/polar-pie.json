@@ -1,0 +1,14 @@
+{
+  "data": {
+    "values": [
+      { "g": "a", "v": 10 },
+      { "g": "b", "v": 20 }
+    ]
+  },
+  "mark": "bar",
+  "encoding": {
+    "y": { "field": "v" },
+    "color": { "field": "g" }
+  },
+  "charton": { "coord": "polar", "innerRadius": 0.5 }
+}

@@ -29,6 +29,7 @@ Two invariants hold at all times, and both are tested:
 | `data` | resolved by the entry point; rows reach the core as a `Dataset` | Lossless — see [`data`](#data) |
 | `mark`, `charton.mark` | `mark_*` | Lossless — see [`mark`](#mark) |
 | `encoding` | `alt::*` / `encode` | Lossless — see [`encoding`](#encoding) |
+| `charton.coord`, `charton.innerRadius` | `LayeredChart::with_coord` / `with_inner_radius` | Lossless — see [`coordinate systems`](#coordinate-systems) |
 | `transform` | `transform_*` | Lossless — see [`transform`](#transform) |
 | `layer` | each layer becomes a `Chart`, combined with `.and()` | Lossless for one level — see [`layer`](#layer) |
 | `facet` | `FacetSpec` | Lossless — see [`facet`](#facet) |
@@ -41,7 +42,7 @@ Two invariants hold at all times, and both are tested:
 | Spec | Core | State |
 |---|---|---|
 | `values` | `spec::inline_dataset` | Lossless, with limits: 10 000 rows, 200 000 cells. Column types are inferred per column: all numbers → continuous, all booleans → categorical, anything else → text. A single text cell makes the whole column text — the only choice that never drops a value. **Date strings are not sniffed**; they stay categorical. |
-| `url` | resolved by the entry point | Lossless. The core never reads a file: the CLI and the MCP server apply their own sandbox. |
+| `url` | resolved by the entry point | Lossless. The core never reads a file: the CLI and the MCP server apply their own sandbox. A `.geojson` path (or a `.json` FeatureCollection) is loaded into `_lon`, `_lat`, `_path_id` and `_ring_id` for a `polygon` mark under `charton.coord: geo`. |
 | a URL with a scheme (`https://…`) | — | **Error** (`E_DATA_SOURCE`). |
 | both `url` and `values`, or neither | — | **Error** (`E_DATA_SOURCE`). |
 
@@ -74,6 +75,21 @@ channels, so it names one explicitly: `"charton": {"mark": "contour", "z": "valu
 `mark` and `charton.mark` are mutually exclusive. Both, or neither, is
 `E_MARK_SOURCE`.
 
+## Coordinate systems
+
+| Spec | Core | State |
+|---|---|---|
+| `charton.coord: "cartesian"` | `CoordSystem::Cartesian2D` | Lossless; this is also the default when the field is omitted. |
+| `charton.coord: "polar"` | `CoordSystem::Polar` | Lossless. `bar` with `x` is a rose chart; `bar` without `x` is a pie. |
+| `charton.coord: "geo"` | `CoordSystem::Geo` | Lossless. Applies to the existing `polygon` mark and reads the four GeoJSON loader columns; only `color` is chosen by the document. |
+| `charton.innerRadius` | `LayeredChart::with_inner_radius` | Lossless; requires `coord: "polar"` and a ratio in `0.0..=1.0`. |
+| `charton.coord` / `innerRadius` on a layer | — | **Error** (`E_UNSUPPORTED_FIELD`): the coordinate system belongs to the root. |
+
+A polar bar without `x` is one place the required-channel table relaxes: `y`
+is the slice size and `color` names the slices. Every other bar still needs both
+axes. A `polygon` mark under `coord: "geo"` is the other: its `x`, `y` and
+`pathGroup` come from the loader and may not be set in the document.
+
 ### Required channels
 
 Taken from the core's own checks, not from the mark's name: a rule the renderer
@@ -86,6 +102,8 @@ would surface as a mid-render failure.
 | `line`, `bar`, `area`, `tick`, `boxplot`, `errorbar`, `rule` | `x`, `y` |
 | `text` | `x`, `y`, `text` |
 | `rect` | `x`, `y`, `color` — a heatmap cell carries its value in colour |
+| polar `bar` with no `x` | `y` only — a pie/donut |
+| `polygon` under `charton.coord: geo` | none; only the optional `color` |
 
 `rule` needs both positions in Charton even though Vega-Lite accepts a
 horizontal rule with only `y`. That is a real difference and it is reported as
@@ -151,7 +169,9 @@ Where the two agree, Charton stays silent: with a colour encoding and stacking
 Where they would disagree, Charton refuses with `E_DATA_SHAPE` instead of drawing
 a different picture: repeated x values under `bar`/`area` with no `aggregate`,
 no colour, or `stack: "none"`. The fix is one field — add `aggregate`, or
-aggregate the data before writing the spec.
+aggregate the data before writing the spec. A polar `bar` without `x` is a
+different mode (a pie/donut), not a per-row alternative, so it is accepted and
+lowers to the core's polar bar with an empty x field.
 
 ## `transform`
 
@@ -200,6 +220,7 @@ instead of drifting by half a bin.
 | `layer: [{mark, encoding}, …]` | each layer becomes a `Chart`, collected with `.and()` | Lossless for one level. |
 | root `encoding` | inherited channel by channel; a layer's own channel wins | Lossless |
 | root `data`, `transform` | inherited; layers may not set their own | Lossless |
+| root `charton.coord` / `charton.innerRadius` | applied to the assembled layer tree | Lossless |
 | nested `layer` inside a layer | — | **Error** (`E_UNSUPPORTED_FIELD`): flatten them. |
 | layer `title` / `description` / `facet` / `transform` | — | **Error** (`E_UNSUPPORTED_FIELD`): these belong to the root. |
 | both `mark` and `layer` | — | **Error** (`E_MARK_SOURCE`): a document is one or the other. |

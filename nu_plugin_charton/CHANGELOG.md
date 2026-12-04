@@ -7,7 +7,13 @@ built against; that is not implied by the version number.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **The `geo` command is gone; maps are the `polygon` mark.** `--geojson` now
+  belongs to `charton polygon` and requires `--coord geo`:
+  `charton polygon --geojson world.geojson --coord geo -c POP_EST`. The command
+  list now matches Charton's public mark list exactly, and the same name is used
+  by the document and the CLI. `charton geo` is no longer registered.
 
 ## [0.9.2] - 2026-11-29
 

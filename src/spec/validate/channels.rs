@@ -6,8 +6,8 @@
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::BinSpec;
 use crate::spec::types::{
-    DataType, DomainSpec, Encoding, ExtensionMark, FieldDef, MarkType, ScaleTypeSpec, SpecMark,
-    StackKind, StackSpec,
+    CoordSpec, DataType, DomainSpec, Encoding, ExtensionMark, FieldDef, MarkType, ScaleTypeSpec,
+    SpecMark, StackKind, StackSpec,
 };
 
 /// What one channel can carry.
@@ -153,8 +153,26 @@ pub(super) fn feature_hint(feature: &str, mark: SpecMark) -> String {
     )
 }
 
-pub(super) fn check_channels(mark: SpecMark, encoding: &Encoding, errors: &mut Vec<SpecError>) {
-    let (required, one_of) = channel_rules(mark);
+pub(super) fn check_channels(
+    mark: SpecMark,
+    encoding: &Encoding,
+    coord: Option<CoordSpec>,
+    errors: &mut Vec<SpecError>,
+) {
+    let (mut required, one_of) = channel_rules(mark);
+    let polar = coord == Some(CoordSpec::Polar);
+    // A polar bar with no `x` is a pie/donut: `y` is the slice size and the
+    // colour channel names the slices. Every other bar still needs both axes.
+    if polar && matches!(mark, SpecMark::Vega(MarkType::Bar)) && encoding.y.is_some() {
+        required.retain(|channel| *channel != "x");
+    }
+    // A polygon in geo coordinates reads the four columns the GeoJSON loader
+    // wrote; the document only chooses the fill colour.
+    let geo_polygon = coord == Some(CoordSpec::Geo)
+        && matches!(mark, SpecMark::Extension(ExtensionMark::Polygon));
+    if geo_polygon {
+        required.retain(|channel| *channel != "x" && *channel != "y");
+    }
     for channel in required {
         if !has_channel(encoding, channel) {
             errors.push(
@@ -204,6 +222,21 @@ pub(super) fn check_channels(mark: SpecMark, encoding: &Encoding, errors: &mut V
                     "Remove `{channel}`, or use a mark that supports it."
                 )),
             );
+        }
+    }
+
+    if geo_polygon {
+        for channel in ["x", "y", "pathGroup"] {
+            if has_channel(encoding, channel) {
+                errors.push(
+                    SpecError::new(
+                        codes::MARK_CHANNEL,
+                        format!("/encoding/{channel}"),
+                        format!("A geo polygon reads `{channel}` from the GeoJSON loader"),
+                    )
+                    .with_hint("Remove the channel; only `color` is chosen by the document."),
+                );
+            }
         }
     }
 

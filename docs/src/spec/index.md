@@ -29,12 +29,13 @@ is wrong before anything is drawn.
 
 | Key | What it says |
 |---|---|
-| `data` | Where the rows come from: a local path, or inline rows. Only the root has data; layers inherit it. |
+| `data` | Where the rows come from: a local path, or inline rows. A `.geojson` path (or a `.json` FeatureCollection) is geometry for a `polygon` mark under `charton.coord: geo`. Only the root has data; layers inherit it. |
 | `mark` | What to draw, in Vega-Lite's vocabulary. Charton-only marks (`violin`, `contour`, …) go under `charton.mark` instead. |
 | `encoding` | Which column feeds which channel: `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup`. |
 | `transform` | Row operations, applied in order before the mark: `filter`, `fold`, `aggregate`, `bin`, `window`. |
 | `layer` | Several marks on one set of axes. |
 | `facet` | Split the chart into panels by one field, or by two. |
+| `charton` | Charton-only capabilities: a `mark` (`violin`, …), `z` for contour, and `coord`/`innerRadius` for polar or geographic charts. |
 | `title`, `description`, `theme` | Presentation and accessibility. |
 
 Every field is checked. An unsupported key is an error, never a silent no-op.
@@ -98,6 +99,33 @@ whole language and then fail here.
 Charton implements a **subset** of Vega-Lite v5 and says so. Fields outside the
 subset are refused, so a document that validates is a document that renders. The
 spec version (`v0`) moves independently of the crate version.
+
+## Charton extensions
+
+A polar chart and a map are both ordinary documents with a `charton` key:
+
+```json
+{
+  "data": { "url": "sales.csv" },
+  "mark": "bar",
+  "encoding": { "y": { "field": "revenue" }, "color": { "field": "region" } },
+  "charton": { "coord": "polar", "innerRadius": 0.5 }
+}
+```
+
+```json
+{
+  "data": { "url": "world.geojson" },
+  "charton": { "mark": "polygon", "coord": "geo" },
+  "encoding": { "color": { "field": "POP_EST" } }
+}
+```
+
+A polar `bar` without `x` is a pie/donut; with `x` it is a rose chart. A map
+reuses the `polygon` mark under `charton.coord: "geo"`: the GeoJSON loader
+supplies longitude, latitude and polygon grouping, so the document only chooses
+the colour field. These capabilities live under `charton` on purpose: they are
+not Vega-Lite, and no other tool should silently read them.
 
 ## What a document is not
 

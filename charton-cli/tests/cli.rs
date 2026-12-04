@@ -91,6 +91,17 @@ fn sales(scratch: &Scratch) -> PathBuf {
     scratch.write("sales.csv", SALES)
 }
 
+/// Repeated x values (a bar/area would have to combine them) and a ranged pair.
+const GROUPS: &str = "g,v,lo,hi\na,1,0,2\nb,2,1,3\na,3,0,5\nb,4,2,6\na,5,1,7\n";
+
+/// Two square features, enough to prove the GeoJSON path and geo coordinates.
+const GEOJSON: &str = r#"{"type":"FeatureCollection","features":[
+ {"type":"Feature","properties":{"name":"A","value":10},
+  "geometry":{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[0,0]]]}},
+ {"type":"Feature","properties":{"name":"B","value":20},
+  "geometry":{"type":"Polygon","coordinates":[[[3,0],[5,0],[5,2],[3,2],[3,0]]]}}
+]}"#;
+
 // ---------------------------------------------------------------------------
 // schema
 // ---------------------------------------------------------------------------
@@ -140,6 +151,318 @@ fn plot_writes_an_svg() {
     assert!(svg.contains("<svg"), "not an SVG");
     // Success is quiet: nothing to parse on stdout.
     assert!(stdout(&output).is_empty());
+}
+
+/// `plot --mark bar/area` speaks Charton's mark semantics: repeated x cells are
+/// summed. The document dialect refuses to infer that, so `plot` writes the sum
+/// down explicitly and the emitted document replays to the same image.
+#[test]
+fn plot_bar_uses_charton_sum_semantics_and_writes_it_down() {
+    let scratch = Scratch::new("bar-sum");
+    let input = scratch.write("groups.csv", GROUPS);
+
+    // The Nushell plugin's `charton bar` sums repeated x cells. The document
+    // dialect refuses to infer that, so `plot` must say it explicitly; then the
+    // emitted document renders the same chart it just drew.
+    for mark in ["bar", "area"] {
+        let spec = format!("{mark}.json");
+        let plot = run(
+            &scratch,
+            &[
+                "plot",
+                input.to_str().unwrap(),
+                "--mark",
+                mark,
+                "--x",
+                "g",
+                "--y",
+                "v",
+                "--emit-spec",
+                &spec,
+                "-o",
+                &format!("plot-{mark}.svg"),
+            ],
+        );
+        assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+
+        let document: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(scratch.join(&spec)).unwrap())
+                .expect("valid JSON");
+        assert_eq!(
+            document["encoding"]["y"]["aggregate"], "sum",
+            "{mark} must record Charton's implicit sum in the document"
+        );
+
+        let render = run(
+            &scratch,
+            &["render", &spec, "-o", &format!("render-{mark}.svg")],
+        );
+        assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
+        assert_eq!(
+            std::fs::read(scratch.join(&format!("plot-{mark}.svg"))).unwrap(),
+            std::fs::read(scratch.join(&format!("render-{mark}.svg"))).unwrap(),
+            "{mark}: render(emit-spec(plot)) must equal plot"
+        );
+    }
+}
+
+/// A ranged bar names both ends itself and is drawn per row in Vega-Lite and
+/// Charton alike, so `plot` must not aggregate it and `render` must accept it.
+#[test]
+fn a_ranged_bar_is_not_aggregated() {
+    let scratch = Scratch::new("ranged-bar");
+    let input = scratch.write("groups.csv", GROUPS);
+
+    let plot = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "bar",
+            "--x",
+            "g",
+            "--y",
+            "lo",
+            "--y2",
+            "hi",
+            "--emit-spec",
+            "range.json",
+            "-o",
+            "plot.svg",
+        ],
+    );
+    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+
+    let document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(scratch.join("range.json")).unwrap())
+            .expect("valid JSON");
+    assert!(
+        document["encoding"]["y"]["aggregate"].is_null(),
+        "a ranged bar must stay per-row"
+    );
+
+    let render = run(&scratch, &["render", "range.json", "-o", "render.svg"]);
+    assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
+    assert_eq!(
+        std::fs::read(scratch.join("plot.svg")).unwrap(),
+        std::fs::read(scratch.join("render.svg")).unwrap()
+    );
+}
+
+/// A GeoJSON FeatureCollection is data: `plot` reads it, the `polygon` mark
+/// draws it under geo coordinates, and the emitted document replays through the
+/// same loader.
+#[test]
+fn plot_and_render_a_geo_document_roundtrip() {
+    let scratch = Scratch::new("geo");
+    let input = scratch.write("world.geojson", GEOJSON);
+
+    let plot = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "polygon",
+            "--coord",
+            "geo",
+            "--color",
+            "value",
+            "--emit-spec",
+            "map.json",
+            "-o",
+            "plot.svg",
+        ],
+    );
+    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+
+    let document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(scratch.join("map.json")).unwrap())
+            .expect("valid JSON");
+    assert_eq!(document["charton"]["mark"], "polygon");
+    assert_eq!(document["charton"]["coord"], "geo");
+    assert_eq!(document["encoding"]["color"]["field"], "value");
+    assert!(
+        document["encoding"]["x"].is_null(),
+        "a geo polygon reads its coordinates from the GeoJSON loader"
+    );
+    assert!(
+        document["data"]["url"]
+            .as_str()
+            .is_some_and(|url| url.ends_with("world.geojson")),
+        "the document names the GeoJSON source"
+    );
+
+    let render = run(&scratch, &["render", "map.json", "-o", "render.svg"]);
+    assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
+    assert_eq!(
+        std::fs::read(scratch.join("plot.svg")).unwrap(),
+        std::fs::read(scratch.join("render.svg")).unwrap()
+    );
+}
+
+/// A polar bar without `x` is a pie/donut; with `x` it is a rose chart.
+#[test]
+fn plot_and_render_polar_documents_roundtrip() {
+    let scratch = Scratch::new("polar");
+    let input = scratch.write("pie.csv", "g,v\na,10\nb,20\nc,30\n");
+
+    let pie = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "bar",
+            "--y",
+            "v",
+            "--color",
+            "g",
+            "--coord",
+            "polar",
+            "--inner-radius",
+            "0.5",
+            "--emit-spec",
+            "pie.json",
+            "-o",
+            "pie.svg",
+        ],
+    );
+    assert_eq!(code(&pie), 0, "stderr: {}", stderr(&pie));
+
+    let document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(scratch.join("pie.json")).unwrap())
+            .expect("valid JSON");
+    assert_eq!(document["charton"]["coord"], "polar");
+    assert_eq!(document["charton"]["innerRadius"], 0.5);
+    assert!(document["encoding"]["x"].is_null());
+    assert_eq!(document["encoding"]["y"]["aggregate"], "sum");
+
+    let render = run(&scratch, &["render", "pie.json", "-o", "pie-render.svg"]);
+    assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
+    assert_eq!(
+        std::fs::read(scratch.join("pie.svg")).unwrap(),
+        std::fs::read(scratch.join("pie-render.svg")).unwrap()
+    );
+
+    // A rose keeps x as the angle.
+    let rose = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "bar",
+            "--x",
+            "g",
+            "--y",
+            "v",
+            "--color",
+            "g",
+            "--coord",
+            "polar",
+            "-o",
+            "rose.svg",
+        ],
+    );
+    assert_eq!(code(&rose), 0, "stderr: {}", stderr(&rose));
+
+    // Without polar, the same bar is ambiguous and stays a validation error.
+    let cartesian = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "bar",
+            "--y",
+            "v",
+            "--color",
+            "g",
+            "-o",
+            "no.svg",
+        ],
+    );
+    assert_eq!(code(&cartesian), 4);
+    assert!(stderr(&cartesian).contains("/encoding"));
+}
+
+/// The CLI uses the same terminal canvas and typography as the Nushell plugin:
+/// 800x600 at font scale 1.5. A pipe keeps the stable `chart.svg` default.
+#[test]
+fn plot_uses_the_shared_terminal_presentation_by_default() {
+    let scratch = Scratch::new("presentation");
+    let input = sales(&scratch);
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let svg = std::fs::read_to_string(scratch.join("chart.svg")).expect("default svg written");
+    assert!(svg.contains("width=\"800\" height=\"600\""), "{svg:.200}");
+
+    let explicit = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--width",
+            "800",
+            "--height",
+            "600",
+            "--font-scale",
+            "1.5",
+            "-o",
+            "explicit.svg",
+        ],
+    );
+    assert_eq!(code(&explicit), 0, "stderr: {}", stderr(&explicit));
+    assert_eq!(
+        svg,
+        std::fs::read_to_string(scratch.join("explicit.svg")).unwrap(),
+        "the defaults must be the same values the flags spell"
+    );
+
+    let small_text = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--font-scale",
+            "1",
+            "-o",
+            "small.svg",
+        ],
+    );
+    assert_eq!(code(&small_text), 0, "stderr: {}", stderr(&small_text));
+    assert_ne!(
+        svg,
+        std::fs::read_to_string(scratch.join("small.svg")).unwrap(),
+        "font scale 1.0 must differ from the 1.5 default"
+    );
 }
 
 #[test]
@@ -331,6 +654,42 @@ fn inline_refuses_a_non_terminal_and_a_stdout_document() {
     );
     assert_eq!(code(&output), 2);
     assert!(stderr(&output).contains("halfblock"));
+
+    // `--emit-spec -` owns stdout just as `-o -` does.
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--emit-spec",
+            "-",
+            "--inline",
+            "--force-inline",
+        ],
+    );
+    assert_eq!(code(&output), 2);
+    assert!(stderr(&output).contains("emit-spec"));
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--no-inline",
+            "--inline",
+            "--force-inline",
+        ],
+    );
+    assert_eq!(code(&output), 2);
+    assert!(stderr(&output).contains("--no-inline"));
 }
 
 #[test]

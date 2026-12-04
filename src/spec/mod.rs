@@ -54,10 +54,10 @@ pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
 pub use schema::{schema, schema_json};
 pub use types::{
     AggregateEntry, AggregateFieldSpec, AggregateSpec, BinEntry, BinParams, BinSpec, ChartonExt,
-    Data, DataType, DomainSpec, Encoding, ExtensionMark, FacetDef, FieldDef, FilterEntry,
-    FilterExpr, FilterValue, FoldEntry, InlineRow, InlineValue, Mark, MarkDef, MarkType,
-    SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, ScaleDef, ScaleTypeSpec, Spec, SpecMark, StackKind,
-    StackSpec, ThemeName, Transform, WindowEntry, WindowFieldSpec, WindowOpSpec,
+    CoordSpec, Data, DataType, DomainSpec, Encoding, ExtensionMark, FacetDef, FieldDef,
+    FilterEntry, FilterExpr, FilterValue, FoldEntry, InlineRow, InlineValue, Mark, MarkDef,
+    MarkType, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, ScaleDef, ScaleTypeSpec, Spec, SpecMark,
+    StackKind, StackSpec, ThemeName, Transform, WindowEntry, WindowFieldSpec, WindowOpSpec,
 };
 pub use validate::{
     MAX_INLINE_CELLS, MAX_INLINE_ROWS, MarkRequirements, check, from_json, from_value,

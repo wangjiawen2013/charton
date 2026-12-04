@@ -17,14 +17,15 @@ path = "src/main.rs"
 
 [dependencies]
 # `spec` turns JSON chart documents on; PNG and PDF make `-o report.pdf` work;
-# `terminal` supplies the inline encoders shared with the Nushell plugin.
+# `terminal` supplies the inline encoders shared with the Nushell plugin; `geo`
+# lets a GeoJSON input feed the geo mark.
 # The CLI is a separate crate so these never reach a library user's build.
 #
 # The requirement is the `0.9` line, not an exact patch: the workspace builds
 # this dependency from the path anyway, and a range lets a released CLI keep
 # working against a later `0.9.x` of the library instead of forcing a republish
 # for every library patch.
-charton = { path = "..", version = "0.9", features = ["spec", "png", "pdf", "terminal"] }
+charton = { path = "..", version = "0.9", features = ["spec", "png", "pdf", "terminal", "geo"] }
 # `render_spec` returns a PNG as a base64 `image` content block over MCP.
 base64 = "0.22"
 # `string` lets the mark list carry runtime-built aliases: `--mark` accepts

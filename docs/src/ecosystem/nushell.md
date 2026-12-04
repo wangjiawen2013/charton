@@ -139,7 +139,9 @@ dialect single:
   replayed against a different table without editing it.
 - **A document read from the pipeline does not resolve `data.url`.** The plugin
   has no document directory to anchor a relative path to, and reading files is
-  the shell's job: inline the rows, or pipe the table.
+  the shell's job: inline the rows, or pipe the table. The exception is a
+  geo-coordinate document read from a path: GeoJSON is geometry rather than a
+  pipeline table, so its `data.url` is loaded relative to the document.
 
 Because it is the same dialect as the CLI and the MCP server, a document is what
 you commit, review in a diff, and hand to an agent — and the CLI's

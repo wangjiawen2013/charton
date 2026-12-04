@@ -8,8 +8,8 @@ use crate::core::data::{ColumnVector, Dataset, SemanticType};
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::AggregateSpec;
 use crate::spec::types::{
-    DataType, Encoding, MarkType, ScaleTypeSpec, Spec, SpecMark, StackKind, StackSpec,
-    declared_name, semantic_name,
+    CoordSpec, DataType, Encoding, ExtensionMark, MarkType, ScaleTypeSpec, Spec, SpecMark,
+    StackKind, StackSpec, declared_name, semantic_name,
 };
 use crate::spec::validate::channels::effective_scale;
 use crate::spec::validate::{leaves, validate};
@@ -38,11 +38,13 @@ pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
         }
     };
 
+    let coord = spec.charton.as_ref().and_then(|ext| ext.coord);
     for (leaf, encoding) in leaves(spec) {
         check_fields(&encoding, &effective, &mut errors);
         check_channel_semantics(&encoding, &effective, &mut errors);
         check_scalar_field(leaf, &effective, &mut errors);
         check_bar_fidelity(leaf, &encoding, &effective, &mut errors);
+        check_geo_data(coord, leaf, &effective, &mut errors);
     }
     check_facet_fields(spec, &effective, &mut errors);
 
@@ -260,6 +262,41 @@ pub(super) fn check_channel_semantics(
     }
 }
 
+/// GeoJSON is loaded into the four fixed columns a geo polygon reads.
+///
+/// The loader is the entry point's job, but a document can point `data` at the
+/// wrong file type. Naming the missing columns here keeps the failure a
+/// diagnostic instead of an internal lowering error.
+pub(super) fn check_geo_data(
+    coord: Option<CoordSpec>,
+    spec: &Spec,
+    data: &Dataset,
+    errors: &mut Vec<SpecError>,
+) {
+    if coord != Some(CoordSpec::Geo)
+        || !matches!(
+            spec.resolved_mark(),
+            Some(SpecMark::Extension(ExtensionMark::Polygon))
+        )
+    {
+        return;
+    }
+    for column in ["_lon", "_lat", "_path_id", "_ring_id"] {
+        if data.column(column).is_err() {
+            errors.push(
+                SpecError::new(
+                    codes::DATA_FIELD,
+                    "/data",
+                    format!("geo polygon data is missing the `{column}` column"),
+                )
+                .with_hint(
+                    "Point `data.url` at a GeoJSON FeatureCollection (`.geojson`), not at a CSV.",
+                ),
+            );
+        }
+    }
+}
+
 /// Bar and area aggregate their rows; a spec may not silently get that for free.
 ///
 /// Vega-Lite draws one bar per row when `aggregate` is absent and the bars are
@@ -267,6 +304,10 @@ pub(super) fn check_channel_semantics(
 /// would differ — repeated x values that no stack absorbs — this is an error,
 /// not a different-looking chart. Everywhere else the results are identical and
 /// nothing is reported.
+///
+/// A ranged bar/area (`y2`) is one of those identical cases: `y` and `y2` already
+/// name the two ends of a single rectangle, so both dialects draw one mark per
+/// row and there is nothing to infer.
 pub(super) fn check_bar_fidelity(
     spec: &Spec,
     encoding: &Encoding,
@@ -279,7 +320,7 @@ pub(super) fn check_bar_fidelity(
     let (Some(y), Some(x)) = (encoding.y.as_ref(), encoding.x.as_ref()) else {
         return; // Missing channels are already reported.
     };
-    if y.aggregate.is_some() {
+    if y.aggregate.is_some() || encoding.y2.is_some() {
         return;
     }
 

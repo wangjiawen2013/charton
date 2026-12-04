@@ -1,14 +1,11 @@
-//! Rendering helpers: charton chart → SVG / PNG, plus the inline terminal
-//! encoders.
+//! Rendering helpers: charton chart → SVG / PNG.
 //!
-//! The protocol bytes and cursor framing live in `charton::terminal` (enabled
-//! by the `terminal` feature) so the CLI and this plugin draw exactly the same
-//! chart. This module keeps the two chart-to-bytes shorthands the command uses
-//! and re-exports the terminal API under the names the plugin already calls.
+//! The protocol bytes, cursor framing and the shared canvas/typography policy
+//! live in `charton::terminal` (enabled by the `terminal` feature), so the CLI
+//! and this plugin draw exactly the same chart. This module only keeps the two
+//! chart-to-bytes shorthands the command uses.
 
 use charton::prelude::LayeredChart;
-
-pub use charton::terminal::{DEFAULT_CELL_H, DEFAULT_CELL_W, InlineStyle, frame_for, inline_scale};
 
 /// Render the chart to an SVG string.
 pub fn to_svg(chart: &LayeredChart) -> Result<String, String> {

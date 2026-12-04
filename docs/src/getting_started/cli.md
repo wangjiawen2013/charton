@@ -37,6 +37,11 @@ as a JSON Schema, for an editor or an agent. `mcp` serves `schema`, `validate`
 and `render` to an agent over stdio, so the same dialect stays reachable when
 nobody is at a shell.
 
+`plot` also covers the choices that change the chart *type* rather than its
+styling: `--coord polar` with `--inner-radius` draws pie/donut/rose charts, and
+`--mark polygon --coord geo` reads a GeoJSON input. Per-mark tuning (bins,
+bandwidth, layout, mark width, …) is deliberately document territory.
+
 ## One build path
 
 `plot` does not have its own renderer. Its flags build the `Spec` a person would
@@ -66,6 +71,14 @@ cat sales.csv | charton plot - --x month --y revenue --emit-spec chart.json -o a
 cat sales.csv | charton render chart.json -o b.svg
 ```
 
+One semantic consequence is worth spelling out: `plot` is Charton's flag
+front-end, so its `bar` and `area` sum repeated x cells, exactly like the Nushell
+plugin. The document dialect is a Vega-Lite subset and never infers that sum on
+its own — Vega-Lite would draw one mark per row. `plot --emit-spec` therefore
+writes `"aggregate": "sum"` explicitly, which keeps the document honest and
+makes `render(emit-spec(plot))` equal to `plot`. A ranged bar (`--y2`) is
+per-row in both dialects and is not aggregated.
+
 The rule behind both: **one meaning, one build path**. The CLI is not a second
 semantics system beside the library.
 
@@ -73,26 +86,30 @@ semantics system beside the library.
 
 The short version:
 
-- Input is CSV, TSV, NDJSON or stdin. Column typing is per column, not per cell;
-  date strings stay categorical.
+- Input is CSV, TSV, NDJSON, GeoJSON or stdin. Column typing is per column, not
+  per cell; date strings stay categorical. A GeoJSON FeatureCollection is the
+  geometry source for a `polygon` mark under `--coord geo`.
 - A document's `data.url` is a local path, resolved against the document's
-  directory. Remote URLs are refused.
+  directory. Remote URLs are refused. A `.geojson` path (or a `.json`
+  FeatureCollection) is loaded for a `polygon` mark under `charton.coord: geo`.
 - Output is chosen by extension: `.svg`, `.png`, `.pdf`. `-o` writes that file;
-  without `-o` and without `--inline`, the default is `chart.svg`; `-o -` writes
-  an SVG to stdout; `--force` overwrites.
+  without `-o`, a terminal draws the chart inline and a pipe writes the default
+  `chart.svg`; `-o -` writes an SVG to stdout; `--force` overwrites.
 - Diagnostics go to stderr, artifacts to stdout. `-o -` pipes cleanly.
 
-A chart can also stay in the terminal. `--inline` draws it there instead of
-writing the default file, with `--inline-style halfblock|iterm2|kitty|sixel`
-selecting the protocol (`halfblock`, the universal truecolor fallback, is the
-default). `-o` still works alongside it, so a single command can save a PNG and
-show the chart. The flag is opt-in on purpose: switching a script between a file
-and escape sequences based on whether stdout is a TTY would make its behaviour
-depend on where it was run. `--force-inline` is the override for a pipe or a
-redirect, and `CHARTON_INLINE_STYLE` sets the protocol when the flag is omitted.
+A chart stays in the terminal by default when stdout is a terminal. The Nushell
+plugin makes the same choice, and both front-ends share the canvas and
+typography: 800x600 with font scale 1.5, fitted to the terminal's pixel area for
+bitmap protocols. `--no-inline` forces the file behavior in an interactive
+shell; `--inline` and `--inline-style halfblock|iterm2|kitty|sixel` make the
+choice explicit (`halfblock`, the universal truecolor fallback, is the default).
+`-o` still works alongside inline rendering, so a single command can save a PNG
+and show the chart. `--force-inline` is the override for a pipe or a redirect,
+and `CHARTON_INLINE_STYLE` sets the protocol when the flag is omitted.
 
-The Nushell plugin uses the same encoders from `charton::terminal`, so the two
-front-ends draw the same frame.
+The Nushell plugin uses the same encoders and the same `charton::terminal`
+presentation policy, so the two front-ends draw the same chart and the same
+frame.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
 

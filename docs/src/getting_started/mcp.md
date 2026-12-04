@@ -80,6 +80,11 @@ auditable:
 server, every path — including a spec's own `data.url` — is resolved against
 `--root`, not against the document file.
 
+`render_spec` also accepts the host presentation knobs the CLI and the plugin
+expose — `width`, `height`, `scale`, `font_scale` — with the same defaults
+(800x600, font scale 1.5). They are deliberately not document fields: the
+document owns the grammar, and the entry point owns the canvas.
+
 ## Two error layers
 
 - **Tool failures are in band.** The result has `isError: true` and a readable

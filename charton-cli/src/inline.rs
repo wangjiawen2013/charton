@@ -1,32 +1,21 @@
 //! Drawing a finished chart in the terminal.
 //!
-//! The flow is: resolve the protocol, render the chart to a PNG fitted to the
-//! terminal's cell budget, then let [`charton::terminal`] wrap that PNG in the
-//! protocol's cursor frame. The encoders are shared with the Nushell plugin, so
-//! the protocol output cannot drift between the two front-ends.
+//! The flow is: resolve the protocol, fit the chart to the terminal's cell
+//! budget with the shared [`Presentation`], render it to a PNG, then let
+//! [`charton::terminal`] wrap that PNG in the protocol's cursor frame. The
+//! encoders and the fitting policy are shared with the Nushell plugin, so the
+//! protocol output cannot drift between the two front-ends.
 //!
-//! Inline is opt-in. A default that switched between a file and escape
-//! sequences based on whether stdout is a terminal would make a script depend
-//! on where it was run; `--force-inline` is the explicit override.
+//! Whether to draw inline at all is a delivery decision (see
+//! [`crate::commands::Delivery`]); this module only renders into a terminal it
+//! has been told to use.
 
 use std::io::{IsTerminal, Write};
 
 use charton::core::composite::LayeredChart;
-use charton::prelude::IntoLayered;
-use charton::terminal::{self, DEFAULT_CELL_H, DEFAULT_CELL_W, InlineStyle, inline_scale};
+use charton::terminal::{self, FALLBACK_COLS, FALLBACK_ROWS, InlineStyle, Presentation};
 
 use crate::errors::CliError;
-
-/// The CLI does not expose a canvas size, so every chart uses `LayeredChart`'s
-/// default 500x400. Terminal fitting starts from that logical size and changes
-/// only the raster density.
-const LOGICAL_WIDTH: u32 = 500;
-const LOGICAL_HEIGHT: u32 = 400;
-
-/// Fallback when the terminal does not report a size (stdout is redirected but
-/// `--force-inline` was given).
-const FALLBACK_COLS: usize = 100;
-const FALLBACK_ROWS: usize = 30;
 
 /// Resolve the renderer from the flag, then `CHARTON_INLINE_STYLE`, then the
 /// universal half-block default.
@@ -47,11 +36,19 @@ pub fn style(flag: Option<&str>) -> Result<InlineStyle, CliError> {
 
 /// Draw `chart` in the terminal with `style`.
 ///
+/// `chart` has already had its size, density and typography applied (see
+/// [`crate::commands::build_chart`]); only the bitmap density is refitted here.
+///
 /// # Errors
 ///
 /// Fails when stdout is not a terminal and `force` is not set, or when the PNG
 /// render, protocol encode, or terminal write fails.
-pub fn show(chart: &LayeredChart, style: InlineStyle, force: bool) -> Result<(), CliError> {
+pub fn show(
+    chart: &LayeredChart,
+    presentation: &Presentation,
+    style: InlineStyle,
+    force: bool,
+) -> Result<(), CliError> {
     if !force && !std::io::stdout().is_terminal() {
         return Err(CliError::usage(
             "--inline needs a terminal on stdout; pass --force-inline to write the escape sequences anyway",
@@ -61,32 +58,11 @@ pub fn show(chart: &LayeredChart, style: InlineStyle, force: bool) -> Result<(),
     let (cols, rows) = terminal_size::terminal_size()
         .map(|(w, h)| (w.0 as usize, h.0 as usize))
         .unwrap_or((FALLBACK_COLS, FALLBACK_ROWS));
-    // Leave one column for the cursor and two rows for the prompt, exactly as
-    // the Nushell plugin does, so the chart never pushes the prompt off-screen.
-    let max_cols = cols.saturating_sub(1).max(20);
-    let max_rows = rows.saturating_sub(2).max(6);
-
-    // Bitmap protocols are fitted to the terminal's pixel area; half-blocks are
-    // downsampled per cell, so they keep the full-resolution raster.
-    let terminal_sized = matches!(
-        style,
-        InlineStyle::Iterm2 | InlineStyle::Kitty | InlineStyle::Sixel
-    );
+    let (max_cols, max_rows) = terminal::cell_budget(cols, rows);
 
     // Keep the chart's logical layout identical to the saved output. Only the
-    // raster density changes for bitmap protocols; `with_scale_factor` does not
-    // affect layout, so ticks and labels match the file exactly.
-    let mut inline_chart = chart.clone();
-    if terminal_sized {
-        inline_chart = inline_chart.with_scale_factor(inline_scale(
-            LOGICAL_WIDTH,
-            LOGICAL_HEIGHT,
-            max_cols,
-            max_rows,
-            DEFAULT_CELL_W,
-            DEFAULT_CELL_H,
-        ));
-    }
+    // raster density changes for bitmap protocols.
+    let inline_chart = presentation.fit_inline(chart.clone(), style, max_cols, max_rows);
 
     let bytes = inline_chart
         .to_png()
@@ -99,8 +75,8 @@ pub fn show(chart: &LayeredChart, style: InlineStyle, force: bool) -> Result<(),
         &bytes,
         max_cols,
         max_rows,
-        DEFAULT_CELL_W,
-        DEFAULT_CELL_H,
+        presentation.cell_w,
+        presentation.cell_h,
     )
     .map_err(|error| CliError::render(format!("cannot encode the inline chart: {error}")))?;
 

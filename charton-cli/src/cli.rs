@@ -17,6 +17,13 @@
 //! plugin gives the same five letters to the same five concepts: `-x`, `-y`,
 //! `-c` (= `--color`), `-o` (= `--output`), `-t` (= `--title`). Everything else is
 //! long-only, so a short flag always means one thing in either front-end.
+//!
+//! # Delivery
+//!
+//! The canvas and inline defaults are the Nushell plugin's: 800x600 with font
+//! scale 1.5, fitted to the terminal for bitmap protocols. A terminal shows the
+//! chart inline; a pipe writes `chart.svg`. `--no-inline` opts out of the
+//! terminal, and `--inline` / `--inline-style` opt in explicitly.
 
 use std::path::PathBuf;
 
@@ -64,7 +71,11 @@ pub struct InputArg {
     pub input: Option<PathBuf>,
 }
 
-/// Where the image goes.
+/// Where the image goes, and how the terminal should show it.
+///
+/// These are host concerns, not grammar: the same names and defaults are used
+/// by the Nushell plugin, so moving a command between the two front-ends keeps
+/// the canvas, density and typography.
 #[derive(Debug, Args)]
 pub struct OutputArgs {
     /// Output file: .svg, .png or .pdf, or `-` for stdout.
@@ -75,11 +86,15 @@ pub struct OutputArgs {
     #[arg(long)]
     pub force: bool,
 
-    /// Draw the chart in the terminal instead of writing the default file.
+    /// Draw the chart in the terminal (the default when stdout is a terminal).
     ///
     /// With `--output`, the file is written first and the chart is then drawn.
     #[arg(long)]
     pub inline: bool,
+
+    /// Never draw inline, even when stdout is a terminal.
+    #[arg(long)]
+    pub no_inline: bool,
 
     /// Inline renderer: halfblock | iterm2 | kitty | sixel (implies --inline).
     #[arg(long, value_name = "STYLE")]
@@ -88,6 +103,22 @@ pub struct OutputArgs {
     /// Draw inline even when stdout is not a terminal (implies --inline).
     #[arg(long)]
     pub force_inline: bool,
+
+    /// Pixel width of the rendered chart.
+    #[arg(long, value_name = "PIXELS")]
+    pub width: Option<u32>,
+
+    /// Pixel height of the rendered chart.
+    #[arg(long, value_name = "PIXELS")]
+    pub height: Option<u32>,
+
+    /// Raster pixel scale factor (default 1.0; >1 gives a higher-density asset).
+    #[arg(long, value_name = "FACTOR")]
+    pub scale: Option<f32>,
+
+    /// Scale chart text and its surrounding spacing; default 1.5.
+    #[arg(long, value_name = "FACTOR")]
+    pub font_scale: Option<f64>,
 }
 
 /// `charton plot`
@@ -136,6 +167,14 @@ pub struct PlotArgs {
     /// Column holding the surface height, for `--mark contour`.
     #[arg(long, value_name = "COLUMN")]
     pub z: Option<String>,
+
+    /// Coordinate system: cartesian (default), polar (rose, or pie when --x is omitted), or geo for GeoJSON polygons.
+    #[arg(long, value_name = "COORD", value_parser = ["cartesian", "polar", "geo"])]
+    pub coord: Option<String>,
+
+    /// Polar inner radius ratio 0.0-1.0 (turns a pie into a donut).
+    #[arg(long, value_name = "RATIO")]
+    pub inner_radius: Option<f64>,
 
     /// Chart title.
     #[arg(short = 't', long)]

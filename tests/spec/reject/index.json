@@ -367,5 +367,36 @@
     "code": "E_UNSUPPORTED_FIELD",
     "at": "/transform/0/bin/step",
     "why": "only maxbins is supported"
+  },
+  {
+    "file": "geo-with-x.json",
+    "code": "E_MARK_CHANNEL",
+    "at": "/encoding/x",
+    "why": "a geo polygon reads its coordinates from the loader"
+  },
+  {
+    "file": "geo-missing-columns.json",
+    "code": "E_DATA_FIELD",
+    "at": "/data",
+    "why": "a geo polygon needs the four loader columns",
+    "stage": "data"
+  },
+  {
+    "file": "polar-inner-radius-without-coord.json",
+    "code": "E_UNSUPPORTED_FIELD",
+    "at": "/charton/innerRadius",
+    "why": "a donut radius needs polar coordinates"
+  },
+  {
+    "file": "polar-inner-radius-range.json",
+    "code": "E_TYPE_MISMATCH",
+    "at": "/charton/innerRadius",
+    "why": "the radius is a 0..1 ratio"
+  },
+  {
+    "file": "layer-coordinate.json",
+    "code": "E_UNSUPPORTED_FIELD",
+    "at": "/layer/0/charton",
+    "why": "the coordinate system belongs to the root"
   }
 ]

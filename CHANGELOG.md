@@ -6,7 +6,48 @@ predate this file.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **The document dialect can draw maps and polar charts.** A GeoJSON
+  FeatureCollection loaded through `data.url` becomes geometry for the existing
+  `polygon` mark under `charton.coord: "geo"`; `charton.coord: "polar"` and
+  `charton.innerRadius` turn the same rows into a rose chart, pie or donut. A
+  polar `bar` without `x` is the pie/donut form, so its required channels relax
+  to `y` (plus `color` for the slices). No new mark type is added.
+- **The CLI reads GeoJSON and exposes polar charts.** `charton plot` accepts a
+  `.geojson` input and `--coord cartesian|polar|geo`, plus `--inner-radius` for
+  pie/donut/rose charts. A map is spelled the same way as the document:
+  `--mark polygon --coord geo`. `charton render` loads a GeoJSON `data.url`;
+  MCP `render_spec` does the same through the shared build path. A geo-coordinate
+  document read from a path works in the Nushell plugin too.
+
+### Changed
+
+- **The plugin no longer has a `geo` mark command.** The mark vocabulary is now
+  exactly Charton's public mark list. A map is the ordinary `polygon` mark:
+  `open ... | charton polygon --geojson world.geojson --coord geo -c POP_EST`.
+  This matches the document (`charton.mark: "polygon"` + `charton.coord: "geo"`)
+  and `charton plot --mark polygon --coord geo`, so the three surfaces cannot
+  drift on a name the core does not have.
+- **The CLI and the Nushell plugin now share one terminal presentation policy.**
+  `charton plot` and `charton render` use the plugin's canvas (800x600), font
+  scale (1.5) and terminal cell assumption (9x20), gained `--width`, `--height`,
+  `--scale`, `--font-scale` and `--no-inline`, and draw inline by default when
+  stdout is a terminal (a pipe still writes `chart.svg`). The constants, the
+  light/dark `COLORFGBG` detection, the cell budget and the bitmap-density fit
+  moved into `charton::terminal` as `Presentation`, so the two front-ends cannot
+  drift; the MCP renderer uses the same policy. `charton render` also applies
+  the terminal's light/dark preset when the document names no theme.
+- **MCP `render_spec` uses the same build path and presentation defaults.**
+  It now accepts `width`, `height`, `scale` and `font_scale`, takes the CLI's
+  light/dark default when the document names no theme, and calls the shared
+  `commands::build_chart` instead of lowering the document itself.
+- **`charton plot --mark bar` / `--mark area` now draw what the Nushell plugin
+  draws.** Charton's bar/area marks sum rows sharing an `(x, colour)` cell; the
+  document dialect remains strict about implicit aggregation (a Vega-Lite
+  reader would draw one mark per row), so `plot` records `"aggregate": "sum"`
+  explicitly in the emitted document. Ranged bars/areas (`--y2`) are per-row in
+  both dialects and are no longer rejected by the document validator.
 
 ## [0.9.2] - 2026-11-29
 

@@ -226,11 +226,13 @@ pub struct FacetDef {
 ///
 /// Exactly one of `url` and `values` must be present. `url` is a *path*, not a
 /// web address: arbitrary URLs are rejected, and a relative path resolves
-/// against the spec file's directory, not the process's working directory.
+/// against the spec file's directory, not the process's working directory. The
+/// path may name a delimited table, NDJSON, or a GeoJSON FeatureCollection for
+/// `charton.coord: geo`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Data {
-    /// Path to a CSV or NDJSON file, relative to the spec file.
+    /// Path to a CSV, NDJSON or GeoJSON file, relative to the spec file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 
@@ -428,6 +430,47 @@ pub struct ChartonExt {
     /// the two grid axes. Required for `contour`, refused everywhere else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<String>,
+
+    /// Coordinate system. Omitted means Cartesian.
+    ///
+    /// `polar` turns the same rows into a rose chart (`x` is the angle) or,
+    /// with `x` omitted and a `bar` mark, a pie/donut (`y` is the slice size).
+    /// `geo` projects a `polygon` mark whose data came from a GeoJSON source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coord: Option<CoordSpec>,
+
+    /// Inner radius ratio for polar coordinates, `0.0..=1.0`.
+    ///
+    /// `0.0` draws a pie; a larger value opens the centre into a donut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner_radius: Option<f64>,
+}
+
+/// A coordinate system a document may name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum CoordSpec {
+    /// Ordinary x/y axes.
+    Cartesian,
+    /// Radius and angle.
+    Polar,
+    /// Longitude/latitude with a map projection, for GeoJSON-backed polygons.
+    Geo,
+}
+
+impl CoordSpec {
+    /// Every coordinate system the dialect accepts.
+    pub const ALL: &[Self] = &[Self::Cartesian, Self::Polar, Self::Geo];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cartesian => "cartesian",
+            Self::Polar => "polar",
+            Self::Geo => "geo",
+        }
+    }
 }
 
 /// Marks that exist only in Charton.

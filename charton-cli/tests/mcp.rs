@@ -44,6 +44,13 @@ impl Drop for Scratch {
 
 const SALES: &str = "month,revenue\nJan,12.5\nFeb,15\nMar,9.5\n";
 
+const GEOJSON: &str = r#"{"type":"FeatureCollection","features":[
+ {"type":"Feature","properties":{"name":"A","value":10},
+  "geometry":{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[0,0]]]}},
+ {"type":"Feature","properties":{"name":"B","value":20},
+  "geometry":{"type":"Polygon","coordinates":[[[3,0],[5,0],[5,2],[3,2],[3,0]]]}}
+]}"#;
+
 /// A running server, and the pipes to talk to it.
 struct Server {
     child: Child,
@@ -357,6 +364,78 @@ fn render_spec_returns_svg_as_text() {
     assert_eq!(content_0(&response)["type"], "text");
     assert!(
         content_0(&response)["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("<svg"))
+    );
+}
+
+#[test]
+fn render_spec_uses_the_shared_terminal_presentation_by_default() {
+    let scratch = Scratch::new("render-presentation");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch, &[]);
+
+    let spec = json!({
+        "data": { "url": "sales.csv" },
+        "mark": "line",
+        "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
+    });
+
+    let default = server.call(1, "render_spec", json!({ "spec": spec.clone() }));
+    assert!(!is_error(&default), "{default}");
+    let svg = content_0(&default)["text"].as_str().expect("text");
+    assert!(svg.contains("width=\"800\" height=\"600\""), "{svg:.200}");
+
+    let sized = server.call(
+        2,
+        "render_spec",
+        json!({ "spec": spec, "width": 640, "height": 480, "font_scale": 1.0 }),
+    );
+    assert!(!is_error(&sized), "{sized}");
+    let svg = content_0(&sized)["text"].as_str().expect("text");
+    assert!(svg.contains("width=\"640\" height=\"480\""), "{svg:.200}");
+}
+
+#[test]
+fn render_spec_renders_geo_and_polar_documents() {
+    let scratch = Scratch::new("render-geo-polar");
+    scratch.write("world.geojson", GEOJSON);
+    let mut server = Server::start(&scratch, &[]);
+
+    let geo = server.call(
+        1,
+        "render_spec",
+        json!({ "spec": {
+            "data": { "url": "world.geojson" },
+            "charton": { "mark": "polygon", "coord": "geo" },
+            "encoding": { "color": { "field": "value" } }
+        }}),
+    );
+    assert!(!is_error(&geo), "{geo}");
+    assert!(
+        content_0(&geo)["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("<svg"))
+    );
+
+    let pie = server.call(
+        2,
+        "render_spec",
+        json!({ "spec": {
+            "data": { "values": [
+                { "g": "a", "v": 10 }, { "g": "b", "v": 20 }
+            ]},
+            "mark": "bar",
+            "encoding": {
+                "y": { "field": "v" },
+                "color": { "field": "g" }
+            },
+            "charton": { "coord": "polar", "innerRadius": 0.5 }
+        }}),
+    );
+    assert!(!is_error(&pie), "{pie}");
+    assert!(
+        content_0(&pie)["text"]
             .as_str()
             .is_some_and(|text| text.starts_with("<svg"))
     );

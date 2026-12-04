@@ -5,8 +5,10 @@
 //! path, and `--emit-spec` is exactly what was drawn.
 
 use charton::spec::{
-    ChartonExt, Encoding, ExtensionMark, FieldDef, Mark, MarkType, SPEC_SCHEMA_URL, Spec, SpecMark,
+    AggregateSpec, ChartonExt, CoordSpec, Encoding, ExtensionMark, FieldDef, Mark, MarkType,
+    SPEC_SCHEMA_URL, Spec, SpecMark,
 };
+use std::path::Path;
 
 use crate::cli::PlotArgs;
 use crate::commands;
@@ -21,7 +23,10 @@ use crate::output;
 /// Fails on unreadable data (exit 3), an unknown mark or a bad output
 /// combination (exit 2), or a failed render (exit 5).
 pub fn run(args: PlotArgs) -> Result<(), CliError> {
-    let delivery = commands::Delivery::from_args(&args.output)?;
+    // `--emit-spec -` owns stdout; the terminal renderer must not write escape
+    // sequences over the document.
+    let stdout_reserved = args.emit_spec.as_deref() == Some(Path::new("-"));
+    let delivery = commands::Delivery::from_args(&args.output, stdout_reserved)?;
 
     let loaded = input::load(args.input.input.as_deref())?;
     let spec = spec_from(&args, &loaded)?;
@@ -33,15 +38,27 @@ pub fn run(args: PlotArgs) -> Result<(), CliError> {
         output::write_text(&text, Some(path), args.output.force)?;
     }
 
-    let chart = commands::build_chart(&spec, loaded.dataset)?;
+    let chart = commands::build_chart(&spec, loaded.dataset, delivery.presentation())
+        .map_err(|errors| CliError::spec(errors, false))?;
     delivery.send(&chart)
 }
 
 /// The spec these flags describe.
 fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
     let mark = resolve_mark(&args.mark)?;
+    let coord = match args.coord.as_deref() {
+        None => None,
+        Some("cartesian") => Some(CoordSpec::Cartesian),
+        Some("polar") => Some(CoordSpec::Polar),
+        Some("geo") => Some(CoordSpec::Geo),
+        Some(other) => {
+            return Err(CliError::usage(format!(
+                "unknown coordinate system `{other}`; expected cartesian, polar, or geo"
+            )));
+        }
+    };
 
-    let encoding = Encoding {
+    let mut encoding = Encoding {
         x: args.x.as_deref().map(FieldDef::new),
         y: args.y.as_deref().map(FieldDef::new),
         y2: args.y2.as_deref().map(FieldDef::new),
@@ -52,9 +69,38 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
         path_group: args.path_group.as_deref().map(FieldDef::new),
     };
 
+    // The flag front-end speaks Charton's mark semantics: bar and area sum the
+    // rows of each `(x, colour)` cell. The document dialect keeps aggregation
+    // explicit because a Vega-Lite reader would draw one mark per row. Writing
+    // the sum here keeps `plot` aligned with the Nushell plugin while the
+    // emitted document stays self-describing.
+    //
+    // A ranged bar/area (`--y2`) is per-row in both dialects: y and y2 already
+    // name the two ends of one rectangle, so it is never aggregated.
+    let aggregates =
+        matches!(&mark, SpecMark::Vega(MarkType::Bar | MarkType::Area)) && args.y2.is_none();
+    if aggregates && let Some(y) = encoding.y.as_mut() {
+        y.aggregate = Some(AggregateSpec::Sum);
+    }
+
     let (vega, extension) = match mark {
         SpecMark::Vega(mark) => (Some(mark), None),
         SpecMark::Extension(mark) => (None, Some(mark)),
+    };
+
+    let charton = if extension.is_some()
+        || args.z.is_some()
+        || coord.is_some()
+        || args.inner_radius.is_some()
+    {
+        Some(ChartonExt {
+            mark: extension,
+            z: args.z.clone(),
+            coord,
+            inner_radius: args.inner_radius,
+        })
+    } else {
+        None
     };
 
     Ok(Spec {
@@ -65,10 +111,7 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
         layer: Vec::new(),
         facet: None,
         transform: Vec::new(),
-        charton: extension.map(|mark| ChartonExt {
-            mark: Some(mark),
-            z: args.z.clone(),
-        }),
+        charton,
         title: args.title.clone(),
         description: args.description.clone(),
         theme: None,

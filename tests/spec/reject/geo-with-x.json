@@ -1,0 +1,9 @@
+{
+  "data": {
+    "values": [
+      { "_lon": 0, "_lat": 0, "_path_id": "p", "_ring_id": 0, "value": 10 }
+    ]
+  },
+  "charton": { "mark": "polygon", "coord": "geo" },
+  "encoding": { "x": { "field": "_lon" } }
+}

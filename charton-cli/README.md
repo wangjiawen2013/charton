@@ -3,9 +3,9 @@
 A table in, a chart out — no Rust toolchain, no Node, no Python.
 
 `charton` is the command-line front end of the [charton](https://github.com/wangjiawen2013/charton)
-engine. It reads CSV, TSV, NDJSON or stdin, and it renders the same JSON chart
-document (a Vega-Lite v5 subset) that the MCP server and the Nushell plugin
-use.
+engine. It reads CSV, TSV, NDJSON, GeoJSON or stdin, and it renders the same JSON
+chart document (a Vega-Lite v5 subset) that the MCP server and the Nushell
+plugin use.
 
 ## Install
 
@@ -43,13 +43,16 @@ cargo install charton-cli
 ## Sixty seconds
 
 ```sh
-charton plot sales.csv --mark line --x month --y revenue -o revenue.svg
-charton plot sales.csv --mark line --x month --y revenue --inline-style iterm2  # or kitty/sixel
+charton plot sales.csv --mark line --x month --y revenue                      # draw in the terminal
+charton plot sales.csv --mark line --x month --y revenue -o revenue.svg       # save instead
+charton plot sales.csv --mark line --x month --y revenue --inline-style iterm2 # sharp bitmap (kitty/sixel too)
 ```
 
-The first command saves an image; the second draws the same chart in the
-terminal. `charton plot --help` prints the exact flags for the installed build.
-The rest of this README is the complete usage.
+The first command draws the chart inline when stdout is a terminal; a pipe
+writes the default `chart.svg` instead. The Nushell plugin makes the same
+decision and uses the same canvas, typography and inline encoders, so a chart
+looks the same in either front-end. `charton plot --help` prints the exact flags
+for the installed build. The rest of this README is the complete usage.
 
 ## Commands
 
@@ -63,7 +66,10 @@ charton mcp [OPTIONS]              # the MCP server for agents
 
 ### `plot` — a table and a few flags
 
-`INPUT` is a CSV, TSV or NDJSON file. Omit it, or pass `-`, to read stdin.
+`INPUT` is a CSV, TSV, NDJSON or GeoJSON file. Omit it, or pass `-`, to read
+stdin. A GeoJSON FeatureCollection is the data source for a `polygon` mark
+under `--coord geo`; the CLI loads it into the longitude/latitude polygon columns
+the mark reads.
 
 | Flag | Meaning |
 |---|---|
@@ -77,14 +83,21 @@ charton mcp [OPTIONS]              # the MCP server for agents
 | `--text <COLUMN>` | Label text (`text`). |
 | `--path-group <COLUMN>` | Groups rows into one path or polygon. |
 | `--z <COLUMN>` | Surface height, for `--mark contour`. |
+| `--coord <COORD>` | `cartesian` (default), `polar`, or `geo`. A polar `bar` with no `--x` is a pie/donut; with `--x` it is a rose chart. `geo` draws the `polygon` mark from a GeoJSON input. |
+| `--inner-radius <RATIO>` | Polar inner radius `0.0`–`1.0`; turns a pie into a donut. |
 | `-t, --title <TEXT>` | Chart title. |
 | `--description <TEXT>` | Accessible description. |
 | `--emit-spec <FILE>` | Write the equivalent document (`-` for stdout). |
-| `-o, --output <FILE>` | Output file; without `-o` and `--inline`, defaults to `chart.svg`. |
+| `-o, --output <FILE>` | Output file; without `-o`, a terminal draws inline and a pipe writes `chart.svg`. |
 | `--force` | Overwrite existing files. |
-| `--inline` | Draw the chart in the terminal; no default file is written. |
+| `--inline` | Draw the chart in the terminal. |
+| `--no-inline` | Never draw inline, even when stdout is a terminal. |
 | `--inline-style <STYLE>` | `halfblock` (default), `iterm2`, `kitty` or `sixel`; implies `--inline`. |
 | `--force-inline` | Draw inline even when stdout is not a terminal; implies `--inline`. |
+| `--width <PIXELS>` | Canvas width. Default `800`, the same as the Nushell plugin. |
+| `--height <PIXELS>` | Canvas height. Default `600`, the same as the Nushell plugin. |
+| `--scale <FACTOR>` | Raster density; `>1` gives a higher-density asset. |
+| `--font-scale <FACTOR>` | Scale chart text and its surrounding spacing. Default `1.5`. |
 
 Every encoding flag names a **column**, exactly as `encoding.<channel>.field`
 does in a document; there is no flag that makes an encoding a fixed value. That
@@ -104,16 +117,32 @@ remembered.
 | Charton | `polygon` `path` `violin` `density` `density_2d` `contour` `hist` `beeswarm` `quantile_box` |
 
 `quantile_box` is recognised but not implemented in this build; `contour` also
-needs `--z`.
+needs `--z`. A map is not a separate mark: it is the ordinary `polygon` mark with
+`--coord geo`, fed by GeoJSON. It uses `--color` only; the geometry comes from
+the loader, so `--x`/`--y` are not set.
+
+`bar` and `area` follow Charton's mark semantics: rows that share an x value
+(and colour, when given) are summed. The document dialect never infers that on
+its own — a Vega-Lite reader would draw one mark per row — so `plot` records
+`"aggregate": "sum"` in the document it emits, and `render` accepts it. A
+ranged bar (`--y2`) already names both ends of one rectangle, so it is per-row
+and stays unaggregated in both dialects.
 
 ```sh
 charton plot sales.csv --mark bar --x region --y revenue --color segment -o bars.svg
 cat sales.csv | charton plot - --mark point --x revenue --y margin -o - > dots.svg
 charton plot sales.csv --mark line --x month --y revenue --title Revenue -o trend.svg
+charton plot sales.csv --mark bar --y revenue --color region --coord polar --inner-radius 0.5 -o donut.svg
+charton plot world.geojson --mark polygon --coord geo --color POP_EST -o world.svg
 ```
 
-`plot` is deliberately small. It has no `--transform`, `--layer` or `--facet`:
-when a chart needs more than a handful of flags, write a document.
+`plot` is deliberately small. It has no `--transform`, `--layer` or `--facet`,
+and mark-specific tuning (`--bins`, KDE bandwidth/kernel, line interpolation,
+point layout, mark width, …) stays in the document. When a chart needs more than
+a handful of flags, write a document. The one exception is a choice that changes
+the chart *type* rather than its styling: `--coord polar` and `--inner-radius`
+for pie/donut/rose charts, and `--coord geo` plus the `polygon` mark for a
+GeoJSON map.
 
 ### `render` — a chart document
 
@@ -129,18 +158,21 @@ The document names its data:
 
 - inline `data.values`, or
 - `data.url`, a **local path** resolved against the document's directory (with
-  a fallback to the current directory). A URL with a scheme is refused.
+  a fallback to the current directory). A URL with a scheme is refused. A
+  `.geojson` path (or a `.json` FeatureCollection) is loaded as geometry for a
+  `polygon` mark under `charton.coord: geo`.
 - `url: "-"` means stdin, so a document emitted from a pipe replays through a
   pipe.
 
 ```sh
 charton render chart.json -o report.svg
-charton render chart.json --inline --inline-style kitty
+charton render chart.json                      # inline in a terminal
+charton render chart.json --inline-style kitty
 cat data.csv | charton render chart.json -o report.svg   # if data.url is "-"
 ```
 
 `render` has no `--data`: the document is the single source of truth. It accepts
-the same `--inline` flags as `plot`.
+the same output, inline and presentation flags as `plot`.
 
 ### `validate` — check before you draw
 
@@ -249,7 +281,8 @@ cat sales.csv | charton render chart.json -o b.svg
 | CSV (`.csv`) | First row is the header. A column is numeric only when every cell parses as a number. |
 | TSV (`.tsv`) | Same, tab-separated. |
 | NDJSON (`.ndjson`, `.jsonl`) | One JSON object per line; scalars only. |
-| stdin | Omit the file, or pass `-`. The format is sniffed: `{` means NDJSON. |
+| GeoJSON (`.geojson`, or a `.json` FeatureCollection) | Loaded into `_lon`, `_lat`, `_path_id` and `_ring_id`; used by a `polygon` mark under `--coord geo`. |
+| stdin | Omit the file, or pass `-`. The format is sniffed: a GeoJSON FeatureCollection, another JSON object (NDJSON), or a delimited table. |
 
 Column typing is per column, not per cell: one word makes the whole column text,
 so an `id` column is never split into numbers and nulls. Date strings are not
@@ -266,19 +299,28 @@ document's directory. Remote URLs are refused.
 | `.png` | CPU-rendered raster image. |
 | `.pdf` | Tagged vector document. |
 
-- No `-o` and no inline request writes `chart.svg`.
-- `-o -` writes an SVG to stdout. Without `--inline`, stdout carries only an SVG,
-  a JSON report, or the schema; diagnostics never land there.
+- No `-o`: a terminal draws the chart inline; a pipe writes `chart.svg`.
+  `--no-inline` forces the file in a terminal, and `--inline` forces the terminal
+  renderer for one command.
+- `-o -` writes an SVG to stdout. Without inline rendering, stdout carries only
+  an SVG, a JSON report, or the schema; diagnostics never land there.
 - An existing file is kept unless `--force` is given.
+- The default canvas is 800x600 with font scale 1.5, and terminal cells are
+  assumed to be 9x20 device pixels — the same values the Nushell plugin uses.
+  `--width`, `--height`, `--scale` and `--font-scale` override them per command.
 
 ### Inline rendering
 
-`--inline` draws the chart where you are looking instead of writing the default
-file. `-o` still works alongside it, so this saves a PNG *and* shows the chart:
+In a terminal, a chart is drawn where you are looking by default. `-o` still
+works alongside it, so this saves a PNG *and* shows the chart:
 
 ```sh
-charton plot sales.csv --mark line --x month --y revenue --inline --inline-style kitty -o revenue.png
+charton plot sales.csv --mark line --x month --y revenue --inline-style kitty -o revenue.png
 ```
+
+`--no-inline` writes the default file in an interactive shell; a pipe already
+writes `chart.svg` because stdout is not a terminal. `--inline` (and
+`--inline-style`) makes the choice explicit.
 
 A terminal can only show the bitmap protocols it implements, and there is no
 portable way to ask. The renderer is therefore explicit; the default
@@ -292,10 +334,10 @@ portable way to ask. The renderer is therefore explicit; the default
 | `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where supported. |
 
 The choice is resolved as `--inline-style`, then `CHARTON_INLINE_STYLE`, then
-`halfblock`. `--inline` requires stdout to be a terminal; `--force-inline` is
-the override for a pipe or a redirect. `--inline` cannot be combined with
-`-o -`, because stdout cannot carry both an SVG document and terminal escape
-codes.
+`halfblock`. Explicit inline rendering requires stdout to be a terminal;
+`--force-inline` is the override for a pipe or a redirect. Inline rendering
+cannot be combined with `-o -` or `--emit-spec -`, because stdout cannot carry
+both an SVG/document and terminal escape codes.
 
 ## Exit codes
 
@@ -320,7 +362,7 @@ Stdout is the transport: nothing else is ever written there. Logs go to stderr.
 | `list_marks` | — | Every mark, its namespace, support, and required/refused channels. |
 | `list_themes` | — | The themes `theme` accepts. |
 | `validate_spec` | `spec`, `data?` | The same `{ "ok", "errors" }` result as `validate --json`. |
-| `render_spec` | `spec`, `format?` | SVG as text, or PNG as an image block. Problems replace the chart. |
+| `render_spec` | `spec`, `format?`, `width?`, `height?`, `scale?`, `font_scale?` | SVG as text, or PNG as an image block. Problems replace the chart. |
 | `export_spec` | `spec`, `path`, `overwrite?` | Writes the validated document. Needs `--allow-write`. |
 
 `spec` is either the document itself (a JSON object) or a path inside the root
@@ -329,9 +371,11 @@ directory. `data` is a path inside the root directory. In the server, every path
 the document file.
 
 `profile_data` defaults to 5 sample rows (max 50). `render_spec` accepts `svg`
-(default) or `png`; a PNG comes back as a base64 `image` content block.
-`export_spec` validates first, will not create directories, and will not
-overwrite without `overwrite: true`.
+(default) or `png`; a PNG comes back as a base64 `image` content block. The
+optional presentation arguments use the same defaults as `charton render` and
+the Nushell plugin — 800x600, font scale 1.5 — so a document is not reinterpreted
+by the server. `export_spec` validates first, will not create directories, and
+will not overwrite without `overwrite: true`.
 
 ### Protocol
 

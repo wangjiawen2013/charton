@@ -69,17 +69,18 @@ one concept has two names, or two meanings.
 
 | Tier | Examples | Rule |
 |---|---|---|
-| Shared | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `output` | Same name, same kind of value, in both front-ends |
+| Shared | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `output`, `coord`, `inner-radius` | Same name, same kind of value, in both front-ends |
 | Document-only | `theme`, `transform`, `layer`, `facet`, `encoding.x.scale`, `encoding.x.domain` | `plot` does not expose it; a chart that needs it is written as a document |
-| Host-only | `--mark` (a subcommand in Nushell), `--emit-spec`, `--force`; `--raw`, `--inline`, `--inline-style`, `--no-inline`, `--force-inline` | Belongs to the medium, not to the grammar |
+| Host-only | `--mark` (a subcommand in Nushell), `--emit-spec`, `--force`; `--raw`, `--inline`, `--inline-style`, `--no-inline`, `--force-inline`; `--width`, `--height`, `--scale`, `--font-scale` | Belongs to the medium, not to the grammar |
 
 The middle row is a decision, not a gap: `plot` exists so the common chart is one
 line, and a flag for every capability would turn it into a second, worse
 document. The third row is the same idea from the other side — writing to stdout,
 drawing into a terminal, or emitting the document you just drew describes the
 *medium*, not the chart. Where both front-ends can do one of those things they
-use the same name and the same `charton::terminal` encoders, and where one cannot
-the flag simply does not exist there.
+use the same name and the same `charton::terminal` encoders (and the same
+`Presentation` defaults), and where one cannot the flag simply does not exist
+there.
 
 ## Where the rule is enforced
 
