@@ -137,6 +137,20 @@
     "stage": "data"
   },
   {
+    "file": "errorbar-auto-continuous-x.json",
+    "code": "E_DATA_TYPE",
+    "at": "/encoding/x",
+    "why": "an errorbar without y2 summarises each x group, so x must be a band",
+    "stage": "data"
+  },
+  {
+    "file": "bar-continuous-x.json",
+    "code": "E_DATA_TYPE",
+    "at": "/encoding/x",
+    "why": "a bar is drawn over a band; a continuous x is a histogram, not a bar",
+    "stage": "data"
+  },
+  {
     "file": "aggregate-on-x.json",
     "code": "E_UNSUPPORTED_FIELD",
     "at": "/encoding/x/aggregate",

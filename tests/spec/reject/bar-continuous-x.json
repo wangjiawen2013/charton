@@ -1,0 +1,10 @@
+{
+  "data": {
+    "values": [
+      { "year": 2020, "amount": 12.5 },
+      { "year": 2021, "amount": 15.0 }
+    ]
+  },
+  "mark": "bar",
+  "encoding": { "x": { "field": "year" }, "y": { "field": "amount" } }
+}

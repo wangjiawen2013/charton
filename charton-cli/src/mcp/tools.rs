@@ -464,16 +464,36 @@ fn dataset_from(path: &str, sandbox: &Sandbox) -> Result<Dataset, Outcome> {
 }
 
 /// The catalogue entry for one mark.
+///
+/// `required` is what the validator asks for in the ordinary, Cartesian case.
+/// A note carries the one relaxation a coordinate system makes, so a model does
+/// not write a channel the validator will refuse.
 fn mark_entry(mark: SpecMark, supported: bool) -> Value {
     let requirements = mark_requirements(mark);
-    json!({
+    let note = match mark {
+        SpecMark::Vega(MarkType::Bar) => {
+            "With `charton.coord: polar` and no `x`, this is a pie/donut: `y` is              the slice size and `color` names the slices."
+        }
+        SpecMark::Extension(ExtensionMark::Polygon) => {
+            "Under `charton.coord: geo`, `x`, `y` and `pathGroup` come from the              GeoJSON loader; only `color` is chosen by the document."
+        }
+        SpecMark::Extension(ExtensionMark::Contour) => {
+            "Also needs `charton.z`: the scalar field whose iso-lines are drawn,              which is not an encoding channel."
+        }
+        _ => "",
+    };
+    let mut entry = json!({
         "name": mark.as_str(),
         "namespace": if matches!(mark, SpecMark::Vega(_)) { "vega" } else { "charton" },
         "supported": supported,
         "required": requirements.required,
         "one_of": requirements.one_of,
         "forbidden": requirements.forbidden,
-    })
+    });
+    if !note.is_empty() {
+        entry["note"] = json!(note);
+    }
+    entry
 }
 
 /// The summary `profile_data` returns.

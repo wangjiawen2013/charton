@@ -242,6 +242,39 @@ fn list_marks_says_what_each_mark_needs() {
         .expect("quantile_box is listed");
     assert_eq!(quantile_box["namespace"], "charton");
     assert_eq!(quantile_box["supported"], false);
+
+    // A requirement that depends on the coordinate system carries a note, so a
+    // model does not write a channel the validator would refuse.
+    let bar = marks
+        .iter()
+        .find(|mark| mark["name"] == "bar")
+        .expect("bar is listed");
+    assert!(
+        bar["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("pie")),
+        "a polar bar is a pie without x, and the catalogue must say so"
+    );
+    let polygon = marks
+        .iter()
+        .find(|mark| mark["name"] == "polygon")
+        .expect("polygon is listed");
+    assert!(
+        polygon["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("GeoJSON")),
+        "a geo polygon reads its channels from the loader"
+    );
+    let contour = marks
+        .iter()
+        .find(|mark| mark["name"] == "contour")
+        .expect("contour is listed");
+    assert!(
+        contour["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("charton.z")),
+        "contour reads its height from charton.z, not from a channel"
+    );
 }
 
 #[test]

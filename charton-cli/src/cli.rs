@@ -168,6 +168,33 @@ pub struct PlotArgs {
     #[arg(long, value_name = "COLUMN")]
     pub z: Option<String>,
 
+    /// Stack bar/area series across the colour channel: none, zero, normalize or
+    /// center. `stacked` is accepted as another name for `zero`.
+    #[arg(long, value_name = "MODE")]
+    pub stack: Option<String>,
+
+    /// Summarise y per x group: sum, mean, median, min, max or count.
+    ///
+    /// `bar` and `area` already sum; this asks for another operator.
+    #[arg(long, value_name = "OP")]
+    pub aggregate: Option<String>,
+
+    /// Bin count for a mark that bins (`hist`, `rect`).
+    ///
+    /// `density-2d`'s grid size and `contour`'s iso-levels have no document
+    /// field in this build: draw those with the Nushell plugin, or write a
+    /// document.
+    #[arg(long, value_name = "N")]
+    pub bins: Option<usize>,
+
+    /// Split the chart into panels, wrapping by this column.
+    #[arg(long, value_name = "COLUMN")]
+    pub facet_wrap: Option<String>,
+
+    /// Number of columns in the `--facet-wrap` grid.
+    #[arg(long, value_name = "N", requires = "facet_wrap")]
+    pub facet_columns: Option<usize>,
+
     /// Coordinate system: cartesian (default), polar (rose, or pie when --x is omitted), or geo for GeoJSON polygons.
     #[arg(long, value_name = "COORD", value_parser = ["cartesian", "polar", "geo"])]
     pub coord: Option<String>,
@@ -270,6 +297,8 @@ fn mark_names() -> clap::builder::PossibleValuesParser {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use clap::CommandFactory;
 
     use super::Cli;
@@ -309,6 +338,40 @@ mod tests {
                 ("x".to_owned(), 'x'),
                 ("y".to_owned(), 'y'),
             ]
+        );
+    }
+    /// `plot`'s surface is the coverage table's `plot` column, exactly: no flag
+    /// without a row, and no row without a flag.
+    ///
+    /// The table (`charton_cli::vocabulary`) is also checked against the
+    /// Nushell plugin's signatures in that crate, so this test is what keeps the
+    /// two shells honest about one vocabulary. Adding a flag here fails until it
+    /// is given a row — and saying how the plugin spells it.
+    #[test]
+    fn the_plot_surface_matches_the_coverage_table() {
+        let command = Cli::command();
+        let plot = command
+            .get_subcommands()
+            .find(|sub| sub.get_name() == "plot")
+            .expect("the plot subcommand exists");
+
+        let declared: BTreeMap<String, Option<char>> = plot
+            .get_arguments()
+            // `-h` and `-V` are clap's, not ours.
+            .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
+            .filter_map(|arg| {
+                arg.get_long()
+                    .map(|long| (long.to_owned(), arg.get_short()))
+            })
+            .collect();
+
+        let in_table: BTreeMap<String, Option<char>> = charton_cli::vocabulary::plot_flags()
+            .map(|flag| (flag.name.to_owned(), flag.short))
+            .collect();
+
+        assert_eq!(
+            declared, in_table,
+            "`charton plot` and the published vocabulary table disagree"
         );
     }
 }

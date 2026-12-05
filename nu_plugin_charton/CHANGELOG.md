@@ -7,6 +7,21 @@ built against; that is not implied by the version number.
 
 ## [Unreleased]
 
+### Added
+
+- **`--levels` (`contour`) and `--grid-size` (`density-2d`).** These name what
+  `--bins` meant on each mark, so a flag no longer changes meaning with the
+  mark. `--bins` is still accepted on both as the older spelling, and draws the
+  identical chart.
+- **`--stack zero` and `--aggregate avg`/`average`.** The stacking and
+  aggregation vocabularies are now parsed by `StackKind::from_wire` and
+  `AggregateSpec::from_wire`, which is also what `charton plot` calls, so both
+  shells accept the same words and produce the same value (`Zero`, `Mean`).
+- **A contract test against the CLI's flag table.** Every flag a mark signature
+  declares must have a row in `charton_cli::vocabulary`, with the same short
+  letter and the same mark scope; the plugin cannot gain a flag that the
+  published reference table does not list.
+
 ### Changed
 
 - **The `geo` command is gone; maps are the `polygon` mark.** `--geojson` now

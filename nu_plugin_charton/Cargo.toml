@@ -37,4 +37,8 @@ terminal_size = "0.4"
 probe = []
 
 [dev-dependencies]
+# The flag contract lives in the CLI's library (`charton_cli::vocabulary`): the
+# reference page it generates and this crate's signature test read one table, so
+# a flag added here without a row fails here.
+charton-cli = { path = "../charton-cli", version = "0.9" }
 nu-plugin-test-support = "0.117"

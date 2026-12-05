@@ -1,0 +1,11 @@
+{
+  "data": {
+    "values": [
+      { "t": 1, "v": 1.0 },
+      { "t": 2, "v": 2.0 },
+      { "t": 3, "v": 3.0 }
+    ]
+  },
+  "mark": "errorbar",
+  "encoding": { "x": { "field": "t" }, "y": { "field": "v" } }
+}

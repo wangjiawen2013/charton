@@ -725,6 +725,12 @@ src/scale/mapper.rs	pub fn map_to_size(&self, norm: f64) -> f64 {
 src/scale/mapper.rs	pub fn new_color_default(scale_type: &Scale, theme: &Theme) -> Self {
 src/scale/temporal.rs	pub const fn new(domain: (i64, i64), mapper: Option<VisualMapper>) -> Self {
 src/scale/temporal.rs	pub struct TemporalScale {
+src/spec.rs	pub use data::{inline_dataset, inline_dataset_of};
+src/spec.rs	pub use error::{ErrorReport, SpecError, codes};
+src/spec.rs	pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
+src/spec.rs	pub use schema::{schema, schema_json};
+src/spec.rs	pub use types::{
+src/spec.rs	pub use validate::{
 src/spec/data.rs	pub fn inline_dataset(data: &Data) -> Result<Option<Dataset>, ChartonError> {
 src/spec/data.rs	pub fn inline_dataset_of(spec: &Spec) -> Result<Option<Dataset>, ChartonError> {
 src/spec/error.rs	pub const fn failed(errors: Vec<SpecError>) -> Self {
@@ -738,12 +744,6 @@ src/spec/error.rs	pub mod codes {
 src/spec/error.rs	pub struct ErrorReport {
 src/spec/error.rs	pub struct SpecError {
 src/spec/lower.rs	pub fn lower(spec: &Spec, data: Dataset) -> Result<LayeredChart, Vec<SpecError>> {
-src/spec/mod.rs	pub use data::{inline_dataset, inline_dataset_of};
-src/spec/mod.rs	pub use error::{ErrorReport, SpecError, codes};
-src/spec/mod.rs	pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
-src/spec/mod.rs	pub use schema::{schema, schema_json};
-src/spec/mod.rs	pub use types::{
-src/spec/mod.rs	pub use validate::{
 src/spec/schema.rs	pub fn schema() -> Value {
 src/spec/schema.rs	pub fn schema_json() -> String {
 src/spec/types.rs	pub const fn as_number(&self) -> Option<f64> {
@@ -755,7 +755,10 @@ src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn kind(&self) -> &'static str {
+src/spec/types.rs	pub const fn operation(self) -> crate::core::data::AggregateOp {
+src/spec/types.rs	pub const fn stack_mode(self) -> crate::encode::y::StackMode {
 src/spec/types.rs	pub enum AggregateSpec {
 src/spec/types.rs	pub enum BinSpec {
 src/spec/types.rs	pub enum CoordSpec {
@@ -775,6 +778,8 @@ src/spec/types.rs	pub enum Transform {
 src/spec/types.rs	pub enum WindowOpSpec {
 src/spec/types.rs	pub fn declared_version(&self) -> Option<&str> {
 src/spec/types.rs	pub fn from_wire(name: &str) -> Option<Self> {
+src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
+src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
 src/spec/types.rs	pub fn is_implemented(self) -> bool {
 src/spec/types.rs	pub fn mark_color(&self) -> Option<&str> {
 src/spec/types.rs	pub fn new(field: impl Into<String>) -> Self {
@@ -800,15 +805,15 @@ src/spec/types.rs	pub struct Spec {
 src/spec/types.rs	pub struct WindowEntry {
 src/spec/types.rs	pub struct WindowFieldSpec {
 src/spec/types.rs	pub type InlineRow = std::collections::BTreeMap<String, InlineValue>;
+src/spec/validate.rs	pub fn check(json: &str) -> ErrorReport {
+src/spec/validate.rs	pub fn from_json(json: &str) -> Result<Spec, Vec<SpecError>> {
+src/spec/validate.rs	pub fn from_value(value: &serde_json::Value) -> Result<Spec, Vec<SpecError>> {
+src/spec/validate.rs	pub fn validate(spec: &Spec) -> Vec<SpecError> {
+src/spec/validate.rs	pub use channels::{MarkRequirements, mark_requirements};
+src/spec/validate.rs	pub use data::validate_with_data;
 src/spec/validate/channels.rs	pub fn mark_requirements(mark: SpecMark) -> MarkRequirements {
 src/spec/validate/channels.rs	pub struct MarkRequirements {
 src/spec/validate/data.rs	pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
-src/spec/validate/mod.rs	pub fn check(json: &str) -> ErrorReport {
-src/spec/validate/mod.rs	pub fn from_json(json: &str) -> Result<Spec, Vec<SpecError>> {
-src/spec/validate/mod.rs	pub fn from_value(value: &serde_json::Value) -> Result<Spec, Vec<SpecError>> {
-src/spec/validate/mod.rs	pub fn validate(spec: &Spec) -> Vec<SpecError> {
-src/spec/validate/mod.rs	pub use channels::{MarkRequirements, mark_requirements};
-src/spec/validate/mod.rs	pub use data::validate_with_data;
 src/stats/kde.rs	pub enum BandwidthType {
 src/stats/kde.rs	pub enum KernelType {
 src/terminal.rs	pub const fn is_bitmap(self) -> bool {

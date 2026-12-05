@@ -28,7 +28,7 @@ use crate::scale::{Scale, ScaleDomain};
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{
     AggregateSpec, BinSpec, CoordSpec, DomainSpec, ExtensionMark, FieldDef, MarkType,
-    ScaleTypeSpec, Spec, SpecMark, StackKind, StackSpec,
+    ScaleTypeSpec, Spec, SpecMark, StackSpec,
 };
 
 /// Extension marks this build can lower.
@@ -490,16 +490,15 @@ fn build_path_group(def: &FieldDef) -> PathGroup {
 ///
 /// `"zero"` is Vega-Lite's default for bar and area, and it is the same thing as
 /// the core's `Stacked`: a slice grows from the accumulated baseline.
+/// `true`/`false` are Vega-Lite's booleans for the two named modes; the modes
+/// themselves map in [`StackKind::stack_mode`], which the front-ends share.
 const fn stack_of(stack: StackSpec) -> crate::encode::y::StackMode {
     use crate::encode::y::StackMode;
 
     match stack {
         StackSpec::Flag(true) => StackMode::Stacked,
         StackSpec::Flag(false) => StackMode::None,
-        StackSpec::Mode(StackKind::Zero) => StackMode::Stacked,
-        StackSpec::Mode(StackKind::Normalize) => StackMode::Normalize,
-        StackSpec::Mode(StackKind::Center) => StackMode::Center,
-        StackSpec::Mode(StackKind::None) => StackMode::None,
+        StackSpec::Mode(kind) => kind.stack_mode(),
     }
 }
 

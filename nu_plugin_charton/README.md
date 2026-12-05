@@ -135,11 +135,13 @@ A geographic choropleth is not a separate mark: it is the ordinary `polygon`
 mark under `--coord geo`, with `--geojson` naming the file. `-c` maps a property
 column to fill colour.
 
-This is exactly Charton's public mark list. `beeswarm` is
-`point --layout beeswarm`, not a mark. A `--layer` record accepts short geom
-aliases (`scatter`, `box`, `label`, `heatmap`, `histogram`, `kde`, `density2d`,
-`isoline`), and a `--transform` record accepts `kde`, `density2d`, `box`
-(`quantile-box`), and `calc` (`calculate`).
+The verbs are Charton's marks. Two names differ in shape, not meaning:
+`beeswarm` is `point --layout beeswarm` (a point mark with a placement
+strategy), and `quantile-box` is a transform rather than a mark, so its box is a
+`--layer` record. A `--layer` record accepts short geom aliases (`scatter`,
+`box`, `label`, `heatmap`, `histogram`, `kde`, `density2d`, `isoline`), and a
+`--transform` record accepts `kde`, `density2d`, `box` (`quantile-box`), and
+`calc` (`calculate`).
 
 ### Quick start
 
@@ -435,10 +437,10 @@ leaves out, is
 | Flag | Meaning |
 |---|---|
 | `-x, --x` | Column for the x axis |
-| `-y, --y` | Column for the y axis (`hist` uses a generated `count`; `density` a generated `density`) |
+| `-y, --y` | Column for the y axis (`hist` uses a generated `count`; `density` a generated `density`; `violin` needs only this one) |
 | `-c, --color` | Column mapped to colour / grouping (required for `rect`) |
 | `--path-group` | Column grouping rows into one `path` / `polygon` |
-| `--y2` | Second y value: upper bound for `errorbar` / `rule`, or a floating `bar` |
+| `--y2` | Second y value: upper bound for `errorbar` / `rule`, or a floating `bar`. Omit it on `errorbar` to summarise each `x` group into mean ± std (which then needs a categorical `-x`) |
 | `--text` | Label column for `text` |
 | `--size`, `--shape`, `--size-label`, `--shape-label` | Point size / shape channels and their legend labels (`point`) |
 | `--geojson` | GeoJSON file for a `polygon` mark; pair with `--coord geo` |
@@ -448,10 +450,12 @@ leaves out, is
 | Flag | Meaning |
 |---|---|
 | `--transform` | One transform record, or a list applied in order (Level 3) |
-| `--stack` | Bar/area stacking: `none` \| `stacked` \| `normalize` \| `center` |
+| `--stack` | Bar/area stacking: `none` \| `zero` \| `normalize` \| `center`. `stacked` is another name for `zero`, which is what the document says |
 | `--normalize` | Normalize y values to proportions |
-| `--aggregate` | Aggregate y per x group: `sum` \| `mean` \| `median` \| `min` \| `max` \| `count` |
-| `--bins` | Bins for `hist`, iso-levels for `contour`, grid size for `density-2d` |
+| `--aggregate` | Aggregate y per x group: `sum` \| `mean` \| `median` \| `min` \| `max` \| `count` (`avg` and `average` mean `mean`) |
+| `--bins` | Bin count for `hist` and `rect` |
+| `--levels` | Iso-lines for `contour`; `--bins` is accepted as the older spelling |
+| `--grid-size` | Cells per axis for `density-2d`; `--bins` is accepted as the older spelling |
 | `--z` | Value column for `contour`; omit it to contour a 2-D density of `x`/`y` |
 | `--density-bandwidth`, `--density-kernel` | KDE options for `density` (bandwidth in data units; `normal` \| `epanechnikov` \| `uniform`) |
 | `--cumulative`, `--counts` | `density`: cumulative density, or smoothed counts |

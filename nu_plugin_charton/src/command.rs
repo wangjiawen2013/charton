@@ -58,10 +58,10 @@ use charton::prelude::{
     ContourTransform, CoordSystem, Dataset, Density2DTransform, DensityTransform, Expansion,
     FacetSpec, IntoLayered, KernelType, LabelFormat, LayeredChart, MarkArea, MarkBar, MarkBoxplot,
     MarkErrorBar, MarkLine, MarkPath, MarkPoint, MarkPolygon, MarkRect, MarkRule, MarkText,
-    MarkTick, Position, QuantileBoxTransform, RowAccessor, Scale, ThemeMode, WindowFieldDef,
-    WindowOnlyOp, WindowTransform, alt, geojson_to_dataset,
+    MarkTick, MarkViolin, Position, QuantileBoxTransform, RowAccessor, Scale, ThemeMode,
+    WindowFieldDef, WindowOnlyOp, WindowTransform, alt, geojson_to_dataset,
 };
-use charton::spec::{self as chart_spec, SpecError};
+use charton::spec::{self as chart_spec, AggregateSpec, SpecError, StackKind};
 use charton::terminal::{self, InlineStyle, Presentation};
 use nu_plugin::{DynamicCompletionCall, EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
@@ -430,7 +430,7 @@ fn base_signature(name: &str) -> Signature {
         .named(
             "stack",
             SyntaxShape::String,
-            "Bar/area stacking: none | stacked | normalize | center",
+            "Bar/area stacking: none | zero (alias: stacked) | normalize | center",
             None,
         )
         .switch("normalize", "Normalize y values (hist/bar) to proportions", None)
@@ -680,9 +680,15 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
             .switch("counts", "Smoothed counts instead of probabilities", None),
         "density_2d" => sig
             .named(
+                "grid-size",
+                SyntaxShape::Int,
+                "Grid size per axis for the 2-D density estimate (--bins is a synonym)",
+                None,
+            )
+            .named(
                 "bins",
                 SyntaxShape::Int,
-                "Grid size per axis for the 2-D density estimate",
+                "Alias of --grid-size",
                 None,
             )
             .named(
@@ -704,7 +710,13 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
                 "Value column; omit it to estimate a 2-D density first",
                 None,
             )
-            .named("bins", SyntaxShape::Int, "Number of iso-levels", None),
+            .named(
+                "levels",
+                SyntaxShape::Int,
+                "Number of iso-levels (--bins is a synonym)",
+                None,
+            )
+            .named("bins", SyntaxShape::Int, "Alias of --levels", None),
         "text" => sig
             .named("text", SyntaxShape::String, "Label column", None)
             .named("mark-size", SyntaxShape::Number, "Font size", None)
@@ -725,7 +737,7 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
         "polygon" => sig.named(
             "geojson",
             SyntaxShape::String,
-            "GeoJSON file to draw; pair it with --coord geo",
+            "GeoJSON file to draw; pair it with --coord geo. In `charton plot` the same file is the input",
             None,
         ),
         _ => sig,
@@ -992,7 +1004,18 @@ pub(crate) fn run_chart(
         Some(s) => Some(parse_aggregate(&s, span)?),
         None => None,
     };
-    let bins = call.get_flag::<i64>("bins")?.map(|n| n.max(1) as usize);
+    // Each mark names the number it reads: `--bins` for a histogram's bins,
+    // `--levels` for a contour's iso-lines, `--grid-size` for the 2-D density's
+    // cells. All three resolve into the same fields, so the synonyms draw the
+    // same chart byte for byte.
+    let bins_flag = call.get_flag::<i64>("bins")?.map(|n| n.max(1) as usize);
+    let levels_flag = call.get_flag::<i64>("levels")?.map(|n| n.max(1) as usize);
+    let grid_flag = call
+        .get_flag::<i64>("grid-size")?
+        .map(|n| n.max(1) as usize);
+    let bins = bins_flag.or(levels_flag).or(grid_flag);
+    let levels = levels_flag.or(bins_flag);
+    let grid_size = grid_flag.or(bins_flag);
     let x_expand = parse_expansion(call.get_flag::<Value>("x-expand")?, "--x-expand", span)?;
     let y_expand = parse_expansion(call.get_flag::<Value>("y-expand")?, "--y-expand", span)?;
     let margins = match call.get_flag::<String>("margins")? {
@@ -1082,6 +1105,8 @@ pub(crate) fn run_chart(
         shape_field,
         aggregate,
         bins,
+        levels,
+        grid_size,
         x_expand,
         y_expand,
         density_bandwidth,
@@ -1606,12 +1631,20 @@ struct LayerOpts {
     style: Style,
     x_scale: Option<Scale>,
     y_scale: Option<Scale>,
-    stack: Option<String>,
+    /// Stacking mode, in the document's vocabulary: `zero`, `normalize`,
+    /// `center`, `none`. `--stack stacked` parses to `zero`.
+    stack: Option<StackKind>,
     normalize: bool,
     size_field: Option<String>,
     shape_field: Option<String>,
-    aggregate: Option<String>,
+    /// Aggregate operator, as the document's own value (`avg` parses to `Mean`).
+    aggregate: Option<AggregateSpec>,
+    /// Bin count: histogram bins, and the bin any other mark opts into.
     bins: Option<usize>,
+    /// `contour` iso-levels (`--levels`); `--bins` is accepted as an alias.
+    levels: Option<usize>,
+    /// `density_2d` cells per axis (`--grid-size`); `--bins` is an alias.
+    grid_size: Option<usize>,
     /// `--x-expand`: see [`parse_expansion`].
     x_expand: Option<Expansion>,
     y_expand: Option<Expansion>,
@@ -1899,6 +1932,22 @@ fn style_boxplot(mut m: MarkBoxplot, s: &Style) -> MarkBoxplot {
     m
 }
 
+fn style_violin(mut m: MarkViolin, s: &Style) -> MarkViolin {
+    if let Some(c) = &s.color {
+        m = m.with_color(c.as_str());
+    }
+    if let Some(o) = s.opacity {
+        m = m.with_opacity(o);
+    }
+    if let Some(c) = &s.stroke {
+        m = m.with_stroke(c.as_str());
+    }
+    if let Some(w) = s.stroke_width {
+        m = m.with_stroke_width(w);
+    }
+    m
+}
+
 fn style_tick(mut m: MarkTick, s: &Style) -> MarkTick {
     if let Some(c) = &s.color {
         m = m.with_color(c.as_str());
@@ -2133,10 +2182,10 @@ fn build_layer(
     let color = layer.color.as_deref();
     let style = &layer.style;
     let (x_scale, y_scale) = (layer.x_scale, layer.y_scale);
-    let stack = layer.stack.as_deref();
+    let stack = layer.stack;
     let normalize = layer.normalize;
     let (size_field, shape_field) = (layer.size_field.as_deref(), layer.shape_field.as_deref());
-    let aggregate = layer.aggregate.as_deref();
+    let aggregate = layer.aggregate;
     let bins = layer.bins;
     let (x_expand, y_expand) = (layer.x_expand, layer.y_expand);
 
@@ -2162,13 +2211,13 @@ fn build_layer(
             None => alt::y(field),
         };
         if let Some(mode) = stack {
-            e = e.with_stack(mode);
+            e = e.with_stack(mode.stack_mode());
         }
         if normalize {
             e = e.with_normalize(true);
         }
         if let Some(op) = aggregate {
-            e = e.with_aggregate(op);
+            e = e.with_aggregate(op.operation());
         }
         if let Some(exp) = y_expand {
             e = e.with_expansion(exp);
@@ -2277,71 +2326,31 @@ fn build_layer(
             enc_xy_color!(c).into()
         }
         "violin" | "violinplot" => {
-            let x = x.ok_or_else(|| missing(geom, "--x (the category column)", span))?;
+            // `mark_violin` is the atom the document dialect also lowers to: a
+            // trimmed density per group drawn as a band polygon. `-y` is the
+            // value column; `-x` is the category lane and is optional (one
+            // violin needs no lane); `-c` splits each lane into groups. Building
+            // The mark is the same one `charton plot --mark violin` lowers to,
+            // so the two front-ends cannot drift on the shape of a violin or on
+            // which channels it needs.
             let y = y.ok_or_else(|| missing(geom, "--y (the value column)", span))?;
-
-            // `violin` is the plain density outline, matching charton's
-            // `mark_violin` (`examples/violin.rs`). The inner-box form
-            // (`examples/violin_box.rs`) is deliberately not a mark: it is this
-            // outline plus a `quantile-box` layer, which users compose with
-            // `--layer` (the README has the recipe).
-            //
-            // The outline is density → band → polygon. `transform_density`
-            // groups by category, and by the colour group when `--color` is
-            // given; `transform_band` then dodges one violin per group (one per
-            // category without `--color`). The intermediate columns are
-            // namespaced so they can never collide with the user's own columns,
-            // which are passed through as transform inputs — a category column
-            // is very often literally called `x`.
-            const VALUE: &str = "__charton_violin_value";
-            const WIDTH: &str = "__charton_violin_width";
-            const BAND_X: &str = "__charton_violin_x";
-            const BAND_Y: &str = "__charton_violin_y";
-            const BAND_PATH: &str = "__charton_violin_path";
-
-            let mut density = DensityTransform::new(y)
-                .with_as(VALUE, WIDTH)
-                .with_groupbys([x])
-                // A violin ends at the data (ggplot2 `trim = TRUE`), unlike a
-                // density plot, which keeps its smooth tails.
-                .with_trim(true);
-            let mut band = BandTransform::new(VALUE, WIDTH)
-                .with_center(x)
-                .with_as(BAND_X, BAND_Y, BAND_PATH)
-                .with_scale(BandScale::PerGroup);
-            if let Some(group) = color {
-                density = density.with_groupbys([x, group]);
-                band = band.with_group(group).with_position(Position::dodge());
+            let mut violin = Chart::build(dataset)
+                .map_err(|e| chart_err(span, e))?
+                .mark_violin()
+                .map_err(|e| chart_err(span, e))?
+                .configure_violin(|m| style_violin(m, style));
+            if let Some(bandwidth) = layer.density_bandwidth {
+                violin =
+                    violin.configure_violin(|m| m.with_bandwidth(BandwidthType::Fixed(bandwidth)));
             }
-
-            let outline = Chart::build(dataset)
-                .map_err(|e| chart_err(span, e))?
-                .transform_density(density)
-                .map_err(|e| chart_err(span, e))?
-                .transform_band(band)
-                .map_err(|e| chart_err(span, e))?
-                .mark_polygon()
-                .map_err(|e| chart_err(span, e))?
-                .configure_polygon(|m| style_polygon(m, style));
-            let outline = match color {
-                Some(c) => outline.encode((
-                    alt::x(BAND_X).with_category_labels(x),
-                    make_y(BAND_Y),
-                    alt::path_group(BAND_PATH),
-                    alt::color(c),
-                )),
-                None => outline.encode((
-                    alt::x(BAND_X).with_category_labels(x),
-                    make_y(BAND_Y),
-                    alt::path_group(BAND_PATH),
-                )),
+            let theme = match (x, color) {
+                (Some(x), Some(col)) => violin.encode((alt::x(x), alt::y(y), alt::color(col))),
+                (Some(x), None) => violin.encode((alt::x(x), alt::y(y))),
+                (None, Some(col)) => violin.encode((alt::y(y), alt::color(col))),
+                (None, None) => violin.encode(alt::y(y)),
             }
             .map_err(|e| chart_err(span, e))?;
-
-            // The generated columns are namespaced, so default the axis titles
-            // to the user's own column names. Explicit `--x-label` / `--y-label`
-            // still win; they are applied later.
-            outline.with_x_label(x).with_y_label(y)
+            theme.into()
         }
         "tick" => {
             let c = Chart::build(dataset)
@@ -2469,7 +2478,7 @@ fn build_layer(
         "contour" | "isoline" => {
             let x = x.ok_or_else(|| missing(geom, "--x", span))?;
             let y = y.ok_or_else(|| missing(geom, "--y", span))?;
-            let levels = bins.unwrap_or(10);
+            let levels = layer.levels.unwrap_or(10);
 
             // Two forms, both ending in the same iso-line table:
             //   * with `--z`: contours of that scalar grid;
@@ -2516,10 +2525,11 @@ fn build_layer(
         "density_2d" | "density-2d" | "density2d" | "density-heatmap" => {
             let x = x.ok_or_else(|| missing(geom, "--x", span))?;
             let y = y.ok_or_else(|| missing(geom, "--y", span))?;
-            // A 2D kernel density drawn as a grid of cells. `--bins` is the
-            // grid size per axis; the rect bin count is set to match, so each
-            // cell holds exactly one grid node and nothing is merged.
-            let grid = bins.unwrap_or(50);
+            // A 2D kernel density drawn as a grid of cells. `--grid-size` is
+            // the grid size per axis (`--bins` is a synonym); the rect
+            // bin count is set to match, so each cell holds exactly one grid
+            // node and nothing is merged.
+            let grid = layer.grid_size.unwrap_or(50);
             let mut density = Density2DTransform::new(x, y).with_grid_size(grid);
             if let Some(bw) = layer.density_bandwidth {
                 density = density.with_bandwidth(BandwidthType::Fixed(bw));
@@ -2618,14 +2628,14 @@ fn build_primitive_layer(
             Some(s) => alt::y(y).with_scale(s),
             None => alt::y(y),
         };
-        if let Some(mode) = layer.stack.as_deref() {
-            ye = ye.with_stack(mode);
+        if let Some(mode) = layer.stack {
+            ye = ye.with_stack(mode.stack_mode());
         }
         if layer.normalize {
             ye = ye.with_normalize(true);
         }
-        if let Some(op) = layer.aggregate.as_deref() {
-            ye = ye.with_aggregate(op);
+        if let Some(op) = layer.aggregate {
+            ye = ye.with_aggregate(op.operation());
         }
         if let Some(exp) = layer.y_expand {
             ye = ye.with_expansion(exp);
@@ -2663,6 +2673,13 @@ fn build_primitive_layer(
             encode_xy!(c).into()
         }
         "path" => {
+            // The document dialect requires `pathGroup` for both of these: it is
+            // what tells the mark which rows form one shape, and without it the
+            // whole table becomes a single ring. Asking here keeps the two
+            // front-ends' requirements identical.
+            if layer.path_group.is_none() {
+                return Err(missing(geom, "--path-group", span));
+            }
             let c = chart
                 .mark_path()
                 .map_err(|e| chart_err(span, e))?
@@ -2670,6 +2687,9 @@ fn build_primitive_layer(
             encode_xy!(c).into()
         }
         "polygon" => {
+            if layer.path_group.is_none() {
+                return Err(missing(geom, "--path-group", span));
+            }
             let c = chart
                 .mark_polygon()
                 .map_err(|e| chart_err(span, e))?
@@ -3133,7 +3153,7 @@ fn parse_layers(
         let y_scale = scale_field("y_scale", "y-scale")?.or(primary.y_scale);
         let stack = match field("stack") {
             Some(s) => Some(parse_stack(&s, layer_span)?),
-            None => primary.stack.clone(),
+            None => primary.stack,
         };
         let normalize = field("normalize")
             .and_then(|s| s.parse::<bool>().ok())
@@ -3162,9 +3182,16 @@ fn parse_layers(
             shape_field: field("shape").or_else(|| primary.shape_field.clone()),
             aggregate: match field("aggregate") {
                 Some(s) => Some(parse_aggregate(&s, layer_span)?),
-                None => primary.aggregate.clone(),
+                None => primary.aggregate,
             },
             bins: field("bins").and_then(|s| s.parse().ok()).or(primary.bins),
+            levels: field("levels")
+                .and_then(|s| s.parse().ok())
+                .or(primary.levels),
+            grid_size: field("grid_size")
+                .or_else(|| field("grid-size"))
+                .and_then(|s| s.parse().ok())
+                .or(primary.grid_size),
             x_expand: primary.x_expand,
             y_expand: primary.y_expand,
             density_bandwidth: primary.density_bandwidth,
@@ -3210,33 +3237,45 @@ fn parse_coord(spec: Option<String>, span: Span) -> Result<Option<CoordSystem>, 
     })
 }
 
-/// Parse `--stack`: `none`, `stacked`, `normalize`, or `center`.
-fn parse_stack(spec: &str, span: Span) -> Result<String, LabeledError> {
-    Ok(match spec.trim().to_ascii_lowercase().as_str() {
-        "none" | "grouped" | "identity" => "none",
-        "stacked" | "stack" => "stacked",
-        "normalize" | "normalized" | "percent" => "normalize",
-        "center" | "stream" | "streamgraph" => "center",
-        other => {
-            return Err(LabeledError::new("Invalid stack mode").with_label(
-                format!("unknown stack '{other}'; expected none, stacked, normalize, or center"),
-                span,
-            ));
-        }
-    }
-    .to_string())
+/// Parse `--stack` into the document's vocabulary.
+///
+/// `stacked` and `zero` are the same request, and so are `normalize`/`percent`
+/// and `center`/`stream`: [`StackKind::from_wire`] is the only place that
+/// decides, so `charton plot` accepts exactly the same words.
+fn parse_stack(spec: &str, span: Span) -> Result<StackKind, LabeledError> {
+    StackKind::from_wire(spec).ok_or_else(|| {
+        LabeledError::new("Invalid stack mode").with_label(
+            format!(
+                "unknown stack '{}'; expected one of {}",
+                spec.trim(),
+                words(StackKind::ALL.iter().map(|mode| mode.as_str()))
+            ),
+            span,
+        )
+    })
 }
 
-/// Parse `--aggregate`: `sum`, `mean`, `median`, `min`, `max`, or `count`.
-fn parse_aggregate(spec: &str, span: Span) -> Result<String, LabeledError> {
-    let key = spec.trim().to_ascii_lowercase();
-    match key.as_str() {
-        "sum" | "mean" | "avg" | "median" | "min" | "max" | "count" | "n" => Ok(key),
-        other => Err(LabeledError::new("Invalid aggregate").with_label(
-            format!("unknown aggregate '{other}'; expected sum, mean, median, min, max, or count"),
+/// Parse `--aggregate`: `avg` and `average` are `mean`, and the result is the
+/// document's value, not a string.
+///
+/// [`AggregateSpec::from_wire`] is shared with `charton plot`, so both
+/// front-ends accept one set of words.
+fn parse_aggregate(spec: &str, span: Span) -> Result<AggregateSpec, LabeledError> {
+    AggregateSpec::from_wire(spec).ok_or_else(|| {
+        LabeledError::new("Invalid aggregate").with_label(
+            format!(
+                "unknown aggregate '{}'; expected one of {}",
+                spec.trim(),
+                words(AggregateSpec::ALL.iter().map(|op| op.as_str()))
+            ),
             span,
-        )),
-    }
+        )
+    })
+}
+
+/// A comma-separated list for an error message.
+fn words<'a>(words: impl Iterator<Item = &'a str>) -> String {
+    words.collect::<Vec<_>>().join(", ")
 }
 
 /// Parse `--density-kernel`: `normal`, `epanechnikov`, or `uniform`.
@@ -4402,9 +4441,132 @@ mod tests {
         Ok(())
     }
 
+    /// The requirements the document dialect states are the requirements here.
+    ///
+    /// `violin` needs only its value column (the core generates the lane);
+    /// `path`/`polygon` need `--path-group`; an `errorbar` without `--y2`
+    /// summarises each x group and so needs a category.
+    #[test]
+    fn required_channels_match_the_document_dialect() -> Result<(), ShellError> {
+        assert!(run("charton violin -y petal_length").is_ok());
+        assert!(run("charton violin -x species -y petal_length").is_ok());
+
+        assert!(run("charton path -x t -y petal_length").is_err());
+        assert!(run("charton polygon -x t -y petal_length").is_err());
+        assert!(run("charton path -x t -y petal_length --path-group grp").is_ok());
+        assert!(run("charton polygon -x t -y petal_length --path-group grp").is_ok());
+
+        // Manual bounds allow a continuous x; the summarised form does not.
+        assert!(run("charton errorbar -x species -y petal_length").is_ok());
+        assert!(run("charton errorbar -x t -y lo --y2 hi").is_ok());
+        assert!(run("charton errorbar -x t -y petal_length").is_err());
+        Ok(())
+    }
+
     #[test]
     fn invalid_stack_is_an_error() {
         assert!(run("charton bar -x species -y petal_length -c grp --stack wobble").is_err());
+    }
+
+    /// `stacked` and `zero` are one request: the shared parser decides, and the
+    /// document and the plugin speak the same word.
+    #[test]
+    fn stack_spellings_are_interchangeable() -> Result<(), ShellError> {
+        let modern = run("charton bar -x species -y petal_length -c grp --stack zero")?;
+        let older = run("charton bar -x species -y petal_length -c grp --stack stacked")?;
+        assert_eq!(modern.as_str()?, older.as_str()?);
+        Ok(())
+    }
+
+    /// `--aggregate` takes the words the CLI takes: `avg` is `mean`, and the
+    /// chart is the same either way.
+    #[test]
+    fn aggregate_spellings_are_interchangeable() -> Result<(), ShellError> {
+        let mean = run("charton bar -x species -y petal_length --aggregate mean")?;
+        let avg = run("charton bar -x species -y petal_length --aggregate avg")?;
+        assert_eq!(mean.as_str()?, avg.as_str()?);
+        Ok(())
+    }
+
+    /// `contour` calls its number `--levels` and `density-2d` calls it
+    /// `--grid-size`; `--bins` still works on both, so no script breaks.
+    #[test]
+    fn the_precise_names_and_their_alias_draw_the_same_chart() -> Result<(), ShellError> {
+        let levels = run_on(grid(), "charton contour -x x -y y --z z --levels 4")?;
+        let alias = run_on(grid(), "charton contour -x x -y y --z z --bins 4")?;
+        assert_eq!(levels.as_str()?, alias.as_str()?);
+
+        let size = run_on(grid(), "charton density-2d -x x -y y --grid-size 20")?;
+        let alias = run_on(grid(), "charton density-2d -x x -y y --bins 20")?;
+        assert_eq!(size.as_str()?, alias.as_str()?);
+        Ok(())
+    }
+
+    /// The mark commands and the shared coverage table must agree: every flag a
+    /// command declares is a row, with the same short letter and the same mark
+    /// scope, and every row that claims the plugin is declared somewhere.
+    ///
+    /// This is what makes the published vocabulary table true: a flag
+    /// added to `base_signature` or `mark_signature` without a row fails here.
+    #[test]
+    fn every_signature_flag_is_in_the_coverage_table() {
+        let signatures: Vec<(&str, Signature)> = MARKS
+            .iter()
+            .map(|(suffix, mark)| (*mark, mark_signature(&format!("charton {suffix}"), mark)))
+            .collect();
+
+        let mut declared: Vec<(String, Option<char>)> = Vec::new();
+        for (_, signature) in &signatures {
+            for flag in &signature.named {
+                declared.push((flag.long.clone(), flag.short));
+            }
+        }
+        declared.sort();
+        declared.dedup();
+
+        for (long, short) in &declared {
+            // `--help` is Nushell's, not ours.
+            if long == "help" {
+                continue;
+            }
+            let row = charton_cli::vocabulary::find(long)
+                .unwrap_or_else(|| panic!("`--{long}` is a mark flag with no coverage row"));
+            assert!(
+                row.plugin,
+                "`--{long}` is a mark flag but the table says plugin: no"
+            );
+            assert_eq!(
+                row.short, *short,
+                "`--{long}` declares a short letter the table does not"
+            );
+            let mut scope: Vec<&str> = signatures
+                .iter()
+                .filter(|(_, signature)| signature.named.iter().any(|flag| &flag.long == long))
+                .map(|(mark, _)| *mark)
+                .collect();
+            scope.sort_unstable();
+            let mut declared_by = row.marks.unwrap_or(&[]).to_vec();
+            declared_by.sort_unstable();
+            match row.marks {
+                Some(_) => assert_eq!(
+                    scope, declared_by,
+                    "`--{long}` is declared by {scope:?}, but the table says {declared_by:?}"
+                ),
+                None => assert_eq!(
+                    scope.len(),
+                    signatures.len(),
+                    "`--{long}` is not declared by every mark, so the table must name its marks"
+                ),
+            }
+        }
+
+        for row in charton_cli::vocabulary::plugin_flags() {
+            assert!(
+                declared.iter().any(|(long, _)| long == row.name),
+                "the table says the plugin offers `--{}`, but no mark command declares it",
+                row.name
+            );
+        }
     }
 
     #[test]

@@ -19,9 +19,9 @@ charton schema                  the dialect, for editors and agents
 charton mcp                     the agent server
 ```
 
-`plot` is the short path. It exposes only the common encodings (`--x`, `--y`,
+`plot` is the short path. It exposes the common encodings (`--x`, `--y`,
 `--y2`, `--color`, `--size`, `--shape`, `--text`, `--path-group`, `--z`) and
-deliberately has no `--transform`, `--layer` or `--facet`: a flag for every core
+deliberately has no `--transform`, `--layer` or facet grid: a flag for every core
 capability is how a command line turns into a second, worse dialect. Every one of
 those flags names a *column* — the flag is the channel, the value is the field,
 exactly as in a document — and a chart that outgrows them becomes a document.
@@ -32,15 +32,28 @@ short flag means one thing everywhere. The rest are long-only. The rules behind
 the names are in [One Vocabulary Across Surfaces](../concepts/vocabulary.md).
 
 When a chart outgrows the flags, it becomes a document. `render` takes that
-document, and `validate` checks it without drawing. `schema` is the same dialect
+document — a path, or `-` for stdin, the same way `plot` takes a table — and
+`validate` checks it without drawing. `schema` is the same dialect
 as a JSON Schema, for an editor or an agent. `mcp` serves `schema`, `validate`
 and `render` to an agent over stdio, so the same dialect stays reachable when
 nobody is at a shell.
 
 `plot` also covers the choices that change the chart *type* rather than its
-styling: `--coord polar` with `--inner-radius` draws pie/donut/rose charts, and
-`--mark polygon --coord geo` reads a GeoJSON input. Per-mark tuning (bins,
-bandwidth, layout, mark width, …) is deliberately document territory.
+styling, because those are the ones a document cannot be discovered from:
+
+| Choice | Flags |
+|---|---|
+| Pie, donut, rose | `--coord polar` with `--inner-radius` |
+| A map | `--mark polygon --coord geo`, reading a GeoJSON input |
+| Stacked bars and areas | `--stack none\|zero\|normalize\|center` |
+| Another summary than `sum` | `--aggregate sum\|mean\|median\|min\|max\|count` |
+| Histogram bins | `--bins <N>` |
+| Small multiples | `--facet-wrap <COLUMN>` with `--facet-columns <N>` |
+
+Per-mark tuning — bandwidth, kernel, layout, mark width, interpolation, … — is
+deliberately document territory, and the plugin is where those have flags.
+[The surface, flag by flag](../concepts/vocabulary.md#the-surface-flag-by-flag) is
+the full, generated table of which shell declares what.
 
 ## One build path
 

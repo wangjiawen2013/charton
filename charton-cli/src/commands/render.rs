@@ -16,7 +16,7 @@ use crate::input;
 pub fn run(args: RenderArgs) -> Result<(), CliError> {
     let delivery = commands::Delivery::from_args(&args.output, false)?;
 
-    let text = input::read_text(&args.spec)?;
+    let text = input::read_document(&args.spec)?;
     let spec = from_json(&text).map_err(|errors| CliError::spec(errors, false))?;
     let data = input::dataset_for(&spec, &args.spec)?;
 

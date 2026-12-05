@@ -8,6 +8,29 @@ predate this file.
 
 ### Added
 
+- **One vocabulary, two shells, checked in CI.** `charton_cli::vocabulary` holds
+  the table: every flag `charton plot` and the Nushell mark commands declare,
+  what kind of value it takes, the document field `plot` fills, and how a
+  concept that cannot be a flag on one side is spelled on the other. `plot`'s
+  clap surface and every plugin mark signature are compared against it, the
+  published table in *One Vocabulary Across Surfaces* is generated from it, and
+  `charton plot --theme` now answers with the Nushell spelling or with where the
+  flag lives — so a flag added to one shell without a row fails the build.
+- **`charton plot` covers the flags that change the chart type, not its
+  styling**: `--stack`, `--aggregate`, `--bins` and `--facet-wrap` /
+  `--facet-columns`. Each writes the document field the plugin's equivalent
+  writes (`encoding.y.stack`, `encoding.y.aggregate`,
+  `encoding.x.bin.maxbins`, `facet.field`/`facet.columns`), and each replays
+  through `charton render`.
+- **One parser for the shared values.** `StackKind::from_wire` and
+  `AggregateSpec::from_wire` accept every spelling either shell has taken —
+  `stacked`/`zero`, `avg`/`average`/`mean` — and return the document's own
+  value. `StackKind::stack_mode` is the single place the document's `zero`
+  becomes the encoder's `Stacked`, so `spec::lower` and a front-end that builds
+  a chart directly cannot disagree.
+- **`render` and `validate` read a document from stdin** (`charton render -`),
+  so `-` means stdin in all three commands that take input. A document from a
+  pipe resolves its `data.url` against the working directory.
 - **The document dialect can draw maps and polar charts.** A GeoJSON
   FeatureCollection loaded through `data.url` becomes geometry for the existing
   `polygon` mark under `charton.coord: "geo"`; `charton.coord: "polar"` and
@@ -21,8 +44,34 @@ predate this file.
   MCP `render_spec` does the same through the shared build path. A geo-coordinate
   document read from a path works in the Nushell plugin too.
 
+### Fixed
+
+- **The channel requirements are the builder's, not a later surprise.** A
+  `bar` needs a categorical `x` and an `errorbar` without `y2` summarises each
+  `x` group (so its `x` must be categorical too); both are reported as
+  `E_DATA_TYPE /encoding/x` with the fix, instead of failing inside the builder
+  as `E_INTERNAL`. With `y2` the interval is per row, so a continuous `x` stays
+  valid there.
+- **`--mark` accepts the hyphenated spelling** the Nushell plugin uses as a
+  subcommand: `--mark density-2d` is `density_2d`. A GeoJSON input drawn without
+  `--coord geo` is refused with the spelling it needs, not "polygon needs an
+  x channel".
+- **The Nushell plugin's `violin` is the core mark, not a private recipe.** It
+  used to compose density → band → polygon itself, which made `-x` mandatory and
+  drew differently from `--mark violin`. It now calls `mark_violin`, so `-x` is
+  optional and the two front-ends draw the same violin. `path` and `polygon`
+  ask for `--path-group`, as the document dialect does.
+
 ### Changed
 
+- **`--stack stacked` is the document's `zero`.** The Rust API's spelling and the
+  document's were two names for one mode; the document's wins, and `stacked`
+  is accepted as before. An unknown mode now lists the whole vocabulary instead
+  of naming one word.
+- **`contour`'s iso-levels and `density-2d`'s grid size have their own flag
+  names in the Nushell plugin** (`--levels`, `--grid-size`). `--bins` used to
+  mean all three things, which made it the one flag whose meaning depended on
+  the mark; it still works on both marks as an alias.
 - **The plugin no longer has a `geo` mark command.** The mark vocabulary is now
   exactly Charton's public mark list. A map is the ordinary `polygon` mark:
   `open ... | charton polygon --geojson world.geojson --coord geo -c POP_EST`.
