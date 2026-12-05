@@ -235,22 +235,6 @@ pub const FLAGS: &[Flag] = &[
         note: "geometry is the data, so the CLI reads it where it reads any table",
         ..Flag::BARE
     },
-    Flag {
-        name: "raw",
-        kind: Kind::Switch,
-        plugin: true,
-        spelled_as: "`-o -` (write the image to stdout)",
-        note: "a pipeline value in Nushell, a stream in a shell",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "png",
-        kind: Kind::Switch,
-        plugin: true,
-        spelled_as: "the `-o` file extension",
-        note: "with `--raw`; a file name says the format in a shell",
-        ..Flag::BARE
-    },
     // ----- `plot` only. -----
     Flag {
         name: "emit-spec",
@@ -742,31 +726,27 @@ pub const FLAGS: &[Flag] = &[
         ..Flag::BARE
     },
     Flag {
-        name: "no-inline",
-        kind: Kind::Switch,
-        plot: true,
-        plugin: true,
-        ..Flag::BARE
-    },
-    Flag {
-        name: "inline-style",
-        kind: Kind::Value,
-        plot: true,
-        plugin: true,
-        ..Flag::BARE
-    },
-    Flag {
-        name: "force-inline",
-        kind: Kind::Switch,
-        plot: true,
-        plugin: true,
-        ..Flag::BARE
-    },
-    Flag {
         name: "inline",
         kind: Kind::Switch,
         plot: true,
-        note: "the plugin draws inline unless `--no-inline` is given",
+        plugin: true,
+        note: "draw in the terminal as well; the renderer is `CHARTON_INLINE_STYLE` / `inline_style`",
+        ..Flag::BARE
+    },
+    Flag {
+        name: "raw",
+        kind: Kind::Switch,
+        plot: true,
+        plugin: true,
+        note: "the chart is written to stdout instead of drawn",
+        ..Flag::BARE
+    },
+    Flag {
+        name: "png",
+        kind: Kind::Switch,
+        plot: true,
+        plugin: true,
+        note: "with `--raw`, PNG bytes instead of SVG text",
         ..Flag::BARE
     },
     Flag {

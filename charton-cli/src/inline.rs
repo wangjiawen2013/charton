@@ -1,84 +1,60 @@
 //! Drawing a finished chart in the terminal.
 //!
-//! The flow is: resolve the protocol, fit the chart to the terminal's cell
-//! budget with the shared [`Presentation`], render it to a PNG, then let
-//! [`charton::terminal`] wrap that PNG in the protocol's cursor frame. The
-//! encoders and the fitting policy are shared with the Nushell plugin, so the
-//! protocol output cannot drift between the two front-ends.
-//!
-//! Whether to draw inline at all is a delivery decision (see
+//! The delivery policy has already decided *whether* to draw (see
 //! [`crate::commands::Delivery`]); this module only renders into a terminal it
-//! has been told to use.
+//! has been told to use. It resolves which renderer to use — `CHARTON_INLINE_STYLE`,
+//! else the text renderer — and hands the chart to
+//! [`charton::terminal::frame_for_chart`], which is shared with the Nushell
+//! plugin so the two front-ends cannot draw the same chart differently.
+//!
+//! The renderer is not a flag: which protocol a terminal implements is a
+//! property of the terminal, so it is chosen once per machine and every
+//! `charton` call uses it. That keeps the flag surface the same in both
+//! front-ends.
 
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 
 use charton::core::composite::LayeredChart;
 use charton::terminal::{self, FALLBACK_COLS, FALLBACK_ROWS, InlineStyle, Presentation};
 
 use crate::errors::CliError;
 
-/// Resolve the renderer from the flag, then `CHARTON_INLINE_STYLE`, then the
-/// universal half-block default.
+/// Resolve the renderer from `CHARTON_INLINE_STYLE`, then the text renderer.
 ///
 /// # Errors
 ///
-/// Fails when the style name is unknown.
-pub fn style(flag: Option<&str>) -> Result<InlineStyle, CliError> {
-    let from_env = std::env::var("CHARTON_INLINE_STYLE").ok();
-    let name = flag.or(from_env.as_deref()).unwrap_or("halfblock");
-
-    InlineStyle::parse(name).map_err(|error| {
-        CliError::usage(format!(
-            "{error} (from --inline-style or CHARTON_INLINE_STYLE)"
-        ))
-    })
+/// Fails when the environment names a style this build does not have.
+pub fn renderer() -> Result<InlineStyle, CliError> {
+    let Some(named) = std::env::var("CHARTON_INLINE_STYLE").ok() else {
+        return Ok(InlineStyle::default());
+    };
+    InlineStyle::parse(&named)
+        .map_err(|error| CliError::usage(format!("{error} (from CHARTON_INLINE_STYLE)")))
 }
 
-/// Draw `chart` in the terminal with `style`.
+/// Draw `chart` in the terminal with `renderer`.
 ///
 /// `chart` has already had its size, density and typography applied (see
-/// [`crate::commands::build_chart`]); only the bitmap density is refitted here.
+/// [`crate::commands::build_chart`]); the frame helper only fits it to the
+/// terminal.
 ///
 /// # Errors
 ///
-/// Fails when stdout is not a terminal and `force` is not set, or when the PNG
-/// render, protocol encode, or terminal write fails.
+/// Fails when the chart cannot be drawn or the write fails.
 pub fn show(
     chart: &LayeredChart,
     presentation: &Presentation,
-    style: InlineStyle,
-    force: bool,
+    renderer: InlineStyle,
 ) -> Result<(), CliError> {
-    if !force && !std::io::stdout().is_terminal() {
-        return Err(CliError::usage(
-            "--inline needs a terminal on stdout; pass --force-inline to write the escape sequences anyway",
-        ));
-    }
-
     let (cols, rows) = terminal_size::terminal_size()
         .map(|(w, h)| (w.0 as usize, h.0 as usize))
         .unwrap_or((FALLBACK_COLS, FALLBACK_ROWS));
     let (max_cols, max_rows) = terminal::cell_budget(cols, rows);
 
-    // Keep the chart's logical layout identical to the saved output. Only the
-    // raster density changes for bitmap protocols.
-    let inline_chart = presentation.fit_inline(chart.clone(), style, max_cols, max_rows);
-
-    let bytes = inline_chart
-        .to_png()
-        .map_err(|error| CliError::render(format!("cannot render the inline chart: {error}")))?;
-
-    // The library chooses the protocol and adds the cursor framing; this module
-    // only decides whether and where to write it.
-    let frame = terminal::frame_for(
-        style,
-        &bytes,
-        max_cols,
-        max_rows,
-        presentation.cell_w,
-        presentation.cell_h,
-    )
-    .map_err(|error| CliError::render(format!("cannot encode the inline chart: {error}")))?;
+    // The library chooses the renderer and adds the cursor framing; this module
+    // only decides where to write it.
+    let frame = terminal::frame_for_chart(chart, presentation, renderer, max_cols, max_rows)
+        .map_err(CliError::render)?;
 
     let mut out = std::io::stdout().lock();
     frame
@@ -87,7 +63,7 @@ pub fn show(
         .map_err(|error| {
             CliError::render(format!(
                 "cannot write the {} chart to the terminal: {error}",
-                style.name()
+                renderer.name()
             ))
         })
 }

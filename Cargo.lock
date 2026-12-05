@@ -500,6 +500,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tiny-skia",
+ "unicode-width 0.2.2",
  "wasm-bindgen",
  "web-sys",
  "wgpu",

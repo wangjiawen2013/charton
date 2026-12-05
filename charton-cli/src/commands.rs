@@ -16,12 +16,12 @@ pub mod schema;
 pub mod validate;
 
 use std::io::IsTerminal;
-use std::path::{Path, PathBuf};
 
 use charton::core::composite::LayeredChart;
 use charton::core::data::Dataset;
+use charton::delivery::{Plan, Request};
 use charton::spec::{Spec, lower, validate_with_data};
-use charton::terminal::{self, InlineStyle, Presentation};
+use charton::terminal::{self, Presentation};
 
 use crate::cli::OutputArgs;
 use crate::errors::CliError;
@@ -35,7 +35,7 @@ use crate::output;
 /// and the MCP renderer, so a document looks the same wherever it is drawn.
 fn present(spec: &Spec, chart: LayeredChart, presentation: &Presentation) -> LayeredChart {
     let mut presentation = *presentation;
-    if spec.theme.is_none() {
+    if spec.theme.is_none() && presentation.theme.is_none() {
         presentation.theme = Some(terminal::theme_mode_from_environment());
     }
     presentation.apply(chart)
@@ -79,22 +79,21 @@ pub fn canonical(spec: &Spec) -> Result<String, CliError> {
 
 /// Where a finished chart goes.
 ///
-/// `plot` and `render` share this resolution so a chart cannot be saved by one
-/// command and drawn by the other under different rules:
+/// `plot` and `render` share this resolution, and it is the same resolution the
+/// Nushell plugin runs (`charton::delivery`), so a chart cannot be saved by one
+/// front-end and drawn by the other under different rules:
 ///
-/// - `-o` writes that file;
-/// - `--inline`, `--inline-style`, or `--force-inline` draws the chart;
-/// - with neither, a terminal shows the chart and a pipe writes the default
-///   `chart.svg` (the Nushell plugin makes the same TTY decision);
-/// - `-o` and inline together do both.
+/// - `-o` saves a copy, and nothing else;
+/// - `--inline` draws the chart in the terminal, as well if `-o` was given;
+/// - `--raw` writes the chart to stdout instead of drawing it;
+/// - with no flag at all, a terminal shows the chart and a pipe writes
+///   `chart.svg`.
 ///
-/// `stdout_reserved` is for `--emit-spec -`: the document owns stdout, so the
-/// terminal renderer must not write escape sequences over it.
+/// `stdout_reserved` is for `--emit-spec -`: the document owns stdout, so a
+/// terminal frame must not be written over it.
 pub struct Delivery {
-    output: Option<PathBuf>,
-    inline: Option<InlineStyle>,
+    plan: Plan,
     force: bool,
-    force_inline: bool,
     presentation: Presentation,
 }
 
@@ -103,8 +102,8 @@ impl Delivery {
     ///
     /// # Errors
     ///
-    /// Fails on an unknown inline style, on contradictory inline flags, or when
-    /// inline rendering and a document on stdout would share it.
+    /// Fails on an unknown renderer, on a combination the policy rejects, or
+    /// when a document owns stdout.
     pub fn from_args(args: &OutputArgs, stdout_reserved: bool) -> Result<Self, CliError> {
         let mut presentation = Presentation::default();
         if let Some(width) = args.width {
@@ -120,38 +119,27 @@ impl Delivery {
             presentation.font_scale = font_scale;
         }
 
-        let explicit = args.inline || args.inline_style.is_some() || args.force_inline;
-        if explicit && args.no_inline {
-            return Err(CliError::usage(
-                "--no-inline cannot be combined with --inline, --inline-style, or --force-inline",
-            ));
+        let plan = Request {
+            output: args.output.clone(),
+            raw: args.raw,
+            png: args.png,
+            inline: args.inline,
+            renderer: inline::renderer()?,
+            stdout_is_terminal: std::io::stdout().is_terminal(),
+            stdout_reserved,
         }
+        .plan()
+        .map_err(CliError::usage)?;
 
-        let stdout_taken = stdout_reserved || args.output.as_deref() == Some(Path::new("-"));
-        if explicit && stdout_taken {
-            return Err(CliError::usage(if stdout_reserved {
-                "cannot draw in the terminal while --emit-spec writes to stdout"
-            } else {
-                "cannot draw in the terminal and write the SVG to `-o -`; stdout is already taken"
-            }));
+        // A chart drawn in a terminal is read on that terminal's background, so
+        // the silent case is the terminal's preset rather than the file's.
+        if plan.terminal.is_some() {
+            presentation.theme = Some(terminal::theme_mode_for_terminal());
         }
-
-        // Like the Nushell plugin: a terminal is shown the chart by default;
-        // a pipe keeps the stable `chart.svg` behavior. `--no-inline` is the
-        // opt-out, `--inline` (and a style) the explicit opt-in.
-        let inline = if explicit {
-            Some(inline::style(args.inline_style.as_deref())?)
-        } else if !args.no_inline && !stdout_taken && std::io::stdout().is_terminal() {
-            Some(inline::style(None)?)
-        } else {
-            None
-        };
 
         Ok(Self {
-            output: args.output.clone(),
-            inline,
+            plan,
             force: args.force,
-            force_inline: args.force_inline,
             presentation,
         })
     }
@@ -162,20 +150,31 @@ impl Delivery {
         &self.presentation
     }
 
-    /// Send the chart to the file and/or the terminal.
+    /// Send the chart wherever the flags asked for.
+    ///
+    /// The three destinations are independent, so a command can save a copy,
+    /// draw the chart and emit bytes without any of them cancelling another.
     ///
     /// # Errors
     ///
-    /// Fails when writing the file or drawing the terminal fails.
+    /// Fails when writing the file, drawing the terminal, or writing stdout
+    /// fails.
     pub fn send(&self, chart: &LayeredChart) -> Result<(), CliError> {
-        if let Some(path) = self.output.as_deref() {
-            output::write_chart(chart, Some(path), self.force)?;
-        } else if self.inline.is_none() {
-            output::write_chart(chart, None, self.force)?;
+        if let Some(style) = self.plan.terminal {
+            inline::show(chart, &self.presentation, style)?;
         }
-
-        if let Some(style) = self.inline {
-            inline::show(chart, &self.presentation, style, self.force_inline)?;
+        match self.plan.save.as_deref() {
+            Some(path) => {
+                output::write_chart(chart, Some(path), self.force)?;
+            }
+            None if self.plan.is_empty() => {
+                // A pipe still has to produce something: the default file.
+                output::write_chart(chart, None, self.force)?;
+            }
+            None => {}
+        }
+        if let Some(format) = self.plan.emit {
+            output::write_stdout(&output::render_bytes(chart, format)?)?;
         }
         Ok(())
     }

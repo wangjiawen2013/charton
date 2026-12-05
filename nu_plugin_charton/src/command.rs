@@ -52,6 +52,7 @@
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
+use charton::delivery::{Format, Plan, Request};
 use charton::error::ChartonError;
 use charton::prelude::{
     AnyValue, BandScale, BandSide, BandTransform, BandwidthType, Chart, ColorMap, ColorPalette,
@@ -221,7 +222,7 @@ impl PluginCommand for MarkCommand {
 /// `charton render` — draw a chart document instead of a flag recipe.
 ///
 /// The command shares the mark commands' delivery surface (`-o`, `--raw`,
-/// `--png`, `--inline-style`, ...) but not their grammar flags: every visual
+/// `--png`, `--inline`, ...) but not their grammar flags: every visual
 /// choice comes from the document, so the same file renders the same chart in
 /// the CLI, the MCP server and here.
 pub struct RenderCommand;
@@ -326,19 +327,8 @@ fn render_signature() -> Signature {
         )
         .switch("png", "With --raw, return PNG bytes instead of SVG", None)
         .switch(
-            "no-inline",
-            "Do not draw inline even if the terminal supports it",
-            None,
-        )
-        .switch(
-            "force-inline",
-            "Draw inline even when stdout is not detected as a terminal (testing/override)",
-            None,
-        )
-        .named(
-            "inline-style",
-            SyntaxShape::String,
-            "Inline renderer: halfblock | iterm2 | kitty | sixel (default halfblock)",
+            "inline",
+            "Draw in the terminal as well; the renderer is `inline_style` in config",
             None,
         )
         .input_output_type(Type::Any, Type::Any)
@@ -542,16 +532,9 @@ fn base_signature(name: &str) -> Signature {
             None,
         )
         .switch("png", "With --raw, return PNG bytes instead of SVG", None)
-        .switch("no-inline", "Do not draw inline even if the terminal supports it", None)
         .switch(
-            "force-inline",
-            "Draw inline even when stdout is not detected as a terminal (testing/override)",
-            None,
-        )
-        .named(
-            "inline-style",
-            SyntaxShape::String,
-            "Inline renderer: halfblock | iterm2 | kitty | sixel (default halfblock)",
+            "inline",
+            "Draw in the terminal as well; the renderer is `inline_style` in config",
             None,
         )
         .named(
@@ -845,12 +828,6 @@ fn complete_arg(arg_type: ArgType) -> Option<Vec<DynamicSuggestion>> {
             ("none", "hide the legend"),
         ],
         "theme" => &[("auto", ""), ("light", ""), ("dark", "")],
-        "inline-style" => &[
-            ("halfblock", "universal truecolor blocks (default)"),
-            ("iterm2", "iTerm2 inline images"),
-            ("kitty", "Kitty graphics protocol"),
-            ("sixel", "DEC Sixel"),
-        ],
         "facet-strategy" => &[("fixed", ""), ("free", ""), ("free_x", ""), ("free_y", "")],
         "color-map" => &[
             ("viridis", ""),
@@ -1035,7 +1012,7 @@ pub(crate) fn run_chart(
     };
     let density_cumulative = call.has_flag("cumulative")?;
     let density_counts = call.has_flag("counts")?;
-    let mut delivery = DeliveryOptions::from_call(call, &cfg, span)?;
+    let mut delivery = DeliveryOptions::from_call(engine, call, &cfg, span)?;
 
     let palette = match &cfg.palette {
         Some(p) => Some(
@@ -1139,7 +1116,7 @@ pub(crate) fn run_chart(
             .or_else(|| cfg.theme.clone()),
         span,
     )?;
-    delivery.presentation.theme = Some(theme);
+    delivery.presentation.theme = Some(delivery.preset(theme));
 
     // 3. Build the (layered) chart.
     let opts = BuildOpts {
@@ -1178,7 +1155,7 @@ pub(crate) fn run_chart(
         span,
     };
     let chart = build_chart(&values, &opts, engine)?;
-    deliver(chart, &delivery, engine, span)
+    deliver(chart, &delivery, span)
 }
 
 /// Delivery choices resolved from a command line and the plugin config.
@@ -1186,33 +1163,54 @@ pub(crate) fn run_chart(
 /// Every command that ends in a chart uses this one resolution: flag first,
 /// then the plugin config, then the default. `charton render` and the mark
 /// commands therefore put the same canvas, density and inline protocol behind
-/// the same flags; only the source of the chart differs.
+/// the same flags; only the source of the chart differs. The destination itself
+/// is decided by `charton::delivery`, which the CLI runs as well, so the two
+/// front-ends cannot disagree about what `-o`, `--raw` and `--inline`
+/// mean.
 struct DeliveryOptions {
-    output: Option<String>,
-    raw: bool,
-    png: bool,
-    no_inline: bool,
-    force_inline: bool,
-    inline_style: InlineStyle,
+    plan: Plan,
     /// Canvas, density, typography and terminal cell size. One definition is
     /// shared with the CLI, so the two front-ends use the same defaults.
     presentation: Presentation,
 }
 
 impl DeliveryOptions {
-    fn from_call(call: &EvaluatedCall, cfg: &Config, span: Span) -> Result<Self, LabeledError> {
+    /// The light or dark preset for this delivery, when the caller left it to
+    /// `auto`.
+    ///
+    /// The chart is read on the terminal's own background, so drawing inline
+    /// picks the terminal's preset; a file is looked at on its own, so it keeps
+    /// the light one unless `COLORFGBG` says otherwise.
+    fn preset(&self, requested: Option<ThemeMode>) -> ThemeMode {
+        requested.unwrap_or_else(|| {
+            if self.plan.terminal.is_some() {
+                terminal::theme_mode_for_terminal()
+            } else {
+                terminal::theme_mode_from_environment()
+            }
+        })
+    }
+
+    fn from_call(
+        engine: &EngineInterface,
+        call: &EvaluatedCall,
+        cfg: &Config,
+        span: Span,
+    ) -> Result<Self, LabeledError> {
         let scale_flag = call.get_flag::<f64>("scale")?;
-        // There is deliberately no terminal-brand detection: protocol support
-        // is not discoverable portably, so choose it once per terminal in
-        // config. The flag and the environment override it for one command.
-        let inline_style = InlineStyle::parse(
-            &call
-                .get_flag::<String>("inline-style")?
-                .or_else(|| std::env::var("CHARTON_INLINE_STYLE").ok())
-                .or_else(|| cfg.inline_style.clone())
-                .unwrap_or_else(|| "halfblock".to_string()),
-        )
-        .map_err(|e| LabeledError::new("Invalid inline style").with_label(e, span))?;
+        // There is deliberately no terminal-brand detection: the text renderer
+        // needs nothing from the terminal, and the bitmap protocols are not
+        // discoverable portably. The renderer is therefore a per-machine
+        // setting, not a per-command one, so it comes from the environment or
+        // the config — never from the command line.
+        let named = std::env::var("CHARTON_INLINE_STYLE")
+            .ok()
+            .or_else(|| cfg.inline_style.clone());
+        let renderer = match named.as_deref() {
+            Some(name) => InlineStyle::parse(name)
+                .map_err(|e| LabeledError::new("Invalid inline style").with_label(e, span))?,
+            None => InlineStyle::default(),
+        };
 
         let mut presentation = Presentation::default();
         presentation.width = call
@@ -1245,15 +1243,24 @@ impl DeliveryOptions {
             .map(|v| v as usize)
             .unwrap_or(terminal::DEFAULT_CELL_H);
 
-        Ok(Self {
-            output: call.get_flag("output")?,
+        let plan = Request {
+            output: call
+                .get_flag::<String>("output")?
+                .map(|path| resolve_path(engine, &path))
+                .transpose()?,
             raw: call.has_flag("raw")?,
             png: call.has_flag("png")?,
-            no_inline: call.has_flag("no-inline")?,
-            force_inline: call.has_flag("force-inline")?,
-            inline_style,
-            presentation,
-        })
+            inline: call.has_flag("inline")?,
+            renderer,
+            // A plugin in stdio mode has no terminal on stdout: the protocol
+            // runs over it.
+            stdout_is_terminal: !engine.is_using_stdio() && std::io::stdout().is_terminal(),
+            stdout_reserved: false,
+        }
+        .plan()
+        .map_err(|e| LabeledError::new("Cannot deliver the chart").with_label(e, span))?;
+
+        Ok(Self { plan, presentation })
     }
 }
 
@@ -1261,53 +1268,26 @@ impl DeliveryOptions {
 ///
 /// `charton render` and the mark commands share this tail, so an inline chart,
 /// a saved file and a `--raw` value can never diverge between a document and a
-/// flag recipe. `-o` saves a copy first and may still draw inline; `--raw`
-/// always returns data and never touches the terminal.
+/// flag recipe. `-o` writes a file, `--inline` draws the chart, `--raw` returns
+/// the bytes; the first two compose, and `--raw` never touches the terminal.
 fn deliver(
     chart: LayeredChart,
     opts: &DeliveryOptions,
-    engine: &EngineInterface,
     span: Span,
 ) -> Result<PipelineData, LabeledError> {
-    let can_inline = !opts.raw
-        && !opts.no_inline
-        && !engine.is_using_stdio()
-        && (std::io::stdout().is_terminal() || opts.force_inline);
-
-    // Save a copy first, so `-o` works whether or not the terminal also shows
-    // the chart. Plugins run with their executable's directory as the process
-    // CWD, so relative paths resolve against the shell context.
-    if let Some(path) = opts.output.as_deref() {
-        write_output(&chart, &resolve_path(engine, path)?, span)?;
-    }
-
-    if can_inline {
+    if let Some(style) = opts.plan.terminal {
         let (cols, rows) = terminal_size::terminal_size()
             .map(|(w, h)| (w.0 as usize, h.0 as usize))
             .unwrap_or((terminal::FALLBACK_COLS, terminal::FALLBACK_ROWS));
         let (max_cols, max_rows) = terminal::cell_budget(cols, rows);
 
-        // Bitmap protocols are fitted to the terminal's pixel area; half-blocks
-        // are downsampled per cell, so they keep the full-resolution raster.
-        let inline_chart =
-            opts.presentation
-                .fit_inline(chart.clone(), opts.inline_style, max_cols, max_rows);
-        let bytes = render::to_png(&inline_chart)
-            .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
-
-        // The library selects the protocol and frames the cursor; the plugin
+        // The library selects the renderer and frames the cursor; the plugin
         // only decides that stdout is the destination.
         let inline_error =
             |e: String| LabeledError::new("Inline rendering failed").with_label(e, span);
-        let frame = terminal::frame_for(
-            opts.inline_style,
-            &bytes,
-            max_cols,
-            max_rows,
-            opts.presentation.cell_w,
-            opts.presentation.cell_h,
-        )
-        .map_err(inline_error)?;
+        let frame =
+            terminal::frame_for_chart(&chart, &opts.presentation, style, max_cols, max_rows)
+                .map_err(inline_error)?;
 
         let mut out = std::io::stdout().lock();
         frame
@@ -1316,31 +1296,41 @@ fn deliver(
             .map_err(|e| {
                 inline_error(format!(
                     "could not write the {} chart to the terminal: {e}",
-                    opts.inline_style.name()
+                    style.name()
                 ))
             })?;
+    }
+
+    // Save a copy, so `-o` works whether or not the terminal also shows the
+    // chart. Plugins run with their executable's directory as the process CWD,
+    // so relative paths were already resolved against the shell context.
+    if let Some(path) = opts.plan.save.as_deref() {
+        write_output(&chart, path, span)?;
+    }
+
+    if let Some(format) = opts.plan.emit {
+        return match format {
+            Format::Png => {
+                let bytes = render::to_png(&chart)
+                    .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
+                Ok(Value::binary(bytes, span).into_pipeline_data())
+            }
+            Format::Svg => {
+                let svg = render::to_svg(&chart)
+                    .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
+                Ok(Value::string(svg, span).into_pipeline_data())
+            }
+        };
+    }
+
+    // Drawn or saved already? Return nothing; otherwise hand the SVG back, so a
+    // plain `... | charton bar | save plot.svg` still works.
+    if opts.plan.terminal.is_some() || opts.plan.save.is_some() {
         return Ok(Value::nothing(span).into_pipeline_data());
     }
-
-    if opts.raw {
-        if opts.png {
-            let bytes = render::to_png(&chart)
-                .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
-            return Ok(Value::binary(bytes, span).into_pipeline_data());
-        }
-        let svg = render::to_svg(&chart)
-            .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
-        return Ok(Value::string(svg, span).into_pipeline_data());
-    }
-
-    // Saved already? Return nothing; otherwise hand the SVG back as text.
-    if opts.output.is_some() {
-        Ok(Value::nothing(span).into_pipeline_data())
-    } else {
-        let svg = render::to_svg(&chart)
-            .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
-        Ok(Value::string(svg, span).into_pipeline_data())
-    }
+    let svg = render::to_svg(&chart)
+        .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
+    Ok(Value::string(svg, span).into_pipeline_data())
 }
 
 /// `charton render`: a document plus optional pipeline data into a chart.
@@ -1359,7 +1349,7 @@ fn run_render(
     let span = call.head;
     let cfg = Config::load(engine)
         .map_err(|e| LabeledError::new("Invalid charton config").with_label(e, span))?;
-    let mut delivery = DeliveryOptions::from_call(call, &cfg, span)?;
+    let mut delivery = DeliveryOptions::from_call(engine, call, &cfg, span)?;
 
     let values: Vec<Value> = input.into_iter().collect();
     let document_path = call
@@ -1443,14 +1433,14 @@ fn run_render(
     })?;
 
     // The document owns the grammar and the theme; the entry point owns the
-    // canvas. A document that names no theme gets the terminal's light/dark
-    // preset, exactly as a mark command does.
+    // canvas. A document that names no theme gets the light/dark preset of
+    // whatever it is being sent to, exactly as a mark command does.
     if spec.theme.is_none() {
-        delivery.presentation.theme = Some(terminal::theme_mode_from_environment());
+        delivery.presentation.theme = Some(delivery.preset(None));
     }
     let chart = delivery.presentation.apply(chart);
 
-    deliver(chart, &delivery, engine, span)
+    deliver(chart, &delivery, span)
 }
 
 /// Whether this document uses the geographic coordinate system.
@@ -3574,17 +3564,19 @@ fn parse_style_record(rec: &Record, base: &Style) -> Result<Style, LabeledError>
     Ok(s)
 }
 
-/// Resolve the `--theme` flag (or plugin config) into a [`ThemeMode`].
+/// Resolve the `--theme` flag (or plugin config) into a preset.
 ///
-/// `auto` uses the shared terminal detector in `charton::terminal`, so the
-/// plugin and the CLI pick the same light/dark preset from `COLORFGBG`.
-fn resolve_theme(setting: Option<String>, span: Span) -> Result<ThemeMode, LabeledError> {
+/// `auto` — the default — returns `None`, leaving the choice to
+/// [`DeliveryOptions::theme`], which knows whether the chart is going to a
+/// terminal or to a file.
+fn resolve_theme(setting: Option<String>, span: Span) -> Result<Option<ThemeMode>, LabeledError> {
     let value = setting.unwrap_or_else(|| "auto".to_string());
     if value.eq_ignore_ascii_case("auto") {
-        return Ok(terminal::theme_mode_from_environment());
+        return Ok(None);
     }
     value
         .parse::<ThemeMode>()
+        .map(Some)
         .map_err(|e| LabeledError::new("Invalid theme").with_label(e, span))
 }
 

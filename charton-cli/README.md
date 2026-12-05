@@ -58,10 +58,9 @@ charton plot --help      # every flag, with its value range
 ## Sixty seconds
 
 ```sh
-charton plot sales.csv --mark bar -x region -y revenue -o bars.svg   # save a file
-charton plot sales.csv --mark bar -x region -y revenue --no-inline   # write chart.svg
-charton plot sales.csv --mark bar -x region -y revenue               # draw in this terminal
-cat sales.csv | charton plot - --mark bar -x region -y revenue -o - > bars.svg
+charton plot assets/data.csv --mark point -x a -y b -o scatter.svg   # save a file
+charton plot assets/data.csv --mark point -x a -y b                  # draw in this terminal
+cat assets/data.csv | charton plot - --mark point -x a -y b --raw > scatter.svg
 ```
 
 Four rules explain everything else:
@@ -70,7 +69,7 @@ Four rules explain everything else:
    `encoding.x.field` in a document.
 2. **The output format comes from the file extension**: `.svg`, `.png`, `.pdf`.
 3. **No `-o`**: a terminal draws the chart inline, a pipe writes `chart.svg`.
-4. **`-` means stdin** (as the input) and stdout (as `-o -`, which is always SVG).
+4. **`-` means stdin** as the input; `--raw` writes the chart to stdout.
 
 The Nushell plugin makes the same delivery decision and uses the same canvas,
 typography and inline encoders, so a chart looks the same in either front-end.
@@ -96,9 +95,9 @@ description of a parallel code path, it is the chart.
 ### The essentials
 
 ```sh
-charton plot points.csv --mark point -x x -y y
-charton plot points.csv --mark line  -x x -y y
-charton plot points.csv --mark bar   -x group -y score
+charton plot assets/data.csv --mark point -x a -y b
+charton plot assets/data.csv --mark line  -x date -y value
+charton plot assets/data.csv --mark bar   -x group -y score
 ```
 
 `INPUT` is a CSV, TSV, NDJSON or GeoJSON file; omit it or pass `-` to read
@@ -109,57 +108,18 @@ mark reads. Any other GeoJSON input is refused with a hint, not a confusing
 
 ### Data used in the examples
 
-Every example below uses one of these four files, so each command can be
-copy-pasted. Any table with the same column names works.
+Every example below reads a table from `assets/` — the same files the
+[Nushell plugin](https://github.com/wangjiawen2013/charton/blob/main/nu_plugin_charton/README.md)
+uses — so each command can be copy-pasted. Run them from that directory, or
+prefix `assets/` with its path. Any table with the same column names works.
 
-```sh
-cat > sales.csv <<'CSV'
-region,quarter,revenue
-north,Q1,120
-north,Q2,150
-south,Q1,90
-south,Q2,130
-east,Q1,200
-east,Q2,180
-CSV
-
-cat > points.csv <<'CSV'
-x,y,group,score,lo,hi
-1,2,a,0.4,1.5,2.6
-2,3,b,0.7,2.4,3.7
-3,5,a,1.1,4.2,5.8
-4,4,b,1.8,3.1,4.9
-5,6,a,0.9,5.0,6.4
-6,8,b,2.2,6.9,8.5
-CSV
-
-cat > heat.csv <<'CSV'
-x,y,z
-0,0,1
-0,1,4
-0,2,7
-1,0,2
-1,1,5
-1,2,8
-2,0,3
-2,1,6
-2,2,9
-CSV
-```
-
-For the map example, any GeoJSON FeatureCollection works; two squares are
-enough:
-
-```sh
-cat > world.geojson <<'JSON'
-{"type":"FeatureCollection","features":[
- {"type":"Feature","properties":{"name":"A","value":10},
-  "geometry":{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[0,0]]]}},
- {"type":"Feature","properties":{"name":"B","value":20},
-  "geometry":{"type":"Polygon","coordinates":[[[3,0],[5,0],[5,2],[3,2],[3,0]]]}}
-]}
-JSON
-```
+| File | Columns |
+|---|---|
+| `data.csv` | `date,value,group,score,a,b,t,v,category,amount` |
+| `sales.csv` | `region,quarter,revenue` |
+| `grid.csv` | `x,y,z` |
+| `range.csv` | `month,low,high` |
+| `world.geojson` | GeoJSON FeatureCollection with a `POP_EST` property |
 
 ### Recipes by chart type
 
@@ -169,34 +129,34 @@ One line each; `-o` is optional (see [Output](#output)).
 
 ```sh
 # scatter
-charton plot points.csv --mark point -x x -y y
+charton plot assets/data.csv --mark point -x a -y b
 
 # bubble: size is a column, like x and y
-charton plot points.csv --mark point -x x -y y --size score
+charton plot assets/data.csv --mark point -x a -y b --size score
 
 # one colour per group, with a legend
-charton plot points.csv --mark point -x x -y y -c group
+charton plot assets/data.csv --mark point -x a -y b -c group
 
 # beeswarm: the same points, pushed apart so they do not overlap
-charton plot points.csv --mark beeswarm -x group -y score
+charton plot assets/data.csv --mark beeswarm -x group -y score
 ```
 
 **Trend over an ordered axis**
 
 ```sh
-charton plot points.csv --mark line -x x -y y
-charton plot points.csv --mark line -x x -y y -c group      # one line per group
-charton plot points.csv --mark area -x x -y y -c group
-charton plot points.csv --mark tick -x x -y y               # a strip of ticks
+charton plot assets/data.csv --mark line -x date -y value
+charton plot assets/data.csv --mark line -x t -y v -c group   # one line per group
+charton plot assets/data.csv --mark area -x t -y v -c group
+charton plot assets/data.csv --mark tick -x t -y v            # a strip of ticks
 ```
 
 **Magnitude and composition**
 
 ```sh
-charton plot sales.csv --mark bar -x region -y revenue
-charton plot sales.csv --mark bar -x region -y revenue -c quarter --stack stacked
-charton plot sales.csv --mark bar -x region -y revenue -c quarter --stack normalize
-charton plot sales.csv --mark bar -x region -y revenue --aggregate mean
+charton plot assets/sales.csv --mark bar -x region -y revenue
+charton plot assets/sales.csv --mark bar -x region -y revenue -c quarter --stack stacked
+charton plot assets/sales.csv --mark bar -x region -y revenue -c quarter --stack normalize
+charton plot assets/sales.csv --mark bar -x region -y revenue --aggregate mean
 ```
 
 `bar` and `area` sum the rows of each `(x, colour)` cell — Charton's mark
@@ -208,10 +168,10 @@ colour dimension is combined (`none`, `zero`, `normalize`, `center`).
 **Distribution**
 
 ```sh
-charton plot points.csv --mark hist    -x score --bins 10
-charton plot points.csv --mark density -x score -c group     # KDE curve per group
-charton plot points.csv --mark boxplot -x group -y score
-charton plot points.csv --mark violin  -x group -y score
+charton plot assets/data.csv --mark hist    -x score --bins 10
+charton plot assets/data.csv --mark density -x score -c group   # KDE curve per group
+charton plot assets/data.csv --mark boxplot -x group -y score
+charton plot assets/data.csv --mark violin  -x category -y score
 ```
 
 `hist`, `density` and `boxplot` compute their own statistic: `hist` needs only
@@ -222,30 +182,30 @@ distribution.
 **Ranges**
 
 ```sh
-# a floating bar from lo to hi for each category
-charton plot points.csv --mark bar -x group -y lo --y2 hi
+# a floating bar from low to high for each month
+charton plot assets/range.csv --mark bar -x month -y low --y2 high
 
 # the same span as a rule
-charton plot points.csv --mark rule -x group -y lo --y2 hi
+charton plot assets/range.csv --mark rule -x month -y low --y2 high
 
 # error bars: two bounds given per row
-charton plot points.csv --mark errorbar -x x -y lo --y2 hi
+charton plot assets/range.csv --mark errorbar -x month -y low --y2 high
 
-# error bars: the bounds computed from the raw rows (mean ± std per category)
-charton plot points.csv --mark errorbar -x group -y score
+# error bars: the bounds computed from the raw rows (mean and spread per category)
+charton plot assets/data.csv --mark errorbar -x category -y score
 ```
 
 **Grids and surfaces**
 
 ```sh
 # heatmap: the cell's value is its colour
-charton plot heat.csv --mark rect -x x -y y -c z
+charton plot assets/grid.csv --mark rect -x x -y y -c z
 
 # iso-lines of a scalar grid
-charton plot heat.csv --mark contour -x x -y y --z z
+charton plot assets/grid.csv --mark contour -x x -y y --z z
 
 # 2-D density of x/y points, drawn as a grid of cells
-charton plot points.csv --mark density_2d -x x -y y
+charton plot assets/data.csv --mark density_2d -x a -y b
 ```
 
 `contour` requires `--z`: the CLI contours a scalar grid. Estimating a 2-D
@@ -256,26 +216,26 @@ the input is a point table rather than a file.
 
 ```sh
 # pie: omit -x, so -y is the slice size and -c names the slices
-charton plot sales.csv --mark bar -y revenue -c region --coord polar
+charton plot assets/data.csv --mark bar -y amount -c category --coord polar
 
 # donut: the same chart with the centre open
-charton plot sales.csv --mark bar -y revenue -c region --coord polar --inner-radius 0.5
+charton plot assets/data.csv --mark bar -y amount -c category --coord polar --inner-radius 0.5
 
 # rose: -x is the angle, -y the radius
-charton plot sales.csv --mark bar -x region -y revenue --coord polar
+charton plot assets/data.csv --mark bar -x category -y amount --coord polar
 ```
 
 **Small multiples**
 
 ```sh
-charton plot points.csv --mark point -x x -y y --facet-wrap group
-charton plot points.csv --mark point -x x -y y --facet-wrap group --facet-columns 2
+charton plot assets/data.csv --mark point -x a -y b --facet-wrap group
+charton plot assets/data.csv --mark point -x a -y b --facet-wrap group --facet-columns 2
 ```
 
 **Maps**
 
 ```sh
-charton plot world.geojson --mark polygon --coord geo -c value
+charton plot assets/world.geojson --mark polygon --coord geo -c POP_EST
 ```
 
 The geometry comes from the GeoJSON, so there is no `-x`/`-y`; `-c` chooses the
@@ -286,13 +246,13 @@ spell for a choropleth — a map is not a separate mark.
 
 ```sh
 # write a column next to each point
-charton plot points.csv --mark text -x x -y y --text group
+charton plot assets/data.csv --mark text -x a -y b --text category
 
 # connect rows in file order, one path per group
-charton plot points.csv --mark path -x x -y y --path-group group
+charton plot assets/data.csv --mark path -x t -y v --path-group group
 
 # the same rows, closed and filled
-charton plot points.csv --mark polygon -x x -y y --path-group group
+charton plot assets/data.csv --mark polygon -x a -y b --path-group category
 ```
 
 ### Flags
@@ -337,12 +297,11 @@ shows, rather than its styling:
 | Flag | Meaning |
 |---|---|
 | `--emit-spec <FILE>` | Also write the equivalent document (`-` for stdout). |
-| `-o, --output <FILE>` | Output file, or `-` for SVG on stdout. |
+| `-o, --output <FILE>` | Output file; the extension picks `.svg`, `.png` or `.pdf`. |
 | `--force` | Overwrite existing files (the image and the emitted document). |
-| `--inline` | Draw the chart in the terminal. |
-| `--no-inline` | Never draw inline, even when stdout is a terminal. |
-| `--inline-style <STYLE>` | `halfblock` (default), `iterm2`, `kitty` or `sixel`; implies `--inline`. |
-| `--force-inline` | Draw inline even when stdout is not a terminal; implies `--inline`. |
+| `--raw` | Write the chart to stdout instead of drawing it (SVG). |
+| `--png` | With `--raw`, PNG bytes instead of SVG text. |
+| `--inline` | Also draw the chart in the terminal (and into a redirect). |
 | `--width <PIXELS>` | Canvas width. Default `800`. |
 | `--height <PIXELS>` | Canvas height. Default `600`. |
 | `--scale <FACTOR>` | Raster pixel density; `>1` gives a higher-density asset. |
@@ -355,7 +314,7 @@ Everything else is long-only, so a short letter means one thing everywhere.
 An unknown value is refused with the whole vocabulary, not a guess:
 
 ```text
-$ charton plot sales.csv -x region -y revenue --stack wobble
+$ charton plot assets/sales.csv -x region -y revenue --stack wobble
 charton: unknown stack mode `wobble`; expected one of none, zero, normalize, center
 ```
 
@@ -425,7 +384,7 @@ in either and be missing there. Values are shared too — `--stack stacked` and
 and typing a plugin-only flag here says so instead of just rejecting it:
 
 ```text
-$ charton plot sales.csv --x region --y revenue --theme dark
+$ charton plot assets/sales.csv --x region --y revenue --theme dark
 error: unexpected argument '--theme' found
   hint: `--theme` is a Nushell plugin flag. `charton plot` keeps the common encodings; write this one in a chart document and render it, or draw with the plugin.
 ```
@@ -466,7 +425,7 @@ has no directory of its own.
 `plot --emit-spec` writes the chart you just drew as a document:
 
 ```sh
-charton plot sales.csv --mark bar -x region -y revenue --emit-spec chart.json -o a.svg
+charton plot assets/sales.csv --mark bar -x region -y revenue --emit-spec chart.json -o a.svg
 charton render chart.json -o b.svg
 cmp a.svg b.svg        # identical
 ```
@@ -477,8 +436,8 @@ layers, facets, scales, styling. With stdin input the document records
 `"url": "-"`, so it replays through a pipe:
 
 ```sh
-cat sales.csv | charton plot - --x region --y revenue --emit-spec chart.json -o a.svg
-cat sales.csv | charton render chart.json -o b.svg
+cat assets/sales.csv | charton plot - --x region --y revenue --emit-spec chart.json -o a.svg
+cat assets/sales.csv | charton render chart.json -o b.svg
 ```
 
 `--force` applies to both the emitted document and the image.
@@ -503,7 +462,7 @@ A document is a small JSON file. This is the whole of one:
 ```json
 {
   "$schema": "https://charton.dev/schema/charton-v0.schema.json",
-  "data": { "url": "sales.csv" },
+  "data": { "url": "assets/sales.csv" },
   "mark": "bar",
   "encoding": {
     "x": { "field": "region" },
@@ -537,7 +496,7 @@ Two rules make a document reproducible, and both are enforced:
 Start from what you drew, then edit:
 
 ```sh
-charton plot points.csv --mark line -x x -y y --emit-spec chart.json
+charton plot assets/data.csv --mark line -x date -y value --emit-spec chart.json
 $EDITOR chart.json         # add a theme, a log scale, a layer…
 charton render chart.json -o chart.svg
 ```
@@ -551,7 +510,7 @@ An editor that reads JSON Schema gets completion and inline errors from
 
 ```sh
 charton validate chart.json
-charton validate chart.json --data points.csv
+charton validate chart.json --data assets/data.csv
 charton validate - --json < chart.json
 ```
 
@@ -749,69 +708,73 @@ document's directory. Remote URLs are refused; download the file first.
 | `.png` | CPU-rendered raster image. |
 | `.pdf` | Vector PDF with selectable text. |
 
-- **No `-o`**: a terminal draws the chart inline; a pipe writes `chart.svg`.
-  `--no-inline` forces the file in a terminal, and `--inline` forces the terminal
-  renderer for one command.
-- **`-o -`** writes an SVG to stdout. Only an SVG: a terminal is not a PDF
-  viewer and a pipe is not a place to guess. Without inline rendering, stdout
-  carries only an SVG, a JSON report, or the schema; diagnostics never land
-  there.
+Three destinations, one flag each, and two rules that hold either way:
+
+- **No flag**: a terminal draws the chart; a pipe writes `chart.svg`.
+- **`-o FILE`** saves that file and draws nothing.
+- **`--inline`** draws the chart in the terminal. It composes with `-o`, so
+  `-o chart.svg --inline` keeps a copy *and* shows it, and it works in a pipe —
+  `--inline > chart.ans` is how the escape codes go into a file.
+- **`--raw`** writes the chart to stdout instead: SVG, or PNG bytes with
+  `--png`. Diagnostics never land on stdout.
 - **An existing file is kept** unless `--force` is given (exit 2, with the path
   named). The same rule covers `--emit-spec`.
 - **The default canvas is 800×600** with font scale 1.5, and terminal cells are
   assumed to be 9×20 device pixels — the same values the Nushell plugin uses.
   `--width`, `--height`, `--scale` and `--font-scale` override them per command.
 
+`--raw --inline` and `--inline --emit-spec -` are contradictions and are refused
+with the reason.
+
 ```sh
 # a report-sized chart
-charton plot points.csv --mark point -x x -y y --width 1200 --height 800 -o wide.svg
+charton plot assets/data.csv --mark point -x a -y b --width 1200 --height 800 -o wide.svg
 
 # a high-density PNG for a slide
-charton plot points.csv --mark point -x x -y y --scale 2 -o slide.png
+charton plot assets/data.csv --mark point -x a -y b --scale 2 -o slide.png
 
 # smaller text when the labels collide
-charton plot points.csv --mark bar -x group -y score --font-scale 1 -o tight.svg
+charton plot assets/data.csv --mark bar -x group -y score --font-scale 1 -o tight.svg
 ```
 
 ### Inline rendering
 
-In a terminal, a chart is drawn where you are looking by default. `-o` still
-works alongside it, so this saves a PNG *and* shows the chart:
+A terminal is shown the chart by default; `--inline` asks for it as well while a
+file is being saved:
 
 ```sh
-charton plot points.csv --mark line -x x -y y --inline-style kitty -o trend.png
+charton plot assets/data.csv --mark line -x date -y value -o trend.png --inline
 ```
 
-`--no-inline` writes the default file in an interactive shell; a pipe already
-writes `chart.svg` because stdout is not a terminal. `--inline` (and
-`--inline-style`) makes the choice explicit.
+The renderer is a property of the terminal, not of a command: it is set once per
+machine with `CHARTON_INLINE_STYLE` (`inline_style` in the plugin's config), and
+`--inline` only says whether to use it. The Nushell plugin resolves the same
+rules from `charton::delivery`, so a command line moves between the shells.
 
-A terminal can only show the bitmap protocols it implements, and there is no
-portable way to ask. The renderer is therefore explicit; the default
-`halfblock` works on any UTF-8 terminal:
-
-| `--inline-style` | Protocol | Notes |
+| `CHARTON_INLINE_STYLE` | Draws with | Notes |
 |---|---|---|
-| `halfblock` | Truecolor `▀` cells | **Default**; works anywhere. |
-| `kitty` | Kitty graphics protocol (`ESC_G…`) | Sharp bitmap where supported. |
-| `iterm2` | iTerm2 inline images (`OSC 1337`) | Sharp bitmap where supported. |
-| `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where supported. |
+| `text` | Blocks, rules, braille and real characters | **Default.** Labels are the terminal's own characters; marks get a `2 × 4` dot grid per cell. No protocol, no font, no image decoder. |
+| `kitty` | Kitty graphics protocol (`ESC_G…`) | Sharp bitmap where the terminal implements it. |
+| `iterm2` | iTerm2 inline images (`OSC 1337`) | Sharp bitmap where the terminal implements it. |
+| `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where the terminal implements it. |
+| `halfblock` | Truecolor `▀` cells | Two colours per cell, no text; for a dense colour field such as a heatmap or a colour bar. |
 
-The choice is resolved as `--inline-style`, then `CHARTON_INLINE_STYLE`, then
-`halfblock`. Explicit inline rendering requires stdout to be a terminal;
-`--force-inline` is the override for a pipe or a redirect. Inline rendering
-cannot be combined with `-o -` or `--emit-spec -`, because stdout cannot carry
-both an SVG/document and terminal escape codes.
+`kitty`, `iTerm2` and `sixel` hand the terminal a rendered PNG; none of them can
+be detected portably, so they are chosen by name. `text` needs nothing beyond
+UTF-8 and colour, which is why it is the default, and `halfblock` is the only one
+that holds two colours in a cell.
 
-When a document names no theme, the chart follows the terminal's background:
-`COLORFGBG` decides between the light and dark presets, and a document's own
-`theme` wins over both.
+Colour is 24-bit, and a chart drawn in a terminal is read on that terminal's
+background: `COLORFGBG` picks light or dark, drawing inline assumes dark when the
+variable is silent, a saved file assumes light, and a document's own `theme` wins
+over all of them.
+
 
 ## Environment variables
 
 | Variable | Effect |
 |---|---|
-| `CHARTON_INLINE_STYLE` | Default inline protocol (`halfblock`/`iterm2`/`kitty`/`sixel`) when `--inline-style` is not given. Handy for one SSH session. |
+| `CHARTON_INLINE_STYLE` | The terminal renderer: `text` (default), `kitty`, `iterm2`, `sixel` or `halfblock`. Set it once per machine, or per SSH session. |
 | `COLORFGBG` | Read (never set) to choose the light or dark preset when a document names no theme. Set by most terminals. |
 
 Everything else is a flag. There is no config file: a shell alias is the
@@ -823,7 +786,7 @@ next to the command:
 ```sh
 # a report-sized canvas by default
 chart() { charton plot "$@" --width 1200 --height 800; }
-chart sales.csv --mark bar -x region -y revenue -o report.svg
+chart assets/sales.csv --mark bar -x region -y revenue -o report.svg
 ```
 
 ## Scripting and CI
@@ -842,20 +805,21 @@ Exit codes are fixed, because scripts branch on them.
 ```sh
 # fail a CI job on a bad document, without drawing anything
 for spec in charts/*.json; do
-  charton validate "$spec" --data data.csv --json > /dev/null || exit 1
+  charton validate "$spec" --data assets/data.csv --json > /dev/null || exit 1
 done
 
 # draw every table in a directory
 for csv in data/*.csv; do
-  charton plot "$csv" --mark line -x date -y value --no-inline \
+  charton plot "$csv" --mark line -x date -y value \
     -o "out/$(basename "${csv%.csv}").svg" --force
 done
 
-# keep stdout clean: the image goes to a file, diagnostics to stderr
-charton plot sales.csv --mark bar -x region -y revenue -o - > bars.svg
+# keep stdout clean: the image goes to stdout, diagnostics to stderr
+charton plot assets/sales.csv --mark bar -x region -y revenue --raw > bars.svg
+charton plot assets/sales.csv --mark bar -x region -y revenue --raw --png > bars.png
 ```
 
-`plot` never writes a log line to stdout, so `-o -` and `--emit-spec -` are safe
+`plot` never writes a log line to stdout, so `--raw` and `--emit-spec -` are safe
 to redirect. A failure prints to stderr and leaves the exit code.
 On Windows, prefer `-o file.svg` over `> file.svg` in PowerShell: redirection
 rewrites the bytes into UTF-16.
@@ -864,13 +828,13 @@ rewrites the bytes into UTF-16.
 
 | Symptom | Try |
 |---|---|
-| A `chart.svg` appeared instead of a chart in the terminal | stdout is not a TTY (a pipe, `--no-inline`, or `-o` given). Run it directly, or use `--inline`. |
-| `--inline needs a terminal on stdout` | The output is redirected. Drop it, or pass `--force-inline`. |
-| Text looks like small coloured blocks | That is the default `halfblock` renderer. Set `--inline-style` to what your terminal supports (or `CHARTON_INLINE_STYLE` for a session). |
-| The chart is garbled or invisible inline | The chosen protocol is not supported by this terminal version. `halfblock` always works. |
+| A `chart.svg` appeared instead of a chart in the terminal | stdout is not a TTY (a pipe), or `-o` was given. Run it directly, or add `--inline`. |
+| The chart is missing | `-o` saves the file and draws nothing. Add `--inline` to see it as well. |
+| The chart looks like coloured noise | `CHARTON_INLINE_STYLE=halfblock` samples the bitmap per cell. Unset it for the default text renderer. |
+| The chart is garbled or invisible inline | `kitty`, `iterm2` and `sixel` are not supported by every terminal or version. Set `CHARTON_INLINE_STYLE=text`. |
 | The PNG is soft | `--scale 2` (or more) raises the raster density. |
 | Labels overlap | A wider canvas (`--width 1200`), smaller text (`--font-scale 1`), or fewer ticks in a document. |
-| `cannot tell the format of …; use .svg, .png or .pdf` | The extension is how the format is chosen. Use `-o -` for SVG on stdout. |
+| `cannot tell the format of …; use .svg, .png or .pdf` | The extension is how the format is chosen. Use `--raw` for SVG on stdout. |
 | `… already exists; pass --force to overwrite it` | Add `--force`, or pick another name. |
 | `no input: pass a CSV, NDJSON or GeoJSON file, or pipe data on stdin` | No file was given and stdin is a terminal. |
 | `unexpected argument '--theme'` | It is a plugin-only flag; the hint names where it lives, or the other spelling. See [the vocabulary table](../docs/src/concepts/vocabulary.md#the-surface-flag-by-flag). |

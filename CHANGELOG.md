@@ -8,6 +8,23 @@ predate this file.
 
 ### Added
 
+- **A text renderer for terminals** (`InlineStyle::Text`,
+  `LayeredChart::to_terminal`). It draws the chart rather than a picture of it:
+  it implements `RenderBackend` alongside SVG, PNG, PDF and GPU, so it sees the
+  same rects, lines, paths, circles and text and turns them into characters.
+  Three layers decide each cell — `█` fills and the label's own characters,
+  box-drawing rules for horizontal and vertical lines, and braille dots
+  (`2 × 4` per cell) for everything else. A cell whose dots all
+  fill is promoted to `█`, a grid line is drawn in the dot layer so it cannot
+  mask a mark, and a double-width (CJK) label reserves its second column.
+  Colour is 24-bit ANSI foreground, re-emitted only when it changes.
+  It needs no protocol, font or image codec: only UTF-8 and colour.
+- **`charton::delivery`**, the delivery policy both front-ends run: three
+  destinations, one flag each — `-o` saves a file, `--inline` draws the chart,
+  `--raw`/`--png` emit it on stdout — with the contradictions rejected in one
+  place with one message.
+- `charton-cli` gains `--raw` and `--png`, matching the plugin.
+- `LayeredChart::to_terminal(cols, rows)` and `charton::terminal::frame_for_text`.
 - **One vocabulary, two shells, checked in CI.** `charton_cli::vocabulary` holds
   the table: every flag `charton plot` and the Nushell mark commands declare,
   what kind of value it takes, the document field `plot` fills, and how a
@@ -64,6 +81,21 @@ predate this file.
 
 ### Changed
 
+- **The default terminal renderer is `text`, not `halfblock`.** Half-block art
+  was the default because it always worked, but it downsamples a whole chart
+  into one sample per cell: at 75×28 cells a 19.5px tick label ends up 0.65 of a
+  character tall, i.e. unreadable. The text renderer always works too, and keeps
+  labels as characters.
+- `halfblock` is documented as what it is good for: a dense colour field (a
+  heatmap, a colour bar), where one cell carrying two colours beats one
+  character.
+- **Three flags instead of five.** `--inline-style`, `--no-inline` and
+  `--force-inline` are gone from both front-ends: `-o` saves a file and draws
+  nothing, `--inline` draws the chart (and composes with `-o`), and the renderer
+  is a per-machine setting — `CHARTON_INLINE_STYLE`, or `inline_style` in the
+  plugin's config — because which protocol a terminal implements is a property
+  of the terminal, not of a command.
+- `charton-cli` drops `-o -`: stdout belongs to `--raw`.
 - **`--stack stacked` is the document's `zero`.** The Rust API's spelling and the
   document's were two names for one mode; the document's wins, and `stacked`
   is accepted as before. An unknown mode now lists the whole vocabulary instead

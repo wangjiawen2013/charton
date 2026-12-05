@@ -69,10 +69,11 @@ plugin list | where name == charton
 The last command draws inline in an interactive terminal; in a non-interactive
 context (`nu -c`, redirected output) it returns the SVG text instead.
 
-> **First chart looks soft?** That is the default `halfblock` renderer, which
-> works on every terminal. Set `inline_style` once in `config.nu` for sharp
-> output, or pass `--inline-style kitty` / `sixel` / `iterm2` for a single
-> command — see [Inline rendering](#inline-rendering).
+> **Want a sharper chart?** The default renderer draws on the character grid —
+> labels are real characters, marks are blocks and braille — so it needs nothing
+> from the terminal. If yours implements Kitty, iTerm2 or Sixel, set
+> `inline_style` once in `config.nu` and the plugin hands it a real bitmap — see
+> [Inline rendering](#inline-rendering).
 
 ---
 
@@ -530,19 +531,17 @@ These flags are shared by every mark command and by `charton render`.
 
 | Flag | Meaning |
 |---|---|
-| `-o, --output` | Save to `.svg` or `.png` (relative paths resolve against the shell's directory) |
-| `--raw` | Return the image instead of drawing inline |
+| `-o, --output` | Save a copy to `.svg` or `.png` (relative paths resolve against the shell's directory), and draw nothing |
+| `--inline` | Also draw the chart in the terminal (the default when stdout is a TTY) |
+| `--raw` | Return the image instead of drawing it |
 | `--png` | With `--raw`, return PNG bytes instead of an SVG string |
 | `--scale` | Raster pixel scale (default 1.0; also disables inline auto-fit) |
-| `--inline-style` | `halfblock` (default) \| `iterm2` \| `kitty` \| `sixel` |
-| `--no-inline` | Never draw inline |
-| `--force-inline` | Draw inline even when stdout is not a TTY (testing) |
 
 ## Configuration
 
 Set defaults in `$env.config.plugins.charton`. Flags win over config, and config
-wins over built-in defaults; `CHARTON_INLINE_STYLE` sits between the flag and
-config for the inline renderer. Unknown keys warn on stderr, so typos surface.
+wins over built-in defaults; for the inline renderer, `CHARTON_INLINE_STYLE`
+wins over `inline_style`. Unknown keys warn on stderr, so typos surface.
 Keys accept snake_case or kebab-case, so `inline_style` and `inline-style` are
 the same setting. The built-in defaults — 800x600, font scale 1.5, 9x20 terminal
 cells — are the same ones `charton-cli` uses (and exposes as `--width`,
@@ -555,8 +554,8 @@ $env.config.plugins.charton = {
     height: 700
     scale: 1.0                     # output pixels = width × scale
     cell_width: 9                  # terminal cell size in device px
-    cell_height: 20                # (tune if inline charts look soft)
-    inline_style: kitty            # halfblock (default) | iterm2 | kitty | sixel
+    cell_height: 20                # (tune if bitmap inline charts look soft)
+    inline_style: kitty            # text (default) | kitty | iterm2 | sixel | halfblock
     grid: true
     palette: tab10                 # or ["#333" "#6fc481" "red"]
     legend: bottom                 # left | right | top | bottom | none
@@ -572,14 +571,14 @@ $env.config.plugins.charton = {
 |---|---|---|
 | `width`, `height` | int | Default pixel canvas |
 | `scale` | float | Raster pixel scale; default 1.0 (output = `width × height`), >1 gives a higher-density asset. Disables inline auto-fit |
-| `cell_width`, `cell_height` | int | Assumed terminal cell size in device px; used to fit inline images |
-| `inline_style` | string | Inline renderer: `halfblock` (default) / `iterm2` / `kitty` / `sixel`; set it once per terminal (see [Inline rendering](#inline-rendering)) |
+| `cell_width`, `cell_height` | int | Assumed terminal cell size in device px; used to fit the bitmap renderers |
+| `inline_style` | string | Inline renderer: `text` (default) / `kitty` / `iterm2` / `sixel` / `halfblock`; set it once per terminal (see [Inline rendering](#inline-rendering)) |
 | `grid` | bool | Show grid lines |
 | `palette` | string \| list | Named palette (`tab10`…`accent`) or explicit colours |
 | `legend` | string | `left` / `right` / `top` / `bottom` / `none` |
 | `x_angle` | float | X tick label angle |
 | `background` | string | Chart background colour |
-| `theme` | string | `auto` / `light` / `dark` |
+| `theme` | string | `auto` / `light` / `dark`; `auto` follows the screen when drawing inline, and assumes light for a saved file |
 | `color_map` | string | Continuous colour map |
 | `font_scale` | float | Multiplies every chart font and its spacing; default 1.5 |
 
@@ -593,36 +592,41 @@ so the override is per command: `--tick-count 6`, or an alias such as
 ## Inline rendering
 
 A terminal can only show the bitmap protocols it implements, and there is no
-portable way to ask it which ones those are. So the plugin does not guess: it
-uses the renderer you choose, and falls back to the universal `halfblock`
-renderer (the default) when nothing is configured.
+portable way to ask it which ones those are. So the default renderer needs
+nothing from it at all.
 
-| Protocol | Transport | Notes |
+| `inline_style` | Draws with | Notes |
 |---|---|---|
-| `kitty` | Kitty graphics protocol (`ESC_G…`) | Sharp bitmap where supported |
-| `iterm2` | iTerm2 inline images (`OSC 1337`) | Sharp bitmap where supported |
-| `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where supported |
-| `halfblock` | Truecolor `▀` cells | **Default**; works on any UTF-8 terminal |
+| `text` | Blocks, rules, braille, real characters | **Default.** Works on any UTF-8 terminal: no protocol, no font, no image decoder. |
+| `kitty` | Kitty graphics protocol (`ESC_G…`) | A real bitmap where supported |
+| `iterm2` | iTerm2 inline images (`OSC 1337`) | A real bitmap where supported |
+| `sixel` | DEC Sixel (`ESC P…q`) | A real bitmap where supported |
+| `halfblock` | Truecolor `▀` cells | Two colours per cell, no text; for dense colour fields |
 
-The three bitmap protocols hand a real PNG to the terminal, so text and thin
-lines stay sharp. `halfblock` packs the bitmap into coloured `▀` characters and
-is the safe fallback. Support varies by terminal *and* version, so check your
-terminal's documentation.
+`text` draws the chart on the character grid: tick labels are written as their
+own characters, axis lines and ticks become `─`/`│`, points and curves use the
+braille `2 × 4` dot grid inside each cell, and a filled area's interior becomes
+`█`. Nothing is rasterised.
 
-Choose the protocol once per terminal in config; every `charton` call then
-uses it:
+`kitty`, `iTerm2` and `sixel` hand the terminal a rendered PNG, and are sharper
+where they work; support varies by version, so check your terminal's
+documentation. `halfblock` is the one renderer that holds two colours in a cell,
+which is what a heatmap or a colour bar needs.
+
+The renderer is set once per machine, not per command.
 
 ```nu
 $env.config.plugins.charton = { inline_style: iterm2 }
 ```
 
-Precedence is `--inline-style` > `CHARTON_INLINE_STYLE` > `inline_style` in
-config > `halfblock`. Flags remain available for a single command.
+Precedence is `CHARTON_INLINE_STYLE` > `inline_style` in config > `text`.
 
-Inline drawing only happens when the plugin is **not** in stdio mode and its
-`stdout` is a TTY; otherwise it falls back to `-o`, `--raw`, or an SVG string.
-The chart is built before delivery, so inline and saved output use the same
-layout and tick count. The default `font_scale` (1.5) applies to both; pass
+Inline drawing happens when the plugin is **not** in stdio mode and its `stdout`
+is a TTY, or whenever `--inline` says so. Otherwise it falls back to `-o`,
+`--raw`, or an SVG string. `-o` saves the file and draws nothing, so
+`... | charton bar -o p.svg --inline` is how you keep a copy *and* see it. The
+chart is built before delivery, so inline and saved output use the same layout
+and tick count. The default `font_scale` (1.5) applies to both; pass
 `--font-scale 1` to match the CLI's default text size.
 
 The rationale (process model, resolution fitting, protocol versioning) is in
@@ -645,9 +649,9 @@ $env.config.plugins.charton = { inline_style: iterm2 }
 
 | Symptom | Try |
 |---|---|
-| Text and axes render as small coloured blocks | Expected with the default `halfblock`. Set `inline_style` once in config to the protocol your terminal supports: `iterm2`, `kitty`, or `sixel`. |
-| Inline chart is garbled or does not appear | The chosen protocol is not supported by this terminal/version. Try another (`halfblock` always works), or update the terminal. |
-| Nothing inline, just an SVG string | stdout is not a TTY (piping / `nu -c`), or the plugin is in stdio mode. Use `-o` or `--raw`. |
+| The chart looks like coloured noise | You set `inline_style: halfblock`, which samples the bitmap per cell. Remove it for the default `text` renderer. |
+| Inline chart is garbled or does not appear | The chosen bitmap protocol is not supported by this terminal/version. Try another, or `inline_style: text`. |
+| Nothing inline, just an SVG string | stdout is not a TTY (piping / `nu -c`), or the plugin is in stdio mode. Add `--inline`, or use `-o` / `--raw`. |
 | Charts look soft or stretched | Tune `cell_width` / `cell_height`, or pass an explicit `--scale`. |
 | `plugin add` fails with `Broken pipe` | The binary was built for a different Nushell minor. Compare `(version).version` with the plugin release you installed, then rebuild or reinstall it. |
 | Command not found after a rebuild | Re-register (`plugin add <path>`) and restart, or `plugin rm charton` then add it again. |

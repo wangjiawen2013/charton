@@ -38,26 +38,45 @@ In stdio mode (or when `stdout` is a pipe) the plugin silently falls back to
 
 ## 2. Inline rendering transports
 
-Terminals disagree about how to display images. The plugin supports four
-transports and uses the one you choose; it does **not** guess from terminal
-names or environment variables, because protocol support is not discoverable
-portably and brand heuristics break across terminals, versions, and SSH.
+Terminals disagree about images: some implement the Kitty graphics protocol,
+some iTerm2 inline images, some Sixel, and many implement none. Which is which
+cannot be asked portably, and guessing from a terminal's name breaks across
+versions and SSH.
 
-| Protocol | Transport | Default? |
+So the default renderer needs nothing from the terminal. `text` draws the chart
+on the character grid, through the same `RenderBackend` trait the SVG, PNG and
+PDF backends implement:
+
+| Layer | Characters | Drawn for |
 |---|---|---|
-| `kitty` | Kitty graphics protocol (`ESC_G…`) | |
-| `iterm2` | iTerm2 inline images (`OSC 1337`) | |
-| `sixel` | DEC Sixel (`ESC P…q`) | |
-| `halfblock` | Truecolor half-blocks (`▀`) | ✓ |
+| glyphs | `█` and the label's own characters | rect fills, text |
+| rules | `─ │ ┌ ┬ ┼ ┐ └ ┴ ┘` | horizontal and vertical lines: axes, ticks, frames |
+| dots | U+2800–28FF (braille) | curves, diagonals, points, circles |
 
-Because the plugin never guesses, the default is `halfblock`: it always
-renders, but it is visibly softer than a bitmap protocol. A fresh install
-looking soft is therefore expected behavior, not a failed render.
+A cell shows the highest layer that wrote to it. Grid lines are the exception:
+they are drawn in the dot layer, so a mark sharing their cell stays visible.
 
-Choose with `--inline-style halfblock|iterm2|kitty|sixel`, the
-`CHARTON_INLINE_STYLE` environment variable, or `inline_style` in
-`$env.config.plugins.charton`. Precedence is flag > env > config > `halfblock`.
-Set it once per terminal in config:
+A tick label is written as its own characters at its own position, so it is text
+at any terminal size. Line art resolves `2 × 4` positions inside every cell, and
+a cell whose dots all fill becomes `█`, so a bar's interior is solid. Colour is
+emitted only when it changes, so a whole chart is a few kilobytes.
+
+| `inline_style` | Transport | Notes |
+|---|---|---|
+| `text` | the character grid | **Default.** Needs UTF-8 and colour, nothing else. |
+| `kitty` | Kitty graphics protocol (`ESC_G…`) | A real bitmap where supported. |
+| `iterm2` | iTerm2 inline images (`OSC 1337`) | A real bitmap where supported. |
+| `sixel` | DEC Sixel (`ESC P…q`) | A real bitmap where supported. |
+| `halfblock` | Truecolor half-blocks (`▀`) | Two colours per cell, no text; for colour fields. |
+
+The bitmap renderers name a terminal feature and are never guessed: they are
+sharper where they work and silent where they do not. `halfblock` is the one
+renderer that puts two colours in a cell.
+
+The renderer is a property of the terminal, not of a command, so it is set once
+per machine — `CHARTON_INLINE_STYLE`, or `inline_style` in
+`$env.config.plugins.charton` — and `--inline` only says whether to use it.
+Precedence is env > config > `text`:
 
 ```nu
 $env.config.plugins.charton = { inline_style: kitty }

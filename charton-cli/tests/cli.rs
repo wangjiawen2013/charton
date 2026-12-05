@@ -54,6 +54,16 @@ fn run(scratch: &Scratch, args: &[&str]) -> std::process::Output {
         .expect("the binary runs")
 }
 
+/// Run the binary with extra environment variables.
+fn run_with_env(scratch: &Scratch, args: &[&str], env: &[(&str, &str)]) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_charton"));
+    command.args(args).current_dir(&scratch.path);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    command.output().expect("the binary runs")
+}
+
 /// Run the binary with stdin.
 fn run_with_stdin(scratch: &Scratch, args: &[&str], stdin: &str) -> std::process::Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_charton"))
@@ -520,16 +530,44 @@ fn plot_refuses_to_overwrite_without_force() {
 }
 
 #[test]
-fn plot_reads_stdin_and_writes_stdout() {
+fn plot_reads_stdin_and_emits_the_chart_with_raw() {
     let scratch = Scratch::new("stdin");
     let output = run_with_stdin(
         &scratch,
-        &["plot", "-", "--x", "month", "--y", "revenue", "-o", "-"],
+        &["plot", "-", "--x", "month", "--y", "revenue", "--raw"],
         SALES,
     );
 
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
     assert!(stdout(&output).starts_with("<svg"));
+}
+
+#[test]
+fn raw_png_emits_png_bytes() {
+    let scratch = Scratch::new("raw-png");
+    let input = sales(&scratch);
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "bar",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--raw",
+            "--png",
+        ],
+    );
+
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(
+        output.stdout.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "--raw --png must write PNG bytes"
+    );
 }
 
 #[test]
@@ -549,17 +587,19 @@ fn plot_draws_the_chart_in_the_terminal() {
             "--y",
             "revenue",
             "--inline",
-            "--force-inline",
         ],
     );
 
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
     let art = stdout(&output);
-    assert!(art.contains('\u{2580}'), "half-block art expected");
+    // The text renderer draws with box-drawing rules and the labels' own
+    // characters, not with per-cell blocks of a downsampled bitmap.
+    assert!(art.contains('\u{2502}'), "box-drawing rules expected");
+    assert!(art.contains("Jan"), "the tick labels are real characters");
     assert!(art.contains("\x1b[38;2;"), "truecolor expected");
     assert!(
         !scratch.join("chart.svg").exists(),
-        "--inline must not also write the default file"
+        "drawing inline must not also write the default file"
     );
 }
 
@@ -580,139 +620,113 @@ fn inline_can_save_a_file_at_the_same_time() {
             "--y",
             "revenue",
             "--inline",
-            "--force-inline",
             "-o",
             "revenue.png",
         ],
     );
 
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
-    assert!(stdout(&output).contains('\u{2580}'));
+    assert!(stdout(&output).contains('\u{2502}'));
     let png = std::fs::read(scratch.join("revenue.png")).expect("png written");
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
 }
 
 #[test]
-fn an_inline_style_selects_the_protocol_and_implies_inline() {
-    let scratch = Scratch::new("inline-style");
-    let spec = scratch.write(
-        "chart.json",
-        r#"{"data":{"values":[{"month":"Jan","revenue":12.5},{"month":"Feb","revenue":15},{"month":"Mar","revenue":9.5}]},"mark":"line","encoding":{"x":{"field":"month"},"y":{"field":"revenue"}}}"#,
-    );
+fn saving_a_file_does_not_draw_unless_asked() {
+    let scratch = Scratch::new("save-only");
+    let input = sales(&scratch);
 
     let output = run(
         &scratch,
         &[
-            "render",
-            spec.to_str().unwrap(),
-            "--inline-style",
-            "iterm2",
-            "--force-inline",
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "-o",
+            "revenue.svg",
         ],
     );
 
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(stdout(&output).is_empty(), "-o means the file, not a chart");
+    assert!(scratch.join("revenue.svg").exists());
+}
+
+#[test]
+fn the_environment_names_the_renderer() {
+    let scratch = Scratch::new("inline-env");
+    let input = sales(&scratch);
+
+    let args = [
+        "plot",
+        input.to_str().unwrap(),
+        "--x",
+        "month",
+        "--y",
+        "revenue",
+        "--inline",
+    ];
+    let output = run_with_env(&scratch, &args, &[("CHARTON_INLINE_STYLE", "iterm2")]);
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
     assert!(
         stdout(&output).contains("\x1b]1337;File=inline=1"),
-        "--inline-style must choose the iTerm2 protocol"
+        "CHARTON_INLINE_STYLE must choose the iTerm2 protocol"
     );
+
+    let output = run_with_env(&scratch, &args, &[("CHARTON_INLINE_STYLE", "nope")]);
+    assert_eq!(code(&output), 2);
     assert!(
-        !scratch.join("chart.svg").exists(),
-        "a style alone still means inline, not the default file"
+        stderr(&output).contains("expected text"),
+        "{}",
+        stderr(&output)
     );
 }
 
 #[test]
-fn inline_refuses_a_non_terminal_and_a_stdout_document() {
+fn inline_refuses_a_contradiction() {
     let scratch = Scratch::new("inline-refusals");
     let input = sales(&scratch);
-
-    // The test harness pipes stdout, so this is the non-terminal path.
-    let output = run(
-        &scratch,
-        &[
+    let args = |extra: &[&str]| {
+        let mut args = vec![
             "plot",
             input.to_str().unwrap(),
             "--x",
             "month",
             "--y",
             "revenue",
-            "--inline",
-        ],
-    );
-    assert_eq!(code(&output), 2);
-    assert!(stderr(&output).contains("--force-inline"));
+        ];
+        args.extend_from_slice(extra);
+        run(&scratch, &args)
+    };
 
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "--x",
-            "month",
-            "--y",
-            "revenue",
-            "--inline",
-            "--force-inline",
-            "-o",
-            "-",
-        ],
-    );
+    // `-o -` is not a way to reach stdout: `--raw` owns it.
+    let output = args(&["-o", "-"]);
     assert_eq!(code(&output), 2);
-    assert!(stderr(&output).contains("-o -"));
+    assert!(stderr(&output).contains("--raw"));
 
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "--x",
-            "month",
-            "--y",
-            "revenue",
-            "--inline-style",
-            "nope",
-            "--force-inline",
-        ],
-    );
+    let output = args(&["--raw", "--inline"]);
     assert_eq!(code(&output), 2);
-    assert!(stderr(&output).contains("halfblock"));
+    assert!(stderr(&output).contains("--inline"));
 
-    // `--emit-spec -` owns stdout just as `-o -` does.
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "--x",
-            "month",
-            "--y",
-            "revenue",
-            "--emit-spec",
-            "-",
-            "--inline",
-            "--force-inline",
-        ],
-    );
+    // `--emit-spec -` owns stdout, so nothing else may claim it.
+    let output = args(&["--emit-spec", "-", "--inline"]);
     assert_eq!(code(&output), 2);
-    assert!(stderr(&output).contains("emit-spec"));
+    assert!(stderr(&output).contains("stdout"), "{}", stderr(&output));
 
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "--x",
-            "month",
-            "--y",
-            "revenue",
-            "--no-inline",
-            "--inline",
-            "--force-inline",
-        ],
+    // Without the explicit flag the document still gets stdout, and the chart
+    // falls back to the default file.
+    let output = args(&["--emit-spec", "-"]);
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(
+        stdout(&output).contains("\"mark\""),
+        "the document owns stdout"
     );
-    assert_eq!(code(&output), 2);
-    assert!(stderr(&output).contains("--no-inline"));
+    assert!(scratch.join("chart.svg").exists());
 }
 
 #[test]
@@ -1422,7 +1436,7 @@ fn a_spec_emitted_from_stdin_replays_through_stdin() {
     let spec_path = scratch.write("chart.json", &stdout(&emitted));
     let rendered = run_with_stdin(
         &scratch,
-        &["render", spec_path.to_str().unwrap(), "-o", "-"],
+        &["render", spec_path.to_str().unwrap(), "--raw"],
         SALES,
     );
     assert_eq!(code(&rendered), 0, "stderr: {}", stderr(&rendered));
@@ -1536,7 +1550,7 @@ fn render_reports_a_missing_data_file_with_the_paths_it_tried() {
         r#"{"data":{"url":"gone.csv"},"mark":"line","encoding":{"x":{"field":"a"},"y":{"field":"b"}}}"#,
     );
 
-    let output = run(&scratch, &["render", spec.to_str().unwrap(), "-o", "-"]);
+    let output = run(&scratch, &["render", spec.to_str().unwrap(), "-o", "a.svg"]);
     assert_eq!(code(&output), 3);
     let text = stderr(&output);
     assert!(text.contains("gone.csv"), "stderr: {text}");

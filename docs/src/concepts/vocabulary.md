@@ -80,7 +80,7 @@ one concept has two names, or two meanings.
 |---|---|---|
 | Shared | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `output`, `coord`, `inner-radius`, `stack`, `aggregate`, `bins`, `facet-wrap` | Same name, same kind of value, in both front-ends — the row proves it |
 | Plugin-only | `theme`, `transform`, `layer`, `x-scale`, `x-min`, KDE bandwidth, point layout, … | Styling, axes or composition: a chart that needs one is written as a document, or drawn with the plugin |
-| Host-only | `--mark` (a subcommand in Nushell), `--emit-spec`, `--force`; `--raw`, `--inline`, `--inline-style`, `--no-inline`, `--force-inline`; `--width`, `--height`, `--scale`, `--font-scale` | Belongs to the medium, not to the grammar |
+| Host-only | `--mark` (a subcommand in Nushell), `--emit-spec`, `--force`; `--raw`, `--png`, `--inline`; `--width`, `--height`, `--scale`, `--font-scale` | Belongs to the medium, not to the grammar |
 
 The full table — every flag, its mark scope and the document field it fills — is
 [the last section of this page](#the-surface-flag-by-flag), generated from
@@ -167,8 +167,6 @@ The only places where one concept has two spellings. Each is forced by the host:
 |---|---|---|---|---|---|---|
 | `--mark` | value | yes | — | `/mark` | — | **Other spelling:** the subcommand (`charton bar`). A mark is a value here and a verb in Nushell, whose help and completion are per command |
 | `--geojson` | value | — | yes | *`/data/url`* | `polygon` | **Other spelling:** `INPUT`, the `.geojson` file. Geometry is the data, so the CLI reads it where it reads any table |
-| `--raw` | switch | — | yes | — | all | **Other spelling:** `-o -` (write the image to stdout). A pipeline value in Nushell, a stream in a shell |
-| `--png` | switch | — | yes | — | all | **Other spelling:** the `-o` file extension. With `--raw`; a file name says the format in a shell |
 
 ### `plot` only
 
@@ -177,7 +175,6 @@ The only places where one concept has two spellings. Each is forced by the host:
 | Flag | Takes | `plot` | plugin | Document | Marks | Notes |
 |---|---|---|---|---|---|---|
 | `--emit-spec` | value | yes | — | — | — | Write the document these flags describe |
-| `--inline` | switch | yes | — | — | — | The plugin draws inline unless `--no-inline` is given |
 | `--force` | switch | yes | — | — | — | The plugin always overwrites |
 
 ### Plugin only, expressible in the document
@@ -269,7 +266,7 @@ The medium, not the grammar: canvas, density, and how the terminal shows the res
 | `--height` | value | yes | yes | — | all |  |
 | `--scale` | value | yes | yes | — | all | Raster density |
 | `--font-scale` | value | yes | yes | — | all |  |
-| `--no-inline` | switch | yes | yes | — | all |  |
-| `--inline-style` | value | yes | yes | — | all |  |
-| `--force-inline` | switch | yes | yes | — | all |  |
+| `--inline` | switch | yes | yes | — | all | Draw in the terminal as well; the renderer is `CHARTON_INLINE_STYLE` / `inline_style` |
+| `--raw` | switch | yes | yes | — | all | The chart is written to stdout instead of drawn |
+| `--png` | switch | yes | yes | — | all | With `--raw`, PNG bytes instead of SVG text |
 <!-- END FRONTEND-COVERAGE -->

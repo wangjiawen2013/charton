@@ -108,13 +108,16 @@ chart!(x, y)?
 
 ```sh
 charton plot points.csv --mark point --x x --y y -o scatter.svg
-charton plot points.csv --mark point --x x --y y --inline
+charton plot points.csv --mark point --x x --y y      # 直接在终端里显示
 ```
 
 单个静态二进制，提供 `plot`、`render`、`validate`、`schema` 和 `mcp`，可读取
-CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。加上 `--inline`
-即可直接在终端里显示图表，不再写文件；`--inline-style` 可选 `halfblock`、
-`iterm2`、`kitty` 或 `sixel`。
+CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。在终端里运行
+就直接显示图表，所用渲染器不需要终端支持任何协议：标签就是字符本身，标记用
+色块和盲文点阵绘制。`-o` 存成文件，`--inline` 让图在终端里显示，
+`--raw` 把图写到 stdout。渲染器是「每台机器设一次」的选项：
+`CHARTON_INLINE_STYLE` 可选 `text`（默认）、`kitty`、`iterm2`、`sixel` 或
+`halfblock`。
 
 怎么装（Linux x64、Windows x64、Apple Silicon 的预编译二进制，或
 `cargo install charton-cli`）以及全部参数都在 [CLI README](charton-cli/README.md)。

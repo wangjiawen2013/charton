@@ -1702,6 +1702,48 @@ impl LayeredChart {
             .map_err(|e| ChartonError::Render(format!("Failed to encode PNG: {}", e)))
     }
 
+    /// Renders the chart as text for a terminal, one character per cell.
+    ///
+    /// This is the text transport's counterpart of [`Self::to_svg`]: the chart
+    /// is drawn directly onto a `cols × rows` character grid instead of being
+    /// rasterised and then squeezed into one. Labels are written as their own
+    /// characters, so they stay readable at any terminal size; line art is drawn
+    /// with box-drawing and braille characters, which resolve `2 × 4` positions
+    /// inside every cell.
+    ///
+    /// The chart's canvas is sized from the grid rather than from
+    /// `IntoLayered::with_size`: a cell is one character wide and one line tall,
+    /// so the layout's own arithmetic and the terminal agree exactly. A chart drawn
+    /// this way needs no escape-protocol support, no font and no image codec —
+    /// only UTF-8 and 24-bit colour.
+    ///
+    /// The result starts at column 0 and ends with a newline after the last row.
+    #[cfg(feature = "terminal")]
+    pub fn to_terminal(&self, cols: usize, rows: usize) -> Result<String, ChartonError> {
+        use crate::core::conversion::IntoLayered as _;
+
+        let cols = cols.max(1);
+        let rows = rows.max(1);
+        let mut chart = self.clone();
+        // One cell is one character advance wide and one line tall. Deriving the
+        // canvas from the theme's own text metrics is what keeps the space the
+        // layout reserved the same as the characters actually drawn, at any
+        // `--font-scale`. The *smallest* text size is the binding one: a cell
+        // sized for it holds every label and leaves the larger text slack.
+        let (cell_w, cell_h) = crate::terminal::text_cell(chart.theme.smallest_text_size());
+        let width = (cols as f64 * cell_w).round().max(16.0);
+        let height = (rows as f64 * cell_h).round().max(16.0);
+        chart = chart.with_size(width as u32, height as u32);
+
+        let [r, g, b, _] = chart.theme.background_color.rgba();
+        let backdrop = crate::render::backend::terminal::backdrop([r, g, b]);
+        let mut backend = crate::render::backend::terminal::TerminalBackend::new(
+            cols, rows, width, height, backdrop,
+        );
+        chart.render(&mut backend)?;
+        Ok(backend.render())
+    }
+
     /// Generate the chart and display in Jupyter
     ///
     /// Renders the chart as an SVG and displays it directly in a Jupyter notebook

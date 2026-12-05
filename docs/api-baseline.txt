@@ -149,6 +149,7 @@ src/core/composite.rs	pub fn to_pdf_with(&self, options: &PdfOptions) -> Result<
 src/core/composite.rs	pub fn to_png(&self) -> Result<Vec<u8>, ChartonError> {
 src/core/composite.rs	pub fn to_svg(&self) -> Result<String, ChartonError> {
 src/core/composite.rs	pub fn to_svg_with(&self, options: &SvgOptions) -> Result<String, ChartonError> {
+src/core/composite.rs	pub fn to_terminal(&self, cols: usize, rows: usize) -> Result<String, ChartonError> {
 src/core/composite.rs	pub struct LayeredChart {
 src/core/composite.rs	pub struct ResolvedSpec {
 src/core/context.rs	pub const fn aesthetics(&self) -> &GlobalAesthetics {
@@ -294,6 +295,11 @@ src/datasets/mtcars.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
 src/datasets/nightingale.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
 src/datasets/penguins.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
 src/datasets/unemployment.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
+src/delivery.rs	pub const fn is_empty(&self) -> bool {
+src/delivery.rs	pub enum Format {
+src/delivery.rs	pub fn plan(&self) -> Result<Plan, String> {
+src/delivery.rs	pub struct Plan {
+src/delivery.rs	pub struct Request {
 src/encode.rs	pub const fn is_empty(&self) -> bool {
 src/encode.rs	pub enum Channel {
 src/encode.rs	pub fn get_category_field_by_channel(&self, channel: Channel) -> Option<&str> {
@@ -406,6 +412,7 @@ src/lib.rs	pub mod coordinate;
 src/lib.rs	pub mod core;
 src/lib.rs	pub mod datasets;
 src/lib.rs	pub mod datatypes {
+src/lib.rs	pub mod delivery;
 src/lib.rs	pub mod encode;
 src/lib.rs	pub mod error;
 src/lib.rs	pub mod facets;
@@ -627,6 +634,7 @@ src/render/axis_renderer.rs	pub fn render_grid(
 src/render/backend.rs	pub mod pdf;
 src/render/backend.rs	pub mod raster;
 src/render/backend.rs	pub mod svg;
+src/render/backend.rs	pub mod terminal;
 src/render/backend.rs	pub mod wgpu;
 src/render/backend/pdf.rs	pub fn new(surface: &'a mut Surface<'p>, tagging: Option<PdfTagging>) -> Self {
 src/render/backend/pdf.rs	pub struct PdfBackend<'a, 'p> {
@@ -636,6 +644,9 @@ src/render/backend/raster.rs	pub struct RasterBackend<'a> {
 src/render/backend/svg.rs	pub const fn new(body: &'a mut String, prefix: &'a str, classes: bool, a11y: A11y) -> Self {
 src/render/backend/svg.rs	pub fn into_defs(self) -> String {
 src/render/backend/svg.rs	pub struct SvgBackend<'a> {
+src/render/backend/terminal.rs	pub fn new(cols: usize, rows: usize, width: f64, height: f64, backdrop: Rgb) -> Self {
+src/render/backend/terminal.rs	pub fn render(&self) -> String {
+src/render/backend/terminal.rs	pub struct TerminalBackend {
 src/render/backend/wgpu.rs	pub async fn new(
 src/render/backend/wgpu.rs	pub enum BatchType {
 src/render/backend/wgpu.rs	pub enum DrawBatch {
@@ -823,8 +834,12 @@ src/terminal.rs	pub fn apply(&self, mut chart: LayeredChart) -> LayeredChart {
 src/terminal.rs	pub fn cell_budget(cols: usize, rows: usize) -> (usize, usize) {
 src/terminal.rs	pub fn fit_inline(
 src/terminal.rs	pub fn frame_for(
+src/terminal.rs	pub fn frame_for_chart(
+src/terminal.rs	pub fn frame_for_text(
 src/terminal.rs	pub fn inline_scale(
 src/terminal.rs	pub fn parse(s: &str) -> Result<Self, String> {
+src/terminal.rs	pub fn text_cell(text_size: f64) -> (f64, f64) {
+src/terminal.rs	pub fn theme_mode_for_terminal() -> ThemeMode {
 src/terminal.rs	pub fn theme_mode_from_environment() -> ThemeMode {
 src/terminal.rs	pub fn write_to<W: Write>(&self, out: &mut W) -> std::io::Result<()> {
 src/terminal.rs	pub struct Frame {

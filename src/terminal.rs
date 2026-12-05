@@ -1,30 +1,36 @@
-//! Drawing a rasterised chart inside a terminal.
+//! Drawing a chart inside a terminal.
 //!
-//! Four inline transports are supported:
+//! Five renderers, in three groups:
 //!
-//! 1. **Kitty graphics protocol** (`ESC_G…`) — full bitmap.
-//! 2. **iTerm2 inline images** (`OSC 1337`) — full bitmap.
-//! 3. **Sixel** (`ESC P…q`) — full bitmap.
-//! 4. **Truecolor half-blocks** (`▀`) — universal fallback, works everywhere.
+//! | Renderer | What it draws | Needs from the terminal |
+//! |---|---|---|
+//! | `text` | the chart itself, on the character grid: block fills, box-drawing rules, braille line art, and the labels' own characters | UTF-8 and 24-bit colour |
+//! | `kitty`, `iterm2`, `sixel` | a rendered PNG | the matching image protocol |
+//! | `halfblock` | a per-cell downsample of that PNG, two colours per cell | UTF-8 and 24-bit colour |
 //!
-//! [`frame_for`](crate::terminal::frame_for) is the entry point: it chooses the protocol, fits the image to
-//! a terminal cell budget, and returns a [`Frame`](crate::terminal::Frame) with the cursor handling
-//! that makes all four leave the screen in the same state. The individual
-//! encoders stay private so the public surface is only what a front-end needs:
-//! the frame, its style, and the raster-fitting helper.
+//! `text` is the default because it needs nothing: it draws on any terminal,
+//! where a bitmap protocol draws only on the terminals that implement it, and
+//! which ones those are is not queryable portably. `halfblock` is the one
+//! renderer that puts two colours in a cell, which is what a dense colour field
+//! — a heatmap, a colour bar — needs.
+//!
+//! [`frame_for_chart`](crate::terminal::frame_for_chart) is the entry point both
+//! front-ends call: it picks the renderer, fits the chart to a terminal cell
+//! budget, and returns a [`Frame`](crate::terminal::Frame) with the cursor
+//! handling that leaves the screen in the same state for every renderer. The
+//! individual encoders stay private, so the public surface is only what a
+//! front-end needs: the frame, its renderer, and the fitting helpers.
 //!
 //! The module does not decide whether the terminal *should* be drawn into: that
-//! policy belongs to the front-end — the CLI's `--inline` flag and the Nushell
-//! plugin's `--no-inline` / `--force-inline` — which is why there is no
-//! `IsTerminal` check and no `terminal_size` dependency here. What it *does*
-//! own is the part both front-ends must agree on: a [`Presentation`] (canvas
-//! size, raster density, typography and terminal cell size), the cell budget,
-//! and the encoders. A chart therefore looks the same whether the CLI or the
-//! plugin drew it.
+//! is a delivery decision, shared by the front-ends through
+//! [`crate::delivery`]. What it does own is the part both front-ends must agree
+//! on — a [`Presentation`](crate::terminal::Presentation) (canvas size, raster
+//! density, typography and terminal cell size), the cell budget, the renderers
+//! and the frame — so a chart looks the same whether the CLI or the plugin drew
+//! it.
 //!
-//! Enabled by the `terminal` feature. A caller that starts from a chart also
-//! enables `png` and passes `chart.to_png()` to
-//! [`frame_for`](crate::terminal::frame_for).
+//! Enabled by the `terminal` feature. The bitmap renderers start from a PNG, so
+//! they also need `png`.
 
 use base64::Engine as _;
 use icy_sixel::{BackgroundMode, PixelAspectRatio, SixelImage};
@@ -158,8 +164,8 @@ impl Presentation {
     ///
     /// Bitmap protocols display the PNG at its own resolution, so their density
     /// is matched to the terminal's pixel area; the logical layout is unchanged.
-    /// Half-blocks are downsampled per character cell and keep the full raster.
-    /// An explicit `scale` always wins.
+    /// The text renderer draws on the cell grid and half-blocks are downsampled
+    /// per cell, so neither resizes the raster. An explicit `scale` always wins.
     #[must_use]
     pub fn fit_inline(
         &self,
@@ -187,13 +193,29 @@ impl Presentation {
 /// The variable is commonly formatted as `"fg;bg"` (for example `"15;0"`),
 /// where the last field is the background color index. Indices 0-6 and 8 are
 /// dark; 7 and 9-15 are light. Absent or malformed values keep the light
-/// default.
+/// default, which is what a saved image wants.
 pub fn theme_mode_from_environment() -> ThemeMode {
+    detect_theme_mode(ThemeMode::Light)
+}
+
+/// The theme to draw with when the chart is going to a terminal.
+///
+/// A terminal chart is text: it is painted in the theme's own colours and the
+/// renderer never paints the background, so a dark screen needs the dark
+/// preset's light text. Most terminals are dark, and `COLORFGBG` is absent on
+/// plenty of them (Windows Terminal, VS Code, most GUI emulators), so the silent
+/// case is dark.
+pub fn theme_mode_for_terminal() -> ThemeMode {
+    detect_theme_mode(ThemeMode::Dark)
+}
+
+/// `COLORFGBG` if it says anything, `fallback` otherwise.
+fn detect_theme_mode(fallback: ThemeMode) -> ThemeMode {
     std::env::var("COLORFGBG")
         .ok()
         .as_deref()
         .and_then(parse_colorfgbg)
-        .unwrap_or(ThemeMode::Light)
+        .unwrap_or(fallback)
 }
 
 /// Parse a `COLORFGBG` value into a mode, if it carries a usable background
@@ -236,10 +258,19 @@ pub fn inline_scale(
         .clamp(0.25, 8.0)
 }
 
-/// Which inline image protocol to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a chart is drawn into a terminal.
+///
+/// Three classes, one vocabulary: the character-grid renderer (the default,
+/// which needs nothing from the terminal), the bitmap protocols (each needs a
+/// terminal that implements it), and the half-block downsample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InlineStyle {
-    /// Universal ANSI truecolor half-blocks.
+    /// Draw the chart on the character grid itself: block fills, box-drawing
+    /// rules, braille line art, and the labels' own characters.
+    #[default]
+    Text,
+    /// Universal ANSI truecolor half-blocks: a per-cell downsample of the
+    /// rendered bitmap. Only worth choosing for dense colour fields.
     HalfBlock,
     /// iTerm2 `OSC 1337;File=...` inline image protocol.
     Iterm2,
@@ -250,23 +281,31 @@ pub enum InlineStyle {
 }
 
 impl InlineStyle {
-    /// Parse the `--inline-style` flag value.
+    /// Parse a renderer name, as `CHARTON_INLINE_STYLE` or the plugin's
+    /// `inline_style` config spells it.
+    ///
+    /// `text` is the default and the portable choice; the others name a
+    /// terminal feature. Hyphens and underscores are ignored, so `half-block`
+    /// and `halfblock` are the same value, and the spellings a person is likely
+    /// to guess (`terminal`, `ansi`, `braille`) all reach the text renderer.
     pub fn parse(s: &str) -> Result<Self, String> {
         match s.to_lowercase().replace(['-', '_'], "").as_str() {
+            "text" | "terminal" | "ansi" | "braille" => Ok(Self::Text),
             "halfblock" | "half" | "blocks" => Ok(Self::HalfBlock),
             "iterm2" | "iterm" => Ok(Self::Iterm2),
             "kitty" => Ok(Self::Kitty),
             "sixel" => Ok(Self::Sixel),
             other => Err(format!(
-                "unknown inline style '{other}'; expected halfblock, iterm2, kitty, or sixel"
+                "unknown inline style '{other}'; expected text, halfblock, iterm2, kitty, or sixel"
             )),
         }
     }
 
-    /// The spelling `--inline-style` accepts, which is also the name used when
+    /// The canonical spelling, which is also the name used when
     /// a renderer is reported in a message.
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Text => "text",
             Self::HalfBlock => "halfblock",
             Self::Iterm2 => "iterm2",
             Self::Kitty => "kitty",
@@ -274,9 +313,11 @@ impl InlineStyle {
         }
     }
 
-    /// Whether the protocol carries a bitmap whose density is worth fitting to
-    /// the terminal. Half-blocks are downsampled per cell and keep the full
-    /// raster.
+    /// Whether the renderer hands the terminal a bitmap whose density is worth
+    /// fitting to the terminal area.
+    ///
+    /// The text renderer draws on the cell grid and half-blocks are downsampled
+    /// per cell, so neither one resizes the raster.
     pub const fn is_bitmap(self) -> bool {
         matches!(self, Self::Iterm2 | Self::Kitty | Self::Sixel)
     }
@@ -594,7 +635,102 @@ pub fn frame_for(
             Frame::new(sixel_image(png_bytes, max_cols, max_rows, cell_w, cell_h)?)
         }
         InlineStyle::HalfBlock => Frame::new(halfblock_image(png_bytes, max_cols, max_rows)?),
+        InlineStyle::Text => {
+            return Err("the text renderer draws a chart, not an image".to_string());
+        }
     })
+}
+
+/// Build the terminal frame for a finished chart, in `style`.
+///
+/// This is the one entry point a front-end needs: it chooses between the text
+/// renderer (which draws the chart on the character grid) and the bitmap path
+/// (which renders a PNG and encodes it for the terminal), fits the result to the
+/// cell budget, and returns a [`Frame`] whose cursor handling is the same for
+/// every renderer. A front-end therefore never decides *how* a chart reaches the
+/// terminal, only whether and with which renderer.
+///
+/// The bitmap renderers need the `png` feature, because they start from a
+/// rasterised chart; the text renderer does not, so a caller that only draws
+/// text never pays for a rasteriser or a font.
+///
+/// # Errors
+///
+/// Fails when the chart cannot be drawn, rendered or encoded.
+pub fn frame_for_chart(
+    chart: &LayeredChart,
+    presentation: &Presentation,
+    style: InlineStyle,
+    max_cols: usize,
+    max_rows: usize,
+) -> Result<Frame, String> {
+    if style == InlineStyle::Text {
+        return frame_for_text(chart, max_cols, max_rows);
+    }
+
+    #[cfg(feature = "png")]
+    {
+        let inline = presentation.fit_inline(chart.clone(), style, max_cols, max_rows);
+        let bytes = inline
+            .to_png()
+            .map_err(|error| format!("cannot render the inline chart: {error}"))?;
+        frame_for(
+            style,
+            &bytes,
+            max_cols,
+            max_rows,
+            presentation.cell_w,
+            presentation.cell_h,
+        )
+    }
+    #[cfg(not(feature = "png"))]
+    {
+        let _ = (presentation, chart, max_cols, max_rows);
+        Err(format!(
+            "the {} renderer needs the `png` feature; enable it or use the text renderer",
+            style.name()
+        ))
+    }
+}
+
+/// Build the terminal frame by drawing the chart on the character grid.
+///
+/// Kept separate from [`frame_for_chart`] so the text renderer is usable with
+/// only the `terminal` feature: it needs no rasteriser, no font and no image
+/// codec, just UTF-8 and colour.
+///
+/// # Errors
+///
+/// Fails when the chart cannot be drawn.
+pub fn frame_for_text(
+    chart: &LayeredChart,
+    max_cols: usize,
+    max_rows: usize,
+) -> Result<Frame, String> {
+    let art = chart
+        .to_terminal(max_cols, max_rows)
+        .map_err(|error| format!("cannot draw the chart in the terminal: {error}"))?;
+    Ok(Frame::new(art))
+}
+
+/// The logical size of one character cell for the text renderer.
+///
+/// The text renderer's canvas is measured in character cells, so a cell *is* one
+/// character advance wide and one line tall. Deriving both from the chart's
+/// smallest text size is what keeps the text the layout reserved the same width
+/// as the characters actually drawn: a label the layout gave five characters of
+/// room occupies at most five cells.
+///
+/// The ratios are charton's own text metrics: a typical sans-serif advance is
+/// about 0.6 em and a line is about 1.15 em.
+#[must_use]
+pub fn text_cell(text_size: f64) -> (f64, f64) {
+    const ADVANCE_EM: f64 = 0.6;
+    const LINE_EM: f64 = 1.15;
+    (
+        (text_size * ADVANCE_EM).max(1.0),
+        (text_size * LINE_EM).max(1.0),
+    )
 }
 
 /// Average the source rectangle that maps to output pixel `(dx, dy)`.

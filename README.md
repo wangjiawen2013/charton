@@ -109,13 +109,16 @@ The `chart!` macro is the shortest path. For production pipelines, use `Chart::b
 
 ```sh
 charton plot points.csv --mark point --x x --y y -o scatter.svg
-charton plot points.csv --mark point --x x --y y --inline
+charton plot points.csv --mark point --x x --y y      # drawn where you are looking
 ```
 
 A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
-It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. Add
-`--inline` to draw the chart in the terminal instead of writing a file;
-`--inline-style` picks `halfblock`, `iterm2`, `kitty`, or `sixel`.
+It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. A
+terminal is shown the chart, using a renderer that needs nothing from the
+terminal: labels are real characters, marks are blocks and braille. `-o` writes a
+file, `--inline` draws the chart, and `--raw` writes it to stdout. The
+renderer is a per-machine setting: `CHARTON_INLINE_STYLE` picks `text` (default),
+`kitty`, `iterm2`, `sixel`, or `halfblock`.
 
 How to install it (a prebuilt binary for Linux x64, Windows x64 and Apple Silicon,
 or `cargo install charton-cli`) and the full flag reference are in the

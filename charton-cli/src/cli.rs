@@ -20,10 +20,19 @@
 //!
 //! # Delivery
 //!
-//! The canvas and inline defaults are the Nushell plugin's: 800x600 with font
-//! scale 1.5, fitted to the terminal for bitmap protocols. A terminal shows the
-//! chart inline; a pipe writes `chart.svg`. `--no-inline` opts out of the
-//! terminal, and `--inline` / `--inline-style` opt in explicitly.
+//! Three destinations, one flag each, the same rules as the Nushell plugin (see
+//! `charton::delivery`):
+//!
+//! - `-o FILE` saves a copy, and nothing else;
+//! - `--inline` draws the chart in the terminal (the default when stdout is one,
+//!   and the only way to draw into a redirect);
+//! - `--raw` writes the chart to stdout instead, with `--png` choosing PNG
+//!   bytes.
+//!
+//! With no flag at all, a terminal shows the chart and a pipe writes
+//! `chart.svg`. The *renderer* is a per-machine setting, not a per-command one:
+//! `CHARTON_INLINE_STYLE` picks it, and the text renderer — which needs nothing
+//! from the terminal — is the default.
 
 use std::path::PathBuf;
 
@@ -73,12 +82,12 @@ pub struct InputArg {
 
 /// Where the image goes, and how the terminal should show it.
 ///
-/// These are host concerns, not grammar: the same names and defaults are used
-/// by the Nushell plugin, so moving a command between the two front-ends keeps
-/// the canvas, density and typography.
+/// These are host concerns, not grammar: the same names and rules are used by
+/// the Nushell plugin (`charton::delivery`), so moving a command between the two
+/// front-ends keeps the canvas, density, typography and destination.
 #[derive(Debug, Args)]
 pub struct OutputArgs {
-    /// Output file: .svg, .png or .pdf, or `-` for stdout.
+    /// Output file: .svg, .png or .pdf.
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
 
@@ -86,23 +95,20 @@ pub struct OutputArgs {
     #[arg(long)]
     pub force: bool,
 
-    /// Draw the chart in the terminal (the default when stdout is a terminal).
+    /// Write the chart to stdout instead of drawing it (SVG; see --png).
+    #[arg(long)]
+    pub raw: bool,
+
+    /// With --raw, write PNG bytes instead of SVG text.
+    #[arg(long)]
+    pub png: bool,
+
+    /// Also draw the chart in the terminal (the default when stdout is one).
     ///
-    /// With `--output`, the file is written first and the chart is then drawn.
+    /// The renderer is a per-machine setting: CHARTON_INLINE_STYLE picks
+    /// text (default), kitty, iterm2, sixel or halfblock.
     #[arg(long)]
     pub inline: bool,
-
-    /// Never draw inline, even when stdout is a terminal.
-    #[arg(long)]
-    pub no_inline: bool,
-
-    /// Inline renderer: halfblock | iterm2 | kitty | sixel (implies --inline).
-    #[arg(long, value_name = "STYLE")]
-    pub inline_style: Option<String>,
-
-    /// Draw inline even when stdout is not a terminal (implies --inline).
-    #[arg(long)]
-    pub force_inline: bool,
 
     /// Pixel width of the rendered chart.
     #[arg(long, value_name = "PIXELS")]

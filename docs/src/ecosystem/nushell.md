@@ -101,11 +101,11 @@ reference, config keys, inline protocols, troubleshooting and compatibility — 
 the [plugin README](https://github.com/wangjiawen2013/charton/blob/main/nu_plugin_charton/README.md).
 This chapter is the design behind it.
 
-> **First chart looks blurry?** Nothing is wrong. With no `inline_style`
-> configured the plugin uses the universal `halfblock` renderer, which works on
-> every terminal but is soft. Set the protocol once in
-> `$env.config.plugins.charton` (`iterm2`, `kitty`, or `sixel`) for sharp
-> bitmap output.
+> **Renderers.** The default draws on the character grid, so it needs nothing
+> from the terminal and works everywhere — labels are real characters, marks are
+> blocks and braille. A terminal that implements Kitty, iTerm2 or Sixel gets a
+> real bitmap when `inline_style` names it, once, in
+> `$env.config.plugins.charton`.
 
 The plugin is built around four levels, from "just draw my rows" to writing a
 full recipe: **marks** (geometry primitives and statistical atoms),

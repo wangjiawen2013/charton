@@ -107,22 +107,23 @@ The short version:
   FeatureCollection) is loaded for a `polygon` mark under `charton.coord: geo`.
 - Output is chosen by extension: `.svg`, `.png`, `.pdf`. `-o` writes that file;
   without `-o`, a terminal draws the chart inline and a pipe writes the default
-  `chart.svg`; `-o -` writes an SVG to stdout; `--force` overwrites.
-- Diagnostics go to stderr, artifacts to stdout. `-o -` pipes cleanly.
+  `chart.svg`; `--raw` writes the chart to stdout (PNG bytes with `--png`);
+  `--force` overwrites.
+- Diagnostics go to stderr, artifacts to stdout. `--raw` pipes cleanly.
 
-A chart stays in the terminal by default when stdout is a terminal. The Nushell
-plugin makes the same choice, and both front-ends share the canvas and
-typography: 800x600 with font scale 1.5, fitted to the terminal's pixel area for
-bitmap protocols. `--no-inline` forces the file behavior in an interactive
-shell; `--inline` and `--inline-style halfblock|iterm2|kitty|sixel` make the
-choice explicit (`halfblock`, the universal truecolor fallback, is the default).
-`-o` still works alongside inline rendering, so a single command can save a PNG
-and show the chart. `--force-inline` is the override for a pipe or a redirect,
-and `CHARTON_INLINE_STYLE` sets the protocol when the flag is omitted.
+A chart stays in the terminal by default when stdout is a terminal, drawn by a
+renderer that asks nothing of it: `text` writes block fills, box-drawing rules,
+braille line art and the labels' own characters. `kitty`, `iterm2` and `sixel`
+are sharper where a terminal implements them. The renderer is a per-machine
+setting: `CHARTON_INLINE_STYLE` (`inline_style` in the plugin's config).
 
-The Nushell plugin uses the same encoders and the same `charton::terminal`
-presentation policy, so the two front-ends draw the same chart and the same
-frame.
+The chart is drawn in 24-bit colour on the terminal's own background: `COLORFGBG`
+picks light or dark, drawing inline assumes dark when it is silent, and a saved
+file assumes light. The Nushell plugin resolves delivery the same way
+(`charton::delivery`) and draws through `charton::terminal`, so both front-ends
+share the canvas, the typography (800x600 at font scale 1.5) and the cursor
+frame. `-o` saves a file and draws nothing; `--inline` draws the chart, and
+composes with `-o`.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
 

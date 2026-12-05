@@ -410,7 +410,9 @@ mod tests {
             hint_for_flag("--geojson").is_some_and(|hint| hint.contains("`INPUT`")),
             "--geojson has a shell spelling, and the hint must give it"
         );
-        assert!(hint_for_flag("--raw").is_some());
+        // Delivery flags now exist on both sides, so neither is a gap.
+        assert_eq!(hint_for_flag("--raw"), None);
+        assert_eq!(hint_for_flag("--png"), None);
         // A flag `plot` has is a typo, not a front-end gap: clap's own message
         // is the better one.
         assert_eq!(hint_for_flag("--stack"), None);

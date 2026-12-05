@@ -8,9 +8,9 @@
 //!     width: 1000
 //!     height: 700
 //!     scale: 1.0          # output pixels = width × scale (1.0 = WYSIWYG)
-//!     cell_width: 9       # terminal cell size in device px (inline fitting)
+//!     cell_width: 9       # terminal cell size in device px (bitmap fitting)
 //!     cell_height: 20
-//!     inline_style: kitty        # halfblock (default) | iterm2 | kitty | sixel
+//!     inline_style: kitty        # text (default) | halfblock | iterm2 | kitty | sixel
 //!     grid: true
 //!     palette: tab10            # or a list like ["#333" "#6fc481" "red"]
 //!     legend: bottom            # left | right | top | bottom | none
