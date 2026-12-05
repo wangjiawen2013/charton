@@ -60,7 +60,7 @@ charton plot --help      # every flag, with its value range
 ```sh
 charton plot assets/data.csv --mark point -x a -y b -o scatter.svg   # save a file
 charton plot assets/data.csv --mark point -x a -y b                  # draw in this terminal
-charton plot assets/data.csv --mark point -x a -y b --raw | rsvg-convert -o scatter.png
+charton plot assets/data.csv --mark point -x a -y b --raw | head -n 3
 ```
 
 Four rules explain everything else:
