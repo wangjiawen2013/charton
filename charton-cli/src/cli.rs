@@ -24,15 +24,16 @@
 //! `charton::delivery`):
 //!
 //! - `-o FILE` saves a copy, and nothing else;
-//! - `--inline` draws the chart in the terminal (the default when stdout is one,
-//!   and the only way to draw into a redirect);
+//! - `--inline [STYLE]` draws the chart in the terminal (the default when
+//!   stdout is one, and the only way to draw into a redirect); naming a style
+//!   chooses the renderer for this command;
 //! - `--raw` writes the chart to stdout instead, with `--png` choosing PNG
 //!   bytes.
 //!
 //! With no flag at all, a terminal shows the chart and a pipe writes
-//! `chart.svg`. The *renderer* is a per-machine setting, not a per-command one:
-//! `CHARTON_INLINE_STYLE` picks it, and the text renderer — which needs nothing
-//! from the terminal — is the default.
+//! `chart.svg`. Without a style on the command line, the renderer comes from
+//! `CHARTON_INLINE_STYLE`; the text renderer — which needs nothing from the
+//! terminal — is the default.
 
 use std::path::PathBuf;
 
@@ -103,12 +104,14 @@ pub struct OutputArgs {
     #[arg(long)]
     pub png: bool,
 
-    /// Also draw the chart in the terminal (the default when stdout is one).
+    /// Draw the chart in the terminal, optionally choosing the renderer.
     ///
-    /// The renderer is a per-machine setting: CHARTON_INLINE_STYLE picks
-    /// text (default), kitty, iterm2, sixel or halfblock.
-    #[arg(long)]
-    pub inline: bool,
+    /// Bare `--inline` uses CHARTON_INLINE_STYLE, or text when it is unset.
+    /// `--inline kitty` and `--inline halfblock` choose one for this command:
+    /// text, halfblock, kitty, iterm2 or sixel. The renderer follows a space;
+    /// the `--inline=STYLE` spelling is not accepted.
+    #[arg(long, value_name = "STYLE", num_args = 0..=1)]
+    pub inline: Option<Option<String>>,
 
     /// Pixel width of the rendered chart.
     #[arg(long, value_name = "PIXELS")]

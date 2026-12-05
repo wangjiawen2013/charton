@@ -23,7 +23,9 @@
 //! an 80×24 terminal resolves 160×96 positions for line art while its labels
 //! remain printable text. Colour is 24-bit ANSI foreground
 //! (`ESC[38;2;r;g;bm`), emitted only when it changes, so a whole chart costs a
-//! few kilobytes.
+//! few kilobytes. Ink that must follow the screen — labels, axes and the default
+//! mark colour — is the terminal's own default foreground instead, so a chart
+//! reads on both a light and a dark background.
 //!
 //! Enabled by the `terminal` feature.
 //!
@@ -139,6 +141,17 @@ pub struct TerminalBackend {
     /// translucent mark keeps the appearance it has in the vector output.
     backdrop: Rgb,
 
+    /// Colours drawn with the terminal's own foreground instead of an explicit
+    /// RGB value.
+    ///
+    /// The chart's ink — labels, axes and a mark left at the default colour —
+    /// must contrast with the terminal's background, and the terminal already
+    /// guarantees that its foreground does. Painting those cells with the
+    /// terminal's default foreground is therefore the one way to be readable on
+    /// both a light and a dark screen without asking which one it is. Series
+    /// colours, grids and fills keep their own RGB.
+    terminal_ink: Vec<Rgb>,
+
     /// Open scopes, innermost last.
     scopes: Vec<Scope>,
 }
@@ -164,11 +177,35 @@ impl TerminalBackend {
             rules: vec![None; cols * rows],
             dots: vec![None; cols * rows],
             backdrop,
+            terminal_ink: Vec::new(),
             scopes: vec![Scope {
                 clip: None,
                 grid: false,
                 axis_text: false,
             }],
+        }
+    }
+
+    /// Draw the colours in `colors` with the terminal's own foreground.
+    ///
+    /// The caller passes the theme's ink colours and the default mark colour:
+    /// those are the cells that must follow the screen rather than a preset.
+    /// A colour that is not listed keeps its explicit RGB value.
+    #[must_use]
+    pub(crate) fn with_terminal_ink(
+        mut self,
+        colors: impl IntoIterator<Item = (u8, u8, u8)>,
+    ) -> Self {
+        self.terminal_ink.extend(colors);
+        self
+    }
+
+    /// The RGB to emit, or `None` for the terminal's default foreground.
+    fn ink(&self, rgb: Rgb) -> Option<Rgb> {
+        if self.terminal_ink.contains(&rgb) {
+            None
+        } else {
+            Some(rgb)
         }
     }
 
@@ -182,7 +219,9 @@ impl TerminalBackend {
         for row in 0..self.rows {
             // The colour is re-emitted only when it changes, which is what keeps
             // the payload small: a row of one colour costs one sequence.
-            let mut current: Option<(Rgb, bool)> = None;
+            // `None` means the terminal's default foreground, which needs no
+            // colour sequence at all.
+            let mut current: Option<(Option<Rgb>, bool)> = None;
             for col in 0..self.cols {
                 let idx = row * self.cols + col;
                 let cell = self.glyphs[idx]
@@ -213,13 +252,18 @@ impl TerminalBackend {
                     // this cell, so it must emit nothing at all.
                     Some(('\0', _, _)) => {}
                     Some((ch, rgb, bold)) => {
-                        if current != Some((rgb, bold)) {
+                        let ink = self.ink(rgb);
+                        if current != Some((ink, bold)) {
+                            // RESET also restores the default foreground, so a
+                            // cell drawn as ink needs no colour sequence.
                             out.push_str(RESET);
                             if bold {
                                 out.push_str(BOLD);
                             }
-                            push_color(&mut out, rgb);
-                            current = Some((rgb, bold));
+                            if let Some(rgb) = ink {
+                                push_color(&mut out, rgb);
+                            }
+                            current = Some((ink, bold));
                         }
                         out.push(ch);
                     }
@@ -1400,6 +1444,30 @@ mod tests {
         let mut backend = backend();
         backend.draw_text(text(0.0, 0.0, "Jan")).unwrap();
         assert_eq!(plain(&backend)[0], "Jan");
+    }
+
+    #[test]
+    fn registered_ink_uses_the_terminals_default_foreground() {
+        // A black label and a black mark are the default ink of the light theme;
+        // the terminal's own foreground is what contrasts with its background,
+        // whichever that is. The registered colour must cost no RGB sequence.
+        let mut backend = backend().with_terminal_ink([(0, 0, 0)]);
+        backend.draw_text(text(0.0, 0.0, "Jan")).unwrap();
+        backend.draw_rect(rect(0.0, 20.0, 10.0, 20.0, SingleColor::new("black")));
+        let rendered = backend.render();
+        assert!(!rendered.contains("\x1b[38;2;0;0;0m"), "{rendered:?}");
+        assert_eq!(plain(&backend)[0], "Jan");
+        assert_eq!(plain(&backend)[1], "█");
+    }
+
+    #[test]
+    fn an_unregistered_colour_keeps_its_rgb_value() {
+        let mut backend = backend().with_terminal_ink([(255, 255, 255)]);
+        backend.draw_text(text(0.0, 0.0, "Jan")).unwrap();
+        assert!(
+            backend.render().contains("\x1b[38;2;0;0;0m"),
+            "only the registered ink is replaced"
+        );
     }
 
     #[test]

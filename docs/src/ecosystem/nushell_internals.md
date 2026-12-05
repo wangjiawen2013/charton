@@ -64,12 +64,13 @@ renderer that puts two colours in a cell — it is a transport for the raster
 backend's PNG, not a backend of its own, which is why the trade between it and
 `text` is documented with the backends rather than here.
 
-The renderer is a property of the terminal, not of a command, so it is set once
-per machine — `CHARTON_INLINE_STYLE`, or `inline_style` in
-`$env.config.plugins.charton` — and `--inline` only says whether to use it.
-Precedence is env > config > `text`:
+The renderer can be named for one command (`--inline kitty`, with a space), and
+the environment or config supplies the default used when `--inline` names no
+style. Precedence is `--inline STYLE` > `CHARTON_INLINE_STYLE` >
+`inline_style` > `text`:
 
 ```nu
+open assets/data.csv | charton point -x a -y b --inline kitty
 $env.config.plugins.charton = { inline_style: kitty }
 ```
 

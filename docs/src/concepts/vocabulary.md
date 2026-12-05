@@ -266,7 +266,7 @@ The medium, not the grammar: canvas, density, and how the terminal shows the res
 | `--height` | value | yes | yes | — | all |  |
 | `--scale` | value | yes | yes | — | all | Raster density |
 | `--font-scale` | value | yes | yes | — | all |  |
-| `--inline` | switch | yes | yes | — | all | Draw in the terminal as well; the renderer is `CHARTON_INLINE_STYLE` / `inline_style` |
+| `--inline` | switch | yes | yes | — | all | Draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` / `inline_style` decides |
 | `--raw` | switch | yes | yes | — | all | The chart is written to stdout instead of drawn |
 | `--png` | switch | yes | yes | — | all | With `--raw`, PNG bytes instead of SVG text |
 <!-- END FRONTEND-COVERAGE -->

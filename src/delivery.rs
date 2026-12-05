@@ -18,10 +18,9 @@
 //! front-end, so the two cannot disagree about which combinations are legal or
 //! which message explains them.
 //!
-//! The *renderer* is not part of this decision. It is a property of the terminal
-//! — a person sets it once per machine, in `CHARTON_INLINE_STYLE` or the plugin's
-//! config — so it arrives here already resolved, and `--inline` only says
-//! whether to use it.
+//! The *renderer* is not part of this decision. It arrives here already
+//! resolved — from a front-end's `--inline STYLE`, `CHARTON_INLINE_STYLE`, or a
+//! config default — so `--inline` only says whether to use it.
 //!
 //! Enabled by the same feature as [`crate::terminal`].
 

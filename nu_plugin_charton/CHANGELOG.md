@@ -42,8 +42,9 @@ built against; that is not implied by the version number.
   one purpose, a cell that carries two colours.
 - **Three delivery flags instead of five.** `--inline-style`, `--no-inline` and
   `--force-inline` are gone: `-o` saves a file and draws nothing, `--inline`
-  draws the chart (and composes with `-o`), and the renderer comes from
-  `inline_style` in config or `CHARTON_INLINE_STYLE`.
+  draws the chart (and composes with `-o`), and `--inline STYLE` chooses the
+  renderer for one command. Without a style, `inline_style` in config or
+  `CHARTON_INLINE_STYLE` supplies the default.
 
 ## [0.9.2] - 2026-11-29
 

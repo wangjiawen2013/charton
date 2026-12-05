@@ -32,6 +32,19 @@ fn main() -> ExitCode {
         eprintln!("  please report it at https://github.com/wangjiawen2013/charton/issues");
     }));
 
+    // `--inline STYLE` takes its value after a space, in this binary and in the
+    // Nushell plugin. Clap would also accept `--inline=STYLE`; that second
+    // spelling is deliberately refused so the two front-ends stay one command.
+    if let Some(arg) =
+        std::env::args_os().find(|arg| arg.to_string_lossy().starts_with("--inline="))
+    {
+        eprintln!(
+            "charton: write `--inline STYLE` with a space, not `{}`",
+            arg.to_string_lossy()
+        );
+        return Exit::Usage.code();
+    }
+
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => return usage(error),

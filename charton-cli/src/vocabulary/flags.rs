@@ -730,7 +730,7 @@ pub const FLAGS: &[Flag] = &[
         kind: Kind::Switch,
         plot: true,
         plugin: true,
-        note: "draw in the terminal as well; the renderer is `CHARTON_INLINE_STYLE` / `inline_style`",
+        note: "draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` / `inline_style` decides",
         ..Flag::BARE
     },
     Flag {

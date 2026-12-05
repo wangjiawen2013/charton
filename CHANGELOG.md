@@ -63,6 +63,13 @@ predate this file.
 
 ### Fixed
 
+- **A terminal chart is readable on a light and a dark background.** The text
+  renderer now draws the theme's ink — labels, axes and a mark left at its
+  default colour — with the terminal's own foreground instead of the preset's
+  fixed RGB. The terminal guarantees that this foreground contrasts with its
+  background, so the previous failure mode (light text and black points on a
+  white screen, or the reverse) cannot occur. Series colours, grids and fills
+  keep their theme colours; `COLORFGBG` still chooses the light or dark palette.
 - **The channel requirements are the builder's, not a later surprise.** A
   `bar` needs a categorical `x` and an `errorbar` without `y2` summarises each
   `x` group (so its `x` must be categorical too); both are reported as
@@ -81,6 +88,13 @@ predate this file.
 
 ### Changed
 
+- **`--inline` can name its renderer for one command, in both front-ends.**
+  `--inline kitty`, `--inline halfblock`, `--inline iterm2`, `--inline sixel`
+  and `--inline text` choose the protocol without setting an environment
+  variable. The style follows a space; `--inline=style` is not accepted. Bare
+  `--inline` still uses `CHARTON_INLINE_STYLE`, then `text` (the plugin also
+  reads `inline_style` from its config). The environment/config value is only
+  the default for commands that name no style.
 - **The default terminal renderer is `text`, not `halfblock`.** Half-block art
   was the default because it always worked, but it downsamples a whole chart
   into one sample per cell: at 75×28 cells a 19.5px tick label ends up 0.65 of a

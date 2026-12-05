@@ -290,6 +290,11 @@ fn render_signature() -> Signature {
             SyntaxShape::String,
             "Chart document to draw: a path; omit it to read the document from the pipeline",
         )
+        .optional(
+            "inline-style",
+            SyntaxShape::String,
+            "Renderer after --inline: text | halfblock | iterm2 | kitty | sixel",
+        )
         .named(
             "output",
             SyntaxShape::String,
@@ -328,8 +333,13 @@ fn render_signature() -> Signature {
         .switch("png", "With --raw, return PNG bytes instead of SVG", None)
         .switch(
             "inline",
-            "Draw in the terminal as well; the renderer is `inline_style` in config",
+            "Draw in the terminal as well; optionally name the renderer after it: --inline kitty",
             None,
+        )
+        .optional(
+            "inline-style",
+            SyntaxShape::String,
+            "Renderer after --inline: text | halfblock | iterm2 | kitty | sixel",
         )
         .input_output_type(Type::Any, Type::Any)
 }
@@ -534,8 +544,13 @@ fn base_signature(name: &str) -> Signature {
         .switch("png", "With --raw, return PNG bytes instead of SVG", None)
         .switch(
             "inline",
-            "Draw in the terminal as well; the renderer is `inline_style` in config",
+            "Draw in the terminal as well; optionally name the renderer after it: --inline kitty",
             None,
+        )
+        .optional(
+            "inline-style",
+            SyntaxShape::String,
+            "Renderer after --inline: text | halfblock | iterm2 | kitty | sixel",
         )
         .named(
             "layer",
@@ -1012,7 +1027,9 @@ pub(crate) fn run_chart(
     };
     let density_cumulative = call.has_flag("cumulative")?;
     let density_counts = call.has_flag("counts")?;
-    let mut delivery = DeliveryOptions::from_call(engine, call, &cfg, span)?;
+    let inline_style = inline_style_token(call, span)?;
+    let mut delivery =
+        DeliveryOptions::from_call(engine, call, &cfg, span, inline_style.as_deref())?;
 
     let palette = match &cfg.palette {
         Some(p) => Some(
@@ -1167,6 +1184,77 @@ pub(crate) fn run_chart(
 /// is decided by `charton::delivery`, which the CLI runs as well, so the two
 /// front-ends cannot disagree about what `-o`, `--raw` and `--inline`
 /// mean.
+/// The renderer named after `--inline` on a mark command.
+///
+/// Nushell has no optional flag values, so the renderer occupies one optional
+/// positional slot: `--inline kitty` is the switch plus the token `kitty`.
+/// A renderer without `--inline` is refused instead of silently ignored.
+fn inline_style_token(call: &EvaluatedCall, span: Span) -> Result<Option<String>, LabeledError> {
+    let style = call.opt::<String>(0)?;
+    match (call.has_flag("inline")?, style) {
+        (true, style) => Ok(style),
+        (false, Some(_)) => Err(LabeledError::new("A renderer needs --inline")
+            .with_label("write `--inline kitty`, not just `kitty`", span)),
+        (false, None) => Ok(None),
+    }
+}
+
+/// The optional document and renderer of `charton render`.
+///
+/// The signature gives the document one optional positional slot and the
+/// renderer another, so `charton render chart.json --inline kitty` and
+/// `open chart.json | charton render --inline kitty` both work. When only one
+/// token is present, a known renderer name is the renderer (no document path)
+/// and anything else is the document.
+fn render_positionals(
+    call: &EvaluatedCall,
+    span: Span,
+) -> Result<(Option<String>, Option<String>), LabeledError> {
+    let has_inline = call.has_flag("inline")?;
+    let tokens: Vec<String> = call
+        .positional
+        .iter()
+        .filter_map(|value| value.as_str().ok().map(str::to_owned))
+        .collect();
+
+    match tokens.as_slice() {
+        [] => Ok((None, None)),
+        [token] => {
+            if has_inline && InlineStyle::parse(token).is_ok() {
+                Ok((None, Some(token.clone())))
+            } else {
+                Ok((Some(token.clone()), None))
+            }
+        }
+        [first, second] => {
+            if !has_inline {
+                return Err(
+                    LabeledError::new("Only one document path may be given").with_label(
+                        "a second positional argument follows `--inline` and names a renderer",
+                        span,
+                    ),
+                );
+            }
+            // The usual order is document then renderer; a renderer first also
+            // works, because a token that is not a known renderer is the path.
+            let style_index = if InlineStyle::parse(second).is_ok() {
+                1
+            } else if InlineStyle::parse(first).is_ok() {
+                0
+            } else {
+                1
+            };
+            let spec = if style_index == 0 { second } else { first };
+            let style = if style_index == 0 { first } else { second };
+            Ok((Some(spec.clone()), Some(style.clone())))
+        }
+        _ => Err(LabeledError::new("Too many arguments").with_label(
+            "expected a document path and, after `--inline`, a renderer",
+            span,
+        )),
+    }
+}
+
 struct DeliveryOptions {
     plan: Plan,
     /// Canvas, density, typography and terminal cell size. One definition is
@@ -1196,15 +1284,16 @@ impl DeliveryOptions {
         call: &EvaluatedCall,
         cfg: &Config,
         span: Span,
+        inline_style: Option<&str>,
     ) -> Result<Self, LabeledError> {
         let scale_flag = call.get_flag::<f64>("scale")?;
-        // There is deliberately no terminal-brand detection: the text renderer
-        // needs nothing from the terminal, and the bitmap protocols are not
-        // discoverable portably. The renderer is therefore a per-machine
-        // setting, not a per-command one, so it comes from the environment or
-        // the config — never from the command line.
-        let named = std::env::var("CHARTON_INLINE_STYLE")
-            .ok()
+        // The command line wins for one command; the environment and the config
+        // are the per-machine defaults. There is deliberately no terminal-brand
+        // detection: the text renderer needs nothing from the terminal, and the
+        // bitmap protocols are not discoverable portably.
+        let named = inline_style
+            .map(str::to_owned)
+            .or_else(|| std::env::var("CHARTON_INLINE_STYLE").ok())
             .or_else(|| cfg.inline_style.clone());
         let renderer = match named.as_deref() {
             Some(name) => InlineStyle::parse(name)
@@ -1349,12 +1438,14 @@ fn run_render(
     let span = call.head;
     let cfg = Config::load(engine)
         .map_err(|e| LabeledError::new("Invalid charton config").with_label(e, span))?;
-    let mut delivery = DeliveryOptions::from_call(engine, call, &cfg, span)?;
+    let (document, inline_style) = render_positionals(call, span)?;
+    let mut delivery =
+        DeliveryOptions::from_call(engine, call, &cfg, span, inline_style.as_deref())?;
 
     let values: Vec<Value> = input.into_iter().collect();
-    let document_path = call
-        .opt::<String>(0)?
-        .map(|path| resolve_path(engine, &path))
+    let document_path = document
+        .as_deref()
+        .map(|path| resolve_path(engine, path))
         .transpose()?;
     let (mut document, table) = match document_path.as_ref() {
         Some(path) => {
@@ -5035,6 +5126,48 @@ mod tests {
         let out = run_on(table(), &format!("charton render '{arg}'"))?;
         let _ = std::fs::remove_file(&path);
         assert!(out.as_str()?.trim_start().starts_with("<svg"));
+        Ok(())
+    }
+
+    /// `--inline` takes the renderer as the next token, in the plugin as in the
+    /// CLI. A renderer without `--inline` is a mistake, not a silent default.
+    #[test]
+    fn inline_takes_the_renderer_after_a_space() {
+        assert!(run("charton bar -x species -y petal_length --inline text").is_ok());
+        assert!(run("charton bar -x species -y petal_length --inline nope").is_err());
+        assert!(
+            run("charton bar -x species -y petal_length --inline=kitty").is_err(),
+            "the renderer follows a space, not equals"
+        );
+        assert!(
+            run("charton bar -x species -y petal_length kitty").is_err(),
+            "a renderer needs --inline"
+        );
+    }
+
+    /// `charton render` accepts the same `--inline STYLE` shape, with or without
+    /// a document path, because both the file and the renderer are positional
+    /// tokens in the signature.
+    #[test]
+    fn render_takes_the_inline_renderer_after_a_space() -> Result<(), ShellError> {
+        let path = std::env::temp_dir().join("charton_test_render_inline.json");
+        std::fs::write(
+            &path,
+            r#"{
+                "mark": "point",
+                "encoding": {
+                    "x": { "field": "species" },
+                    "y": { "field": "petal_length" }
+                }
+            }"#,
+        )
+        .expect("the document is written");
+        let arg = path.to_string_lossy().replace('\\', "/");
+        assert!(
+            run_on(table(), &format!("charton render '{arg}' --inline text")).is_ok(),
+            "the document and the renderer are both positional"
+        );
+        let _ = std::fs::remove_file(&path);
         Ok(())
     }
 

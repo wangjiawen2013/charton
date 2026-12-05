@@ -2,15 +2,14 @@
 //!
 //! The delivery policy has already decided *whether* to draw (see
 //! [`crate::commands::Delivery`]); this module only renders into a terminal it
-//! has been told to use. It resolves which renderer to use — `CHARTON_INLINE_STYLE`,
-//! else the text renderer — and hands the chart to
+//! has been told to use. It resolves which renderer to use — `--inline STYLE`,
+//! else `CHARTON_INLINE_STYLE`, else the text renderer — and hands the chart to
 //! [`charton::terminal::frame_for_chart`], which is shared with the Nushell
 //! plugin so the two front-ends cannot draw the same chart differently.
 //!
-//! The renderer is not a flag: which protocol a terminal implements is a
-//! property of the terminal, so it is chosen once per machine and every
-//! `charton` call uses it. That keeps the flag surface the same in both
-//! front-ends.
+//! A style named on the command line is for that one command; the environment is
+//! the per-machine default. The text renderer is the fallback because it needs
+//! nothing from the terminal.
 
 use std::io::Write;
 
@@ -19,12 +18,18 @@ use charton::terminal::{self, FALLBACK_COLS, FALLBACK_ROWS, InlineStyle, Present
 
 use crate::errors::CliError;
 
-/// Resolve the renderer from `CHARTON_INLINE_STYLE`, then the text renderer.
+/// Resolve the renderer from `--inline STYLE`, then `CHARTON_INLINE_STYLE`,
+/// then the text renderer.
 ///
 /// # Errors
 ///
-/// Fails when the environment names a style this build does not have.
-pub fn renderer() -> Result<InlineStyle, CliError> {
+/// Fails when the command line or the environment names a style this build does
+/// not have.
+pub fn renderer(named: Option<&str>) -> Result<InlineStyle, CliError> {
+    if let Some(named) = named {
+        return InlineStyle::parse(named)
+            .map_err(|error| CliError::usage(format!("{error} (from --inline)")));
+    }
     let Some(named) = std::env::var("CHARTON_INLINE_STYLE").ok() else {
         return Ok(InlineStyle::default());
     };

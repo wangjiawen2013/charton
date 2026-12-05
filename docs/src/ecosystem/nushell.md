@@ -104,8 +104,8 @@ This chapter is the design behind it.
 > **Renderers.** The default draws on the character grid, so it needs nothing
 > from the terminal and works everywhere — labels are real characters, marks are
 > blocks and braille. A terminal that implements Kitty, iTerm2 or Sixel gets a
-> real bitmap when `inline_style` names it, once, in
-> `$env.config.plugins.charton`.
+> real bitmap when the command names it (`--inline kitty`) or when
+> `inline_style` sets the default in `$env.config.plugins.charton`.
 
 The plugin is built around four levels, from "just draw my rows" to writing a
 full recipe: **marks** (geometry primitives and statistical atoms),
@@ -150,8 +150,8 @@ you commit, review in a diff, and hand to an agent — and the CLI's
 ## Configuration
 
 Defaults live in `$env.config.plugins.charton`; flags win over config, and
-config wins over built-in defaults. `CHARTON_INLINE_STYLE` sits between the
-flag and config for the inline renderer. The
+config wins over built-in defaults. For the inline renderer the order is
+`--inline STYLE` > `CHARTON_INLINE_STYLE` > `inline_style` > `text`. The
 [plugin README](https://github.com/wangjiawen2013/charton/blob/main/nu_plugin_charton/README.md#configuration)
 lists every key, its default, and the one knob that is deliberately not a key
 (tick density). [Nushell Plugin Internals](nushell_internals.md) explains the

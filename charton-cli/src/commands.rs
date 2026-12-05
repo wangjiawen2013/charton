@@ -123,8 +123,8 @@ impl Delivery {
             output: args.output.clone(),
             raw: args.raw,
             png: args.png,
-            inline: args.inline,
-            renderer: inline::renderer()?,
+            inline: args.inline.is_some(),
+            renderer: inline::renderer(args.inline.as_ref().and_then(|style| style.as_deref()))?,
             stdout_is_terminal: std::io::stdout().is_terminal(),
             stdout_reserved,
         }

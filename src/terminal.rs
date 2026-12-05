@@ -200,11 +200,11 @@ pub fn theme_mode_from_environment() -> ThemeMode {
 
 /// The theme to draw with when the chart is going to a terminal.
 ///
-/// A terminal chart is text: it is painted in the theme's own colours and the
-/// renderer never paints the background, so a dark screen needs the dark
-/// preset's light text. Most terminals are dark, and `COLORFGBG` is absent on
-/// plenty of them (Windows Terminal, VS Code, most GUI emulators), so the silent
-/// case is dark.
+/// A terminal chart never paints its background, and its ink (labels, axes and
+/// the default mark colour) follows the terminal's own foreground, so the preset
+/// mostly chooses the series palette and the grid. Most terminals are dark, and
+/// `COLORFGBG` is absent on plenty of them (Windows Terminal, VS Code, most GUI
+/// emulators), so the silent case is dark.
 pub fn theme_mode_for_terminal() -> ThemeMode {
     detect_theme_mode(ThemeMode::Dark)
 }

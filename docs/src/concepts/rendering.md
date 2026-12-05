@@ -229,7 +229,11 @@ nearest thing a grid can show.
 
 Colour is 24-bit ANSI foreground (`ESC[38;2;r;g;bm`), emitted only when it
 changes, so an 80×24 chart costs a few kilobytes instead of the hundreds a
-bitmap transport costs.
+bitmap transport costs. Ink that must follow the screen rather than a preset —
+the theme's labels, axes and the default mark colour — is emitted as the
+terminal's default foreground instead, which is the one ink guaranteed to
+contrast with the terminal's own background. Series, grids and fills keep their
+explicit RGB values.
 
 ### Two ways to colour a cell: `text` versus `halfblock`
 
@@ -282,5 +286,6 @@ to the backend:
   by both front-ends.
 
 The renderer is a property of the machine, not of a command: `CHARTON_INLINE_STYLE`
-(or `inline_style` in the plugin's config), with `--inline` deciding only whether
-to draw. See [The Command Line](../getting_started/cli.md) for the CLI surface.
+(or `inline_style` in the plugin's config) is the default, with `--inline STYLE`
+choosing one for a single command and `--inline` alone only deciding whether to
+draw. See [The Command Line](../getting_started/cli.md) for the CLI surface.

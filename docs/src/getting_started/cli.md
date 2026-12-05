@@ -114,18 +114,19 @@ The short version:
 A chart stays in the terminal by default when stdout is a terminal, drawn by a
 renderer that asks nothing of it: `text` writes block fills, box-drawing rules,
 braille line art and the labels' own characters. `kitty`, `iterm2` and `sixel`
-are sharper where a terminal implements them. The renderer is a per-machine
-setting: `CHARTON_INLINE_STYLE` (`inline_style` in the plugin's config). How
-`text` maps each primitive to characters, and what it trades away for that, is
-in [Rendering Backends](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
+are sharper where a terminal implements them. A style after `--inline` chooses
+the renderer for one command (`--inline kitty`); bare `--inline` uses
+`CHARTON_INLINE_STYLE`, and `text` when neither names a style. How `text` maps
+each primitive to characters, and what it trades away for that, is in
+[Rendering Backends](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
 
-The chart is drawn in 24-bit colour on the terminal's own background: `COLORFGBG`
-picks light or dark, drawing inline assumes dark when it is silent, and a saved
-file assumes light. The Nushell plugin resolves delivery the same way
-(`charton::delivery`) and draws through `charton::terminal`, so both front-ends
-share the canvas, the typography (800x600 at font scale 1.5) and the cursor
-frame. `-o` saves a file and draws nothing; `--inline` draws the chart, and
-composes with `-o`.
+The chart is drawn in 24-bit colour on the terminal's own background: labels,
+axes and a mark left at its default colour use the terminal's own foreground, so
+they read on a light or a dark screen; series keep the theme's palette.
+`COLORFGBG` chooses the light or dark palette when the document names no theme
+(drawing inline assumes dark when it is silent, a saved file assumes light).
+`-o` saves a file and draws nothing; `--inline` draws the chart, and composes
+with `-o`.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
 

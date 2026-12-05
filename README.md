@@ -116,9 +116,10 @@ A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
 It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. A
 terminal is shown the chart, using a renderer that needs nothing from the
 terminal: labels are real characters, marks are blocks and braille. `-o` writes a
-file, `--inline` draws the chart, and `--raw` writes it to stdout. The
-renderer is a per-machine setting: `CHARTON_INLINE_STYLE` picks `text` (default),
-`kitty`, `iterm2`, `sixel`, or `halfblock`.
+file, `--inline` draws the chart, and `--raw` writes it to stdout. `--inline STYLE`
+(or `CHARTON_INLINE_STYLE` for a machine-wide default) picks `text`
+(default), `kitty`, `iterm2`, `sixel`, or `halfblock`; labels and default marks
+use the terminal's own foreground, so they read on a light or a dark screen.
 
 How to install it (a prebuilt binary for Linux x64, Windows x64 and Apple Silicon,
 or `cargo install charton-cli`) and the full flag reference are in the

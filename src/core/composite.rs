@@ -1737,9 +1737,30 @@ impl LayeredChart {
 
         let [r, g, b, _] = chart.theme.background_color.rgba();
         let backdrop = crate::render::backend::terminal::backdrop([r, g, b]);
+        // The terminal's own foreground is the only ink guaranteed to contrast
+        // with its background. Theme text, axes and the default mark colour are
+        // therefore emitted as the default foreground; series colours and grid
+        // lines keep their RGB values.
+        let black = crate::visual::color::SingleColor::new("black");
+        let ink = [
+            chart.theme.title_color,
+            chart.theme.label_color,
+            chart.theme.tick_label_color,
+            chart.theme.legend_title_color,
+            chart.theme.legend_label_color,
+            chart.theme.facet_label_color,
+            chart.theme.axes_color,
+            chart.theme.tick_color,
+            black,
+        ]
+        .map(|color| {
+            let [r, g, b, _] = color.rgba();
+            crate::render::backend::terminal::backdrop([r, g, b])
+        });
         let mut backend = crate::render::backend::terminal::TerminalBackend::new(
             cols, rows, width, height, backdrop,
-        );
+        )
+        .with_terminal_ink(ink);
         chart.render(&mut backend)?;
         Ok(backend.render())
     }

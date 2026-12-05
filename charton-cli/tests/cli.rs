@@ -596,7 +596,13 @@ fn plot_draws_the_chart_in_the_terminal() {
     // characters, not with per-cell blocks of a downsampled bitmap.
     assert!(art.contains('\u{2502}'), "box-drawing rules expected");
     assert!(art.contains("Jan"), "the tick labels are real characters");
-    assert!(art.contains("\x1b[38;2;"), "truecolor expected");
+    // A line without a colour channel is default ink: it must follow the
+    // terminal's foreground rather than be painted as fixed black.
+    assert!(
+        !art.contains("\x1b[38;2;0;0;0m"),
+        "default ink must not be black"
+    );
+    assert!(art.contains("\x1b[0m"), "ANSI framing expected");
     assert!(
         !scratch.join("chart.svg").exists(),
         "drawing inline must not also write the default file"
@@ -679,6 +685,48 @@ fn the_environment_names_the_renderer() {
     );
 
     let output = run_with_env(&scratch, &args, &[("CHARTON_INLINE_STYLE", "nope")]);
+    assert_eq!(code(&output), 2);
+    assert!(
+        stderr(&output).contains("expected text"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn inline_can_name_its_renderer_for_one_command() {
+    let scratch = Scratch::new("inline-style");
+    let input = sales(&scratch);
+    let base = [
+        "plot",
+        input.to_str().unwrap(),
+        "--x",
+        "month",
+        "--y",
+        "revenue",
+    ];
+
+    // The command line wins over the environment for this command.
+    let mut args = base.to_vec();
+    args.extend_from_slice(&["--inline", "iterm2"]);
+    let output = run_with_env(&scratch, &args, &[("CHARTON_INLINE_STYLE", "text")]);
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(
+        stdout(&output).contains("\x1b]1337;File=inline=1"),
+        "`--inline iterm2` must choose iTerm2"
+    );
+
+    // The renderer follows `--inline` with a space; the equals form is not a
+    // second spelling.
+    let mut args = base.to_vec();
+    args.push("--inline=kitty");
+    let output = run(&scratch, &args);
+    assert_eq!(code(&output), 2);
+    assert!(stderr(&output).contains("space"), "{}", stderr(&output));
+
+    let mut args = base.to_vec();
+    args.extend_from_slice(&["--inline", "nope"]);
+    let output = run(&scratch, &args);
     assert_eq!(code(&output), 2);
     assert!(
         stderr(&output).contains("expected text"),

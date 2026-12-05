@@ -71,9 +71,9 @@ context (`nu -c`, redirected output) it returns the SVG text instead.
 
 > **Want a sharper chart?** The default renderer draws on the character grid —
 > labels are real characters, marks are blocks and braille — so it needs nothing
-> from the terminal. If yours implements Kitty, iTerm2 or Sixel, set
-> `inline_style` once in `config.nu` and the plugin hands it a real bitmap — see
-> [Inline rendering](#inline-rendering).
+> from the terminal. If yours implements Kitty, iTerm2 or Sixel, add the protocol
+> to one command (`--inline kitty`) or set `inline_style` once in `config.nu` —
+> see [Inline rendering](#inline-rendering).
 
 ---
 
@@ -532,7 +532,7 @@ These flags are shared by every mark command and by `charton render`.
 | Flag | Meaning |
 |---|---|
 | `-o, --output` | Save a copy to `.svg` or `.png` (relative paths resolve against the shell's directory), and draw nothing |
-| `--inline` | Also draw the chart in the terminal (the default when stdout is a TTY) |
+| `--inline [STYLE]` | Also draw the chart in the terminal (the default when stdout is a TTY). A style after a space chooses the renderer: `--inline kitty` |
 | `--raw` | Return the image instead of drawing it |
 | `--png` | With `--raw`, return PNG bytes instead of an SVG string |
 | `--scale` | Raster pixel scale (default 1.0; also disables inline auto-fit) |
@@ -540,13 +540,19 @@ These flags are shared by every mark command and by `charton render`.
 ## Configuration
 
 Set defaults in `$env.config.plugins.charton`. Flags win over config, and config
-wins over built-in defaults; for the inline renderer, `CHARTON_INLINE_STYLE`
-wins over `inline_style`. Unknown keys warn on stderr, so typos surface.
-Keys accept snake_case or kebab-case, so `inline_style` and `inline-style` are
-the same setting. The built-in defaults — 800x600, font scale 1.5, 9x20 terminal
-cells — are the same ones `charton-cli` uses (and exposes as `--width`,
-`--height`, `--font-scale`, `--scale`); these config keys are how Nushell
-persists overrides.
+wins over built-in defaults. For the inline renderer the order is:
+
+```text
+--inline STYLE > CHARTON_INLINE_STYLE > inline_style in config > text
+```
+
+`--inline STYLE` is the one-off choice; the environment and config only supply
+the default used when `--inline` names no style. Unknown keys warn on stderr, so
+typos surface. Keys accept snake_case or kebab-case, so `inline_style` and
+`inline-style` are the same setting. The built-in defaults — 800x600, font scale
+1.5, 9x20 terminal cells — are the same ones `charton-cli` uses (and exposes as
+`--width`, `--height`, `--font-scale`, `--scale`); these config keys are how
+Nushell persists overrides.
 
 ```nu
 $env.config.plugins.charton = {
@@ -572,7 +578,7 @@ $env.config.plugins.charton = {
 | `width`, `height` | int | Default pixel canvas |
 | `scale` | float | Raster pixel scale; default 1.0 (output = `width × height`), >1 gives a higher-density asset. Disables inline auto-fit |
 | `cell_width`, `cell_height` | int | Assumed terminal cell size in device px; used to fit the bitmap renderers |
-| `inline_style` | string | Inline renderer: `text` (default) / `kitty` / `iterm2` / `sixel` / `halfblock`; set it once per terminal (see [Inline rendering](#inline-rendering)) |
+| `inline_style` | string | Default inline renderer when `--inline` names no style: `text` (default) / `kitty` / `iterm2` / `sixel` / `halfblock` (see [Inline rendering](#inline-rendering)) |
 | `grid` | bool | Show grid lines |
 | `palette` | string \| list | Named palette (`tab10`…`accent`) or explicit colours |
 | `legend` | string | `left` / `right` / `top` / `bottom` / `none` |
@@ -595,9 +601,9 @@ A terminal can only show the bitmap protocols it implements, and there is no
 portable way to ask it which ones those are. So the default renderer needs
 nothing from it at all.
 
-| `inline_style` | Draws with | Notes |
+| Style | Draws with | Notes |
 |---|---|---|
-| `text` | Blocks, rules, braille, real characters | **Default.** Works on any UTF-8 terminal: no protocol, no font, no image decoder. |
+| `text` | Blocks, rules, braille, real characters | Default. Works on any UTF-8 terminal: no protocol, no font, no image decoder. |
 | `kitty` | Kitty graphics protocol (`ESC_G…`) | A real bitmap where supported |
 | `iterm2` | iTerm2 inline images (`OSC 1337`) | A real bitmap where supported |
 | `sixel` | DEC Sixel (`ESC P…q`) | A real bitmap where supported |
@@ -613,13 +619,24 @@ where they work; support varies by version, so check your terminal's
 documentation. `halfblock` is the one renderer that holds two colours in a cell,
 which is what a heatmap or a colour bar needs.
 
-The renderer is set once per machine, not per command.
+The renderer has two sources, with different jobs:
 
-```nu
-$env.config.plugins.charton = { inline_style: iterm2 }
-```
+- `--inline STYLE` chooses it for one command:
 
-Precedence is `CHARTON_INLINE_STYLE` > `inline_style` in config > `text`.
+  ```nu
+  open assets/data.csv | charton point -x a -y b --inline kitty
+  ```
+
+- `CHARTON_INLINE_STYLE` (environment) or `inline_style` (config) supplies the
+  default when `--inline` names no style:
+
+  ```nu
+  $env.config.plugins.charton = { inline_style: iterm2 }
+  ```
+
+The style follows a space, in this plugin as in `charton-cli`; `--inline=kitty`
+is not accepted. Precedence is `--inline STYLE` > `CHARTON_INLINE_STYLE` >
+`inline_style` > `text`.
 
 Inline drawing happens when the plugin is **not** in stdio mode and its `stdout`
 is a TTY, or whenever `--inline` says so. Otherwise it falls back to `-o`,
@@ -635,9 +652,8 @@ The rationale (process model, resolution fitting, protocol versioning) is in
 ### Over SSH
 
 The plugin never inspects terminal environment variables, so nothing about your
-local terminal reaches a remote session: set the protocol for that machine
-explicitly. `CHARTON_INLINE_STYLE` overrides the config value, so it is handy
-for a single session:
+local terminal reaches a remote session: name the protocol explicitly. Use
+`--inline iterm2` for one command, or set the default for the session/machine:
 
 ```nu
 $env.CHARTON_INLINE_STYLE = "iterm2"
@@ -649,8 +665,8 @@ $env.config.plugins.charton = { inline_style: iterm2 }
 
 | Symptom | Try |
 |---|---|
-| The chart looks like coloured noise | You set `inline_style: halfblock`, which samples the bitmap per cell. Remove it for the default `text` renderer. |
-| Inline chart is garbled or does not appear | The chosen bitmap protocol is not supported by this terminal/version. Try another, or `inline_style: text`. |
+| The chart looks like coloured noise | You chose `halfblock`, which samples the bitmap per cell. Use `--inline text`, or remove `inline_style: halfblock` from config. |
+| Inline chart is garbled or does not appear | The chosen bitmap protocol is not supported by this terminal/version. Try another, or `--inline text`. |
 | Nothing inline, just an SVG string | stdout is not a TTY (piping / `nu -c`), or the plugin is in stdio mode. Add `--inline`, or use `-o` / `--raw`. |
 | Charts look soft or stretched | Tune `cell_width` / `cell_height`, or pass an explicit `--scale`. |
 | `plugin add` fails with `Broken pipe` | The binary was built for a different Nushell minor. Compare `(version).version` with the plugin release you installed, then rebuild or reinstall it. |
