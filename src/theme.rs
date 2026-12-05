@@ -573,6 +573,10 @@ impl Theme {
     /// cell wider than the smallest label's advance would let that label
     /// overflow the space the layout reserved for it, and a cell taller than its
     /// line would let two lines land on the same row.
+    ///
+    /// Only the text renderer measures a chart in character cells, so this is
+    /// gated with it: without the `terminal` feature nothing would consult it.
+    #[cfg(feature = "terminal")]
     pub(crate) const fn smallest_text_size(&self) -> f64 {
         // `f64::min` is not const, so the smallest of a fixed list is spelled
         // out rather than folded.

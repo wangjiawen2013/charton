@@ -115,7 +115,9 @@ A chart stays in the terminal by default when stdout is a terminal, drawn by a
 renderer that asks nothing of it: `text` writes block fills, box-drawing rules,
 braille line art and the labels' own characters. `kitty`, `iterm2` and `sixel`
 are sharper where a terminal implements them. The renderer is a per-machine
-setting: `CHARTON_INLINE_STYLE` (`inline_style` in the plugin's config).
+setting: `CHARTON_INLINE_STYLE` (`inline_style` in the plugin's config). How
+`text` maps each primitive to characters, and what it trades away for that, is
+in [Rendering Backends](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
 
 The chart is drawn in 24-bit colour on the terminal's own background: `COLORFGBG`
 picks light or dark, drawing inline assumes dark when it is silent, and a saved

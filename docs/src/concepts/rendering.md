@@ -1,6 +1,6 @@
 # Rendering Primitives & Backend Contract
 
-This chapter defines the unified backend contract that powers all Charton backends (SVG, PNG/Raster, PDF, WGPU). These primitives are the backend-implementer API, not the chart-author API: chart authors work with marks, while backends translate those marks into pixels or vectors.
+This chapter defines the unified backend contract that powers all Charton backends (SVG, PNG/Raster, PDF, WGPU, and the terminal's character grid). These primitives are the backend-implementer API, not the chart-author API: chart authors work with marks, while backends translate those marks into pixels, vectors, or characters.
 
 The design follows strict principles of semantic clarity, cross-backend consistency, performance optimization, and implementation simplicity. Every method has a single, well-defined responsibility.
 
@@ -8,7 +8,7 @@ The design follows strict principles of semantic clarity, cross-backend consiste
 
 Charton’s `RenderBackend` is engineered around five non-negotiable constraints:
 
-1. Backend Agnosticism: A single implementation of marks (Point, Line, Boxplot, Area) must work identically across vector (SVG, PDF) and raster (PNG, WGPU) targets without modification. The same input produces identical visual output regardless of backend.
+1. Backend Agnosticism: A single implementation of marks (Point, Line, Boxplot, Area) must work identically across vector (SVG, PDF) and raster (PNG, WGPU) targets without modification. The same input produces identical visual output regardless of backend. This is a claim about *meaning*, and the terminal backend is the one target where it must be read that way — see [Semantics, not fidelity](#semantics-not-fidelity).
 
 2. Semantic Separation & Data-Driven Routing: Each drawing method corresponds to a distinct geometric category. We do not force primitives to guess intents. Complex geometries are routed automatically via lightweight topology hints (e.g., `PathTopology`), ensuring the backend always selects the optimal hardware pathway.
 
@@ -145,3 +145,142 @@ same stream drives PDF tagging and can never drift between backends.
 See [Semantic Output: CSS, Accessibility & Tagging](../export/semantic_output.md)
 for the class grammar, the `SvgOptions`/`PdfOptions` APIs and the PDF structure
 mapping.
+
+## The Terminal Backend: Drawing on the Character Grid
+
+`LayeredChart::to_terminal(cols, rows)` draws through `TerminalBackend`
+(`src/render/backend/terminal.rs`), the sixth implementation of the trait above
+and the only one whose unit of ink is a character cell. It is the default for
+both front-ends (`charton`'s `--inline` and the Nushell plugin) because it asks
+nothing of the terminal beyond UTF-8 and 24-bit colour: no image protocol, no
+queryable capability, no font file, no pixel geometry.
+
+Everything this chapter says about semantics still holds — the same mark code
+calls the same primitives in the same order. What changes is the substrate, and
+with it the fidelity.
+
+### The canvas is the grid
+
+A pixel backend's canvas comes from `with_size`. A terminal's comes from the
+grid it must fit, so the mapping is inverted and `with_size` is overridden:
+
+```text
+cell   = (0.6 em, 1.15 em) of the chart's *smallest* text size  →  terminal::text_cell
+canvas = (cols × cell width, rows × cell height)                 →  LayeredChart::to_terminal
+```
+
+That derivation is what keeps the two halves of the layout honest: the space the
+layout reserves for a five-character label is exactly five cells, at any
+`--font-scale`. The *smallest* text size is the binding one — a cell sized for
+the narrowest label holds every larger label with slack, while a cell sized for
+the title would let tick labels overflow the space allotted to them.
+
+The grid itself comes from `terminal::cell_budget`, which reserves one column and
+two rows (the prompt must stay on screen, and the frame's closing carriage return
+needs the last column) and floors at 20×6, so a bogus `$COLUMNS` cannot produce
+an unreadable chart.
+
+### Three layers, one glyph per cell
+
+| Layer | Characters | Written by |
+|---|---|---|
+| glyphs | `█` and the label's own characters | `draw_rect` fills, `fill_rings`, `draw_text` |
+| rules | `─ │ ┌ ┬ ┼ ┐ └ ┴ ┘` | axis spines, tick marks, frames |
+| dots | U+2800–28FF (braille) | everything smaller than a cell: curves, diagonals, points, circles, grid lines |
+
+A cell shows the highest layer that wrote to it, so a label beats a mark and a
+mark beats a rule. Two deliberately encoded exceptions keep that order from
+hiding data:
+
+- **Grid lines are dot-layer.** A data point sharing a cell with a grid line
+  stays visible; a rule-glyph grid would erase it. `begin_group(Role::Grid)` is
+  what routes them there.
+- **A full dot cell is `█`.** Eight dots of one colour *are* a block, so a bar's
+  interior is solid and its edge keeps the dots that describe its shape.
+
+Rules carry connected-edge bits (`TOP|RIGHT|BOTTOM|LEFT`), so two lines crossing
+in one cell become `┼` instead of the last one overwriting the first.
+
+### What each primitive becomes
+
+| Primitive | Terminal rendering |
+|---|---|
+| `draw_rect` | `█` over the cell span; a border only when it is thicker than half a cell (`stroke_is_visible`), because a thinner one is indistinguishable from the fill's own edge. A rectangle thinner than half a cell in one axis is stroked on its centre line **in the dot layer** — a tick mark must not turn into `┼`. |
+| `draw_line`, `draw_path` (`Simple`) | dots, walked one step per dot along the dominant axis; dash patterns resolved along the segment |
+| `draw_path` (`Convex`, `Complex`) | `█` in every cell whose centre is inside the rings by the even-odd rule, so holes and self-intersections fall out of the parity rule as they do on the GPU |
+| `draw_circle` | filled: every dot inside the radius; unfilled: a polygonal approximation, stroked |
+| `draw_gradient_rect` | the ramp sampled at each cell centre — a terminal colour bar is a step function |
+| `draw_text` | its own characters, positioned on the cell grid |
+
+### Where a character cell cannot follow
+
+The backend never silently drops what it cannot express; it substitutes the
+nearest thing a grid can show.
+
+| Vector feature | What the terminal does |
+|---|---|
+| rotation | ≥ 15° becomes a staircase, one column per character; > 45° stacks the characters vertically, with brackets mapped to their vertical forms (`(` → `︵`) |
+| font family, weight, style | one terminal face; weight ≥ 600 maps to SGR bold, everything else to normal |
+| anti-aliasing, sub-cell geometry | none — but also no resampling blur, because the geometry is rasterised *at* cell resolution instead of being downscaled into it |
+| alpha and opacity | composited over the chart's own background before reaching a cell, so a 50% mark looks as it does in the SVG |
+| East Asian wide characters | occupy two cells; the covered cell is emitted as nothing (`'\0'`), which is what keeps the row aligned |
+| a label the layout placed closer to its axis than a cell is tall | nudged down a row, inside `TickLabel`/`AxisTitle`/`AxisLine` scopes |
+| control characters in a data label | replaced with spaces (`sanitize`): a category name is user data, and an `ESC` inside it would break the frame and could drive the terminal |
+
+Colour is 24-bit ANSI foreground (`ESC[38;2;r;g;bm`), emitted only when it
+changes, so an 80×24 chart costs a few kilobytes instead of the hundreds a
+bitmap transport costs.
+
+### Two ways to colour a cell: `text` versus `halfblock`
+
+Only one renderer puts *two* colours in a cell, and it is not this backend:
+
+| `inline_style` | Mechanism | Resolution |
+|---|---|---|
+| `text` | draws the chart on the character grid | one cell for fills, 2×4 dots per cell for line art; labels are real characters |
+| `halfblock` | rasterises a PNG, then averages it down to 1×2 colours per cell behind `▀` | two colours per cell, no text |
+| `kitty`, `iterm2`, `sixel` | sends the PNG bytes for the terminal to decode | the image's own pixels |
+
+`halfblock` is therefore **not a backend**: it is a transport for the raster
+backend's output, which is why it lives in `charton::terminal` beside the
+protocol encoders rather than in `render/backend`. Its weighted per-cell average
+keeps thin strokes from flickering cell to cell, but text produced this way is
+pixels — unselectable, unsearchable, and soft at any terminal font.
+
+The rule of thumb: **`text` for marks and labels, `halfblock` for dense colour
+fields.** A line, bar, scatter or box plot is better on the grid; a heatmap or a
+continuous colour bar loses almost everything to one colour per cell, and that
+is the trade `halfblock` exists to make.
+
+### Semantics, not fidelity
+
+The first principle above is a statement about meaning, and the terminal is the
+one backend where it must be read that way. A 12 px tick label cannot be drawn in
+a 9 px cell without either shrinking the layout or letting glyphs overlap, so the
+terminal backend re-lays the chart out *at cell resolution*: same marks, same
+scales, same data, different ink.
+
+Do not expect `to_terminal` to agree with `to_svg` pixel for pixel, and do not
+use it to judge the vector output. Do expect it to stay legible at any terminal
+size, over SSH, in `tmux`, in a CI log, or in an agent's transcript — and to be
+copy-pasteable, which no pixel renderer is.
+
+### The frame: one contract for five renderers
+
+Fitting, protocol choice and cursor handling belong to `charton::terminal`, not
+to the backend:
+
+- `Presentation` — canvas, raster density, font scale, cell size, theme. Shared
+  by the CLI and the plugin, so `charton plot` and the plugin's mark commands
+  draw the same document.
+- `frame_for(style, png, …)` and `frame_for_text(chart, …)` — fit the chart to
+  the cell budget and return a `Frame`.
+- `Frame` — `CR payload (CR LF × rows) CR`, so every renderer starts at the left
+  margin and leaves the prompt on the line below the chart. The per-protocol
+  reasoning is in [Nushell Plugin Internals § The frame contract](../ecosystem/nushell_internals.md#the-frame-contract).
+- `charton::delivery` — whether to draw at all (a TTY? not stdio mode?), shared
+  by both front-ends.
+
+The renderer is a property of the machine, not of a command: `CHARTON_INLINE_STYLE`
+(or `inline_style` in the plugin's config), with `--inline` deciding only whether
+to draw. See [The Command Line](../getting_started/cli.md) for the CLI surface.

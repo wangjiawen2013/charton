@@ -45,21 +45,10 @@ versions and SSH.
 
 So the default renderer needs nothing from the terminal. `text` draws the chart
 on the character grid, through the same `RenderBackend` trait the SVG, PNG and
-PDF backends implement:
-
-| Layer | Characters | Drawn for |
-|---|---|---|
-| glyphs | `█` and the label's own characters | rect fills, text |
-| rules | `─ │ ┌ ┬ ┼ ┐ └ ┴ ┘` | horizontal and vertical lines: axes, ticks, frames |
-| dots | U+2800–28FF (braille) | curves, diagonals, points, circles |
-
-A cell shows the highest layer that wrote to it. Grid lines are the exception:
-they are drawn in the dot layer, so a mark sharing their cell stays visible.
-
-A tick label is written as its own characters at its own position, so it is text
-at any terminal size. Line art resolves `2 × 4` positions inside every cell, and
-a cell whose dots all fill becomes `█`, so a bar's interior is solid. Colour is
-emitted only when it changes, so a whole chart is a few kilobytes.
+PDF backends implement: block fills, box-drawing rules, braille line art, and
+the labels' own characters. How that backend maps each primitive to characters,
+and where a character cell cannot follow the vector output, is described once in
+[Rendering Backends § The Terminal Backend](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
 
 | `inline_style` | Transport | Notes |
 |---|---|---|
@@ -71,7 +60,9 @@ emitted only when it changes, so a whole chart is a few kilobytes.
 
 The bitmap renderers name a terminal feature and are never guessed: they are
 sharper where they work and silent where they do not. `halfblock` is the one
-renderer that puts two colours in a cell.
+renderer that puts two colours in a cell — it is a transport for the raster
+backend's PNG, not a backend of its own, which is why the trade between it and
+`text` is documented with the backends rather than here.
 
 The renderer is a property of the terminal, not of a command, so it is set once
 per machine — `CHARTON_INLINE_STYLE`, or `inline_style` in

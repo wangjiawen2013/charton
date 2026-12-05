@@ -130,6 +130,22 @@ predate this file.
   explicitly in the emitted document. Ranged bars/areas (`--y2`) are per-row in
   both dialects and are no longer rejected by the document validator.
 
+### Documentation
+
+- **The terminal backend is documented with the other backends.** *Rendering
+  Backends* now has a `The Terminal Backend` section: the grid-derived canvas
+  and why `with_size` is overridden, the three layers and their precedence and
+  exceptions, what each primitive becomes on a character grid, what a cell
+  cannot follow (rotation, weight, wide characters, alpha) and what is
+  substituted, and the `text`-versus-`halfblock` trade with the note that
+  halfblock is a transport for the raster backend rather than a backend of its
+  own. The Nushell plugin internals keep only the plugin-specific part — the
+  `inline_style` transport table, the setting's precedence and the frame
+  contract — and link to the chapter instead of restating it.
+- `RenderBackend`'s "identical output on every backend" principle is scoped to
+  mean semantics, with the terminal's re-layout at cell resolution named as the
+  one deliberate exception.
+
 ## [0.9.2] - 2026-11-29
 
 The release that makes the front ends downloadable: `charton` and
