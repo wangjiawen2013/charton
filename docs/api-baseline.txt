@@ -833,6 +833,7 @@ src/terminal.rs	pub enum InlineStyle {
 src/terminal.rs	pub fn apply(&self, mut chart: LayeredChart) -> LayeredChart {
 src/terminal.rs	pub fn cell_budget(cols: usize, rows: usize) -> (usize, usize) {
 src/terminal.rs	pub fn fit_inline(
+src/terminal.rs	pub fn fit_text_grid(
 src/terminal.rs	pub fn frame_for(
 src/terminal.rs	pub fn frame_for_chart(
 src/terminal.rs	pub fn frame_for_text(
