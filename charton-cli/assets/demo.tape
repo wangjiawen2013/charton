@@ -1,7 +1,7 @@
 # Regenerate the demo GIF with VHS (https://github.com/charmbracelet/vhs).
 #
-# From the repository root, with the CLI built:
-#     export PATH="$PWD/target/debug:$PATH"
+# From the charton-cli/ directory, with the CLI built:
+#     export PATH="$PWD/../target/debug:$PATH"
 #     vhs assets/demo.tape
 #     python assets/demo-gif.py
 #

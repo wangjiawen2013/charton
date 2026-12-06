@@ -2,7 +2,7 @@
 
 # Charton
 
-**A declarative plotting engine for Rust, the shell, and AI agents.**
+**A lightweight, declarative, AI-native plotting engine.**
 
 > *"Really nice project. ... This works perfectly as an ecosystem."*
 > — [**Ritchie Vink**](https://github.com/pola-rs/polars/issues/25941), Creator of Polars
@@ -14,31 +14,18 @@
 
 <p align="center">
   <b>Chart like You Mean It</b><br>
-  <i>standard blocks — limitless charts</i>
+  <i>One chart model. Every environment. Limitless possibilities.</i>
 </p>
 
-Charton is a high-performance plotting engine that brings a grammar of graphics
-to Rust, the shell, and AI agents. Describe a chart in Rust code, as a JSON
-document, from the command line, in a Nushell pipeline, or through an MCP tool
-call — and render it to SVG, PNG, or PDF, or draw it inline in the terminal.
-Every interface shares the same chart model, scales, and styling, so a chart
-looks the same no matter where you build it.
+Charton is a high-performance plotting engine for developers, data scientists,
+and AI agents. Built around a unified declarative chart model, it brings
+visualization to Rust, the command line, notebooks, WebAssembly, and AI-powered
+workflows.
 
-Its API is inspired by [Altair](https://altair-viz.github.io/), with [Polars](https://github.com/pola-rs/polars) for fast data processing. It also runs in Jupyter through evcxr_jupyter, in the browser through WebAssembly, and on the GPU through wgpu.
-
-<p align="center">
-  <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
-</p>
-
-```sh
-charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
-  --title 'charton - bubble scatter in your terminal'
-```
-
-One line reads the table, infers the column types, builds the chart, and draws it
-in the terminal. The recording uses the Kitty, iTerm2 or Sixel image protocol;
-name one with `--inline kitty` (or set `CHARTON_INLINE_STYLE`) in a terminal that
-implements it.
+Charton is an independent project, not a Rust port of
+[Altair](https://altair-viz.github.io/): its API takes inspiration from Altair,
+and it can read [Polars](https://github.com/pola-rs/polars) DataFrames directly. It
+also runs on the GPU through wgpu.
 
 <table>
     <tr>
@@ -117,7 +104,7 @@ chart!(x, y)?
     .save("scatter.svg")?;
 ```
 
-The `chart!` macro is the shortest path. For production pipelines, use `Chart::build` with a `Dataset` or a Polars `DataFrame`.
+The `chart!` macro is the shortest path. For production pipelines, use `Chart::build` with a `Dataset` or a Polars `DataFrame` (`load_polars_df!`).
 
 ### Command line
 
@@ -126,12 +113,12 @@ charton point points.csv --x x --y y -o scatter.svg
 charton point points.csv --x x --y y # drawn where you are looking
 ```
 
-A single static binary with a subcommand per mark, plus `render`, `validate`,
-`schema`, and `mcp`.
-It reads CSV, TSV, or JSON (an array of rows, or NDJSON) from a file or stdin —
-no Rust toolchain, Node, or Python. A
-terminal is shown the chart, using a renderer that needs nothing from the
-terminal: labels are real characters, marks are blocks and braille. `-o` writes a
+A single static binary with a subcommand per mark, plus `recipe`, `render`,
+`validate`, `schema`, and `mcp`.
+It reads CSV, TSV, JSON (an array of rows, or NDJSON) or GeoJSON from a file or
+stdin — no Rust toolchain, Node, or Python. When the output is a terminal, the
+chart is drawn there with a renderer that needs nothing from the terminal:
+labels are real characters, marks are blocks and braille. `-o` writes a
 file, `--inline` draws the chart, and `--raw` writes it to stdout. `--inline STYLE`
 (or `CHARTON_INLINE_STYLE` for a machine-wide default) picks `text`
 (default), `kitty`, `iterm2`, `sixel`, or `halfblock`; labels and default marks
@@ -148,11 +135,11 @@ open points.csv | to json | charton point - -x x -y y -o scatter.svg
 open points.csv | to json | charton point - -x x -y y
 ```
 
-The same binary as above; `to json` is the one step that turns a Nushell table
-into the table `charton` reads. It keeps the shell's own types — a filesize
-becomes bytes, a duration nanoseconds, a date ISO-8601 — where `to csv` writes
-their display strings. The first command saves an image, the second draws it in
-the terminal. More in [Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
+The same binary, driven from a Nushell pipeline: `to json` is the one step that
+turns a Nushell table into the table `charton` reads. It keeps the shell's own
+types — a filesize becomes bytes, a duration nanoseconds, a date ISO-8601 — where
+`to csv` writes their display strings. The first command saves an image, the
+second draws it in the terminal. More in [Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
 
 ### MCP server
 

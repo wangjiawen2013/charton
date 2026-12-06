@@ -6,7 +6,7 @@
 the Kitty, iTerm2 or Sixel escape sequences the CLI sends, so this script puts
 the same bitmap below the prompt and writes the committed GIF.
 
-Run it from anywhere after `vhs assets/demo.tape`:
+Run it from the charton-cli/ directory after `vhs assets/demo.tape`:
 
     python assets/demo-gif.py
 """

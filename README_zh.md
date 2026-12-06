@@ -2,7 +2,7 @@
 
 # Charton
 
-**一个面向 Rust、Shell 与 AI Agent 的声明式绘图引擎。**
+**轻量、声明式、AI 原生的绘图引擎。**
 
 > *“非常棒的项目。... 作为一个生态系统运行得非常完美。”*
 > — [**Ritchie Vink**](https://github.com/pola-rs/polars/issues/25941), Polars 创始人
@@ -14,29 +14,16 @@
 
 <p align="center">
   <b>意到图成</b><br>
-  <i>标准组件 — 无限图表</i>
+  <i>一套图表模型。处处可用。无限可能。</i>
 </p>
 
-Charton 是一个高性能绘图引擎，把图形语法（Grammar of Graphics）带到了
-Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命令、Nushell
-管道或 MCP 工具调用来描述一张图，并输出为 SVG、PNG 或 PDF，或直接在终端中
-显示。每个入口共享同一套图表模型、比例尺和样式，因此同一张图无论用哪种方式
-构建，结果都一致。
+Charton 是一个高性能的绘图引擎，面向开发者、数据科学家与 AI Agent。它围绕统一的
+声明式图表模型，把可视化带入 Rust、命令行、Notebook、WebAssembly 与 AI 驱动的
+工作流。
 
-它的 API 灵感来自 [Altair](https://altair-viz.github.io/)，并用 [Polars](https://github.com/pola-rs/polars) 做快速数据处理。它也能通过 evcxr_jupyter 在 Notebook 中运行，通过 WebAssembly 在浏览器中运行，并通过 wgpu 在 GPU 上渲染。
-
-<p align="center">
-  <img src="assets/nushell-demo.gif" alt="charton 在终端中直接绘制气泡图" />
-</p>
-
-```sh
-charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
-  --title 'charton - bubble scatter in your terminal'
-```
-
-一行命令读取表格、推断列类型、构建图表，并直接在终端里画出来。GIF 使用 Kitty、
-iTerm2 或 Sixel 图片协议；在支持该协议的终端中加入 `--inline kitty`（或设置
-`CHARTON_INLINE_STYLE`）即可得到同样的清晰图像。
+Charton 是一个独立项目，并非 [Altair](https://altair-viz.github.io/) 的 Rust
+移植版：它的 API 灵感来自 Altair，并可直接读取 [Polars](https://github.com/pola-rs/polars)
+的 DataFrame。它还可通过 wgpu 在 GPU 上渲染。
 
 <table>
     <tr>
@@ -115,7 +102,7 @@ chart!(x, y)?
     .save("scatter.svg")?;
 ```
 
-这是适合快速脚本的一行式宏。生产环境用 `Chart::build` 配合 `Dataset` 或 Polars `DataFrame`。
+这是适合快速脚本的一行式宏。生产环境用 `Chart::build` 配合 `Dataset` 或 Polars `DataFrame`（`load_polars_df!`）。
 
 ### 命令行
 
@@ -124,10 +111,11 @@ charton point points.csv --x x --y y -o scatter.svg
 charton point points.csv --x x --y y # 直接在终端里显示
 ```
 
-单个静态二进制，每个 mark 一个子命令，另有 `render`、`validate`、`schema` 和 `mcp`，可读取
-CSV、TSV 或 JSON（行数组或 NDJSON）文件或 stdin，不需要 Rust 工具链、Node 或 Python。在终端里运行
-就直接显示图表，所用渲染器不需要终端支持任何协议：标签就是字符本身，标记用
-色块和盲文点阵绘制。`-o` 存成文件，`--inline` 让图在终端里显示，
+单个静态二进制，每个 mark 一个子命令，另有 `recipe`、`render`、`validate`、`schema`
+和 `mcp`；可读取 CSV、TSV、JSON（行数组或 NDJSON）或 GeoJSON 文件或 stdin，不需要
+Rust 工具链、Node 或 Python。在终端里运行就直接显示图表，所用渲染器不需要终端
+支持任何协议：标签就是字符本身，标记用色块和盲文点阵绘制。`-o` 存成文件，
+`--inline` 让图在终端里显示，
 `--raw` 把图写到 stdout。渲染器可用 `--inline STYLE` 为单条命令指定，
 或用 `CHARTON_INLINE_STYLE` 设置机器级默认值：`text`（默认）、`kitty`、
 `iterm2`、`sixel` 或 `halfblock`。标签和默认颜色的标记使用终端自己的前景色，
@@ -143,10 +131,10 @@ open points.csv | to json | charton point - -x x -y y -o scatter.svg
 open points.csv | to json | charton point - -x x -y y
 ```
 
-和上面是同一个二进制；`to json` 是把 Nushell 表变成 `charton` 能读的表的那一步。
-它保留 shell 自己的类型——filesize 变成字节数、duration 变成纳秒、date 变成
-ISO-8601——而 `to csv` 写的是它们的显示字符串。第一条命令保存图片，第二条直接在
-终端中显示。详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
+同一个二进制，从 Nushell 管道驱动：`to json` 是把 Nushell 表变成 `charton` 能读的
+表的那一步。它保留 shell 自己的类型——filesize 变成字节数、duration 变成纳秒、
+date 变成 ISO-8601——而 `to csv` 写的是它们的显示字符串。第一条命令保存图片，
+第二条直接在终端中显示。详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
 
 ### MCP 服务
 
@@ -164,7 +152,7 @@ ISO-8601——而 `to csv` 写的是它们的显示字符串。第一条命令�
 ```
 
 Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
-Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用七个工具
+Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用八个工具
 分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，
 加上 `--allow-write`；工具与协议的完整细节在
 [CLI README](charton-cli/README.md#the-mcp-server) 里。

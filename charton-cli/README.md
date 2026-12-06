@@ -4,11 +4,13 @@ Turn a table into a chart — inline in the terminal, or saved as SVG, PNG or PD
 No Rust toolchain, no Node, no Python.
 
 `charton` is the command-line front end of the
-[charton](https://github.com/wangjiawen2013/charton) engine, and the same binary
-the Nushell pipeline uses. It reads CSV, TSV, JSON, GeoJSON or stdin, and it
-draws — or writes — the same JSON chart document (a Vega-Lite v5 subset) that the
-library and the MCP server use. One static binary: a subcommand per mark, plus
-five for everything else.
+[charton](https://github.com/wangjiawen2013/charton) engine. It is deliberately
+shell-agnostic: one static binary meant to behave the same in any shell —
+Bash, PowerShell and Nushell are the ones tested so far — or to be driven by an
+AI agent. It reads CSV, TSV, JSON or GeoJSON from a file or stdin, and draws
+the table, or writes the same JSON chart document (a Vega-Lite v5 subset) that
+the library and the MCP server use. One binary: a subcommand per mark, plus five
+for everything else.
 
 ```text
 charton point     a table and a few flags (line, bar, hist, violin, … are siblings)
@@ -23,6 +25,21 @@ charton mcp       the same operations over the Model Context Protocol
 charton point assets/data.csv -x a -y b -c group # drawn where you are looking
 charton line assets/data.csv -x date -y value -o trend.svg
 ```
+
+<p align="center">
+  <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
+</p>
+
+```sh
+charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
+  --title 'charton - bubble scatter in your terminal'
+```
+
+One line reads the table, infers the column types, builds the chart, and draws it
+in the terminal. The recording shows the sharp bitmap that the Kitty, iTerm2 or
+Sixel image protocol carries; name one with `--inline kitty` (or set
+`CHARTON_INLINE_STYLE`) in a terminal that implements it — see
+[Inline rendering](#inline-rendering).
 
 ---
 
@@ -188,6 +205,7 @@ names works.
 | `ohlc.csv` | `date,open,high,low,close,direction` | the candlestick recipe |
 | `bump.csv` | `year,country,value` | the bump recipe (Level 4) |
 | `points.csv` | `x,y` | the smallest possible table |
+| `demo.csv` | `x,y,size,group` | the demo GIF at the top |
 
 ### Recipes by chart type
 
@@ -579,8 +597,8 @@ charton render - -o report.svg < chart.json   # a document from stdin
 | `data` | `values` (inline rows) or `url` (a local path, or `-` for stdin). |
 | `mark` | A Vega-Lite mark (`"bar"`, `{"type": "line", "color": "red"}`), or `charton.mark` for a Charton mark (`"violin"`, `"density_2d"`, …). Exactly one of the two. |
 | `encoding` | One object per channel — `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup` — each with `field` plus optional `aggregate`, `bin`, `stack`, `scale`, `title`, `type`. |
-| `charton` | Charton's own namespace: `mark`, `z`, `gridSize`, `levels`, `coord`, `innerRadius`. |
-| `transform` | Row operations, applied in order before the mark: `filter`, `fold`, `aggregate`, `bin`, `window`. |
+| `charton` | Charton's own namespace: `mark`, `z`, `coord`, `innerRadius`, `startAngle`, `endAngle`, `flip`, `facetStrategy`, and `params` (mark-specific knobs such as `gridSize`, `levels`, `bandwidth`). |
+| `transform` | Row operations, applied in order before the mark: Vega-Lite's `filter`, `fold`, `aggregate`, `bin`, `window`, plus Charton's `density`, `density-2d`, `contour`, `band`, `quantile-box`. |
 | `layer` | Several marks on one set of axes. Each layer inherits and overrides. |
 | `facet` | `field` (wrap, with `columns`) or `row` + `column` (grid). |
 | `config` | Chart-wide appearance: background, palette, colour map, legend, grid, tick count, label angle, margins. |
@@ -649,7 +667,8 @@ reads, so `charton bar --help` stays about bars. The full rule set is
 | `--layer <MARK\|JSON\|@FILE>` | Another mark on the same axes. A mark name inherits every channel; a record writes only what it changes. Repeatable. |
 | `--transform <JSON\|@FILE>` | A transform record, an array of them, or a file. Repeatable; the steps run in the order given. |
 
-The full transform catalogue is in [Level 3](#level-3--transform-the-table-transform).
+The full transform catalogue is in
+[Level 3](#level-3--transform-the-table---transform).
 
 ### Statistics
 
@@ -807,7 +826,7 @@ Prints the JSON Schema of this build. It is the same schema the `$schema` URL
 names, generated from the same types the validator uses, so an editor's
 completion, an agent's tool call and `charton render` cannot disagree.
 
-### `mcp` — agents
+### The MCP server
 
 ```sh
 charton mcp --root ./data
@@ -918,7 +937,8 @@ document's directory. Remote URLs are refused; download the file first.
 | `.png` | CPU-rendered raster image. |
 | `.pdf` | Vector PDF with selectable text. |
 
-Three destinations, one flag each:
+Three destinations — the terminal, a file, or stdout — chosen by flags or their
+absence:
 
 - No flag: a terminal draws the chart; a pipe writes `chart.svg`.
 - `-o FILE` saves that file and draws nothing.
