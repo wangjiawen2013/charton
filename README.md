@@ -26,6 +26,20 @@ looks the same no matter where you build it.
 
 Its API is inspired by [Altair](https://altair-viz.github.io/), with [Polars](https://github.com/pola-rs/polars) for fast data processing. It also runs in Jupyter through evcxr_jupyter, in the browser through WebAssembly, and on the GPU through wgpu.
 
+<p align="center">
+  <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
+</p>
+
+```sh
+charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
+  --title 'charton - bubble scatter in your terminal'
+```
+
+One line reads the table, infers the column types, builds the chart, and draws it
+in the terminal. The recording uses the Kitty, iTerm2 or Sixel image protocol;
+name one with `--inline kitty` (or set `CHARTON_INLINE_STYLE`) in a terminal that
+implements it.
+
 <table>
     <tr>
         <td><img src="docs/src/images/grid_line.svg" alt="Grid Lines" /><p align="center">Grid Lines</p></td>

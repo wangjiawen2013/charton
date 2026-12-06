@@ -25,6 +25,19 @@ Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命
 
 它的 API 灵感来自 [Altair](https://altair-viz.github.io/)，并用 [Polars](https://github.com/pola-rs/polars) 做快速数据处理。它也能通过 evcxr_jupyter 在 Notebook 中运行，通过 WebAssembly 在浏览器中运行，并通过 wgpu 在 GPU 上渲染。
 
+<p align="center">
+  <img src="assets/nushell-demo.gif" alt="charton 在终端中直接绘制气泡图" />
+</p>
+
+```sh
+charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
+  --title 'charton - bubble scatter in your terminal'
+```
+
+一行命令读取表格、推断列类型、构建图表，并直接在终端里画出来。GIF 使用 Kitty、
+iTerm2 或 Sixel 图片协议；在支持该协议的终端中加入 `--inline kitty`（或设置
+`CHARTON_INLINE_STYLE`）即可得到同样的清晰图像。
+
 <table>
     <tr>
         <td><img src="docs/src/images/grid_line.svg" alt="Grid Lines" /><p align="center">Grid Lines</p></td>
