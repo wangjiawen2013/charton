@@ -5,7 +5,7 @@
 use crate::spec::SUPPORTED_EXTENSION_MARKS;
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{
-    Data, ExtensionMark, Mark, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, Spec, SpecMark,
+    CoordSpec, Data, ExtensionMark, Mark, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, Spec, SpecMark,
 };
 use crate::spec::validate::{MAX_INLINE_CELLS, MAX_INLINE_ROWS};
 
@@ -77,6 +77,21 @@ pub(super) fn check_structure(spec: &Spec, at: &str, is_root: bool, errors: &mut
                     .with_hint(*hint),
                 );
             }
+        }
+
+        if spec
+            .charton
+            .as_ref()
+            .is_some_and(|ext| ext.coord.is_some() || ext.inner_radius.is_some())
+        {
+            errors.push(
+                SpecError::new(
+                    codes::UNSUPPORTED_FIELD,
+                    format!("{at}/charton"),
+                    "A layer may not set the coordinate system",
+                )
+                .with_hint("Put `coord`/`innerRadius` on the document root."),
+            );
         }
     }
 
@@ -357,6 +372,92 @@ pub(super) fn check_mark_supported(spec: &Spec, errors: &mut Vec<SpecError>) {
             }
         )),
     );
+}
+
+/// A coordinate system is one root choice; a donut radius is only meaningful
+/// with polar coordinates and must stay a ratio.
+pub(super) fn check_coordinate(spec: &Spec, errors: &mut Vec<SpecError>) {
+    let Some(ext) = spec.charton.as_ref() else {
+        return;
+    };
+    let Some(radius) = ext.inner_radius else {
+        return;
+    };
+
+    if ext.coord != Some(CoordSpec::Polar) {
+        errors.push(
+            SpecError::new(
+                codes::UNSUPPORTED_FIELD,
+                "/charton/innerRadius",
+                "`innerRadius` only applies to polar coordinates",
+            )
+            .with_hint("Set `\"coord\": \"polar\"` as well, or remove `innerRadius`."),
+        );
+        return;
+    }
+    if !(0.0..=1.0).contains(&radius) {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                "/charton/innerRadius",
+                "`innerRadius` must be between 0.0 and 1.0",
+            )
+            .with_hint("0.0 is a pie; larger values open the centre into a donut."),
+        );
+    }
+}
+
+/// `charton.gridSize` and `charton.levels` belong to the marks that read
+/// them, and their values must be usable.
+pub(super) fn check_extension_parameters(spec: &Spec, errors: &mut Vec<SpecError>) {
+    let Some(ext) = spec.charton.as_ref() else {
+        return;
+    };
+    let mark = spec.resolved_mark();
+
+    if let Some(grid) = ext.grid_size {
+        if mark != Some(SpecMark::Extension(ExtensionMark::Density2d)) {
+            errors.push(
+                SpecError::new(
+                    codes::UNKNOWN_FIELD,
+                    "/charton/gridSize",
+                    "`gridSize` is only read by `density_2d`",
+                )
+                .with_hint("Remove it, or draw the mark that uses it."),
+            );
+        } else if grid < 2 {
+            errors.push(
+                SpecError::new(
+                    codes::TYPE_MISMATCH,
+                    "/charton/gridSize",
+                    "`gridSize` must be at least 2 cells per axis",
+                )
+                .with_hint("A 1-cell grid cannot show a density field."),
+            );
+        }
+    }
+
+    if let Some(levels) = ext.levels {
+        if mark != Some(SpecMark::Extension(ExtensionMark::Contour)) {
+            errors.push(
+                SpecError::new(
+                    codes::UNKNOWN_FIELD,
+                    "/charton/levels",
+                    "`levels` is only read by `contour`",
+                )
+                .with_hint("Remove it, or draw the mark that uses it."),
+            );
+        } else if levels == 0 {
+            errors.push(
+                SpecError::new(
+                    codes::TYPE_MISMATCH,
+                    "/charton/levels",
+                    "`levels` must be at least 1",
+                )
+                .with_hint("A contour needs at least one iso-level."),
+            );
+        }
+    }
 }
 
 /// `charton.z` exists for one mark and one mark only.

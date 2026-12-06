@@ -9,8 +9,9 @@ use base64::Engine as _;
 use charton::core::data::Dataset;
 use charton::spec::{
     ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json, inline_dataset_of,
-    lower, mark_requirements, schema_json, validate, validate_with_data,
+    mark_requirements, schema_json, validate, validate_with_data,
 };
+use charton::terminal::Presentation;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -137,7 +138,8 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "render_spec",
         description: "Render a chart document to SVG (returned as text) or PNG (returned as an \
-                      image). The document is validated first; problems are returned instead of a chart.",
+                      image). The document is validated first; problems are returned instead of a chart. \
+                      Optional presentation arguments use the same defaults as the CLI.",
         schema: render_schema,
         call: render_spec,
     },
@@ -194,6 +196,22 @@ struct RenderArgs {
     /// `svg` (default) or `png`.
     #[serde(default)]
     format: Option<String>,
+    /// Canvas width in pixels. Default 800, the same as the CLI and the plugin.
+    #[serde(default)]
+    width: Option<u32>,
+    /// Canvas height in pixels. Default 600, the same as the CLI and the plugin.
+    #[serde(default)]
+    height: Option<u32>,
+    /// Raster pixel scale factor; >1 gives a higher-density asset.
+    #[serde(default)]
+    scale: Option<f32>,
+    /// Font and text-spacing multiplier. Default 1.5, the same as the CLI and the plugin.
+    #[serde(default)]
+    font_scale: Option<f64>,
+    /// Colour theme: `auto` (default), `light` or `dark`. The same flag and
+    /// precedence as the CLI and the Nushell plugin.
+    #[serde(default)]
+    theme: Option<String>,
 }
 
 fn render_schema() -> Value {
@@ -317,12 +335,31 @@ fn render_spec(call: Call<'_>) -> Outcome {
         Err(outcome) => return outcome,
     };
 
-    let errors = validate_with_data(&spec, &data);
-    if !errors.is_empty() {
-        return report(errors, true);
+    let mut presentation = Presentation::default();
+    if let Some(width) = args.width {
+        presentation.width = width;
     }
-
-    let chart = match lower(&spec, data) {
+    if let Some(height) = args.height {
+        presentation.height = height;
+    }
+    presentation.scale = args.scale.filter(|scale| *scale > 0.0);
+    if let Some(font_scale) = args.font_scale.filter(|scale| *scale > 0.0) {
+        presentation.font_scale = font_scale;
+    }
+    if let Some(theme) = args.theme.as_deref().filter(|theme| *theme != "auto") {
+        match theme.parse::<charton::theme::ThemeMode>() {
+            Ok(theme) => presentation.theme = Some(theme),
+            Err(error) => {
+                return Outcome::failed(format!("{error}; expected auto, light, or dark"));
+            }
+        }
+    }
+    let chart = match crate::commands::build_chart(
+        &spec,
+        data,
+        &presentation,
+        charton::terminal::theme_mode_from_environment(),
+    ) {
         Ok(chart) => chart,
         Err(errors) => return report(errors, true),
     };
@@ -444,16 +481,36 @@ fn dataset_from(path: &str, sandbox: &Sandbox) -> Result<Dataset, Outcome> {
 }
 
 /// The catalogue entry for one mark.
+///
+/// `required` is what the validator asks for in the ordinary, Cartesian case.
+/// A note carries the one relaxation a coordinate system makes, so a model does
+/// not write a channel the validator will refuse.
 fn mark_entry(mark: SpecMark, supported: bool) -> Value {
     let requirements = mark_requirements(mark);
-    json!({
+    let note = match mark {
+        SpecMark::Vega(MarkType::Bar) => {
+            "With `charton.coord: polar` and no `x`, this is a pie/donut: `y` is              the slice size and `color` names the slices."
+        }
+        SpecMark::Extension(ExtensionMark::Polygon) => {
+            "Under `charton.coord: geo`, `x`, `y` and `pathGroup` come from the              GeoJSON loader; only `color` is chosen by the document."
+        }
+        SpecMark::Extension(ExtensionMark::Contour) => {
+            "Also needs `charton.z`: the scalar field whose iso-lines are drawn,              which is not an encoding channel."
+        }
+        _ => "",
+    };
+    let mut entry = json!({
         "name": mark.as_str(),
         "namespace": if matches!(mark, SpecMark::Vega(_)) { "vega" } else { "charton" },
         "supported": supported,
         "required": requirements.required,
         "one_of": requirements.one_of,
         "forbidden": requirements.forbidden,
-    })
+    });
+    if !note.is_empty() {
+        entry["note"] = json!(note);
+    }
+    entry
 }
 
 /// The summary `profile_data` returns.

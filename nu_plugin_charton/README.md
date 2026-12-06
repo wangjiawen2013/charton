@@ -69,10 +69,11 @@ plugin list | where name == charton
 The last command draws inline in an interactive terminal; in a non-interactive
 context (`nu -c`, redirected output) it returns the SVG text instead.
 
-> **First chart looks soft?** That is the default `halfblock` renderer, which
-> works on every terminal. Set `inline_style` once in `config.nu` for sharp
-> output, or pass `--inline-style kitty` / `sixel` / `iterm2` for a single
-> command — see [Inline rendering](#inline-rendering).
+> **Want a sharper chart?** The default renderer draws on the character grid —
+> labels are real characters, marks are blocks and braille — so it needs nothing
+> from the terminal. If yours implements Kitty, iTerm2 or Sixel, add the protocol
+> to one command (`--inline kitty`) or set `inline_style` once in `config.nu` —
+> see [Inline rendering](#inline-rendering).
 
 ---
 
@@ -118,27 +119,30 @@ type" never means "not possible".
 
 A *mark* is the thing that draws. `charton <mark>` picks one; each command
 declares only the flags it understands, so `help charton bar` and
-`charton bar --<TAB>` stay focused. There are three kinds:
+`charton bar --<TAB>` stay focused. There are two kinds:
 
 - Primitives draw the rows as they are: one row in, one shape out. `-x` /
   `-y` name existing columns.
 - Atoms run one canonical statistic first, which replaces the table,
   then draw its output. `-y` is often a generated column (`count`, `density`, a
   five-number summary, …).
-- Geo draws polygons read from a GeoJSON file, with `-c` mapping a column to
-  fill colour.
 
 | Kind | Marks |
 |---|---|
 | Primitives | `point` `line` `path` `polygon` `bar` `area` `rect` `rule` `text` `tick` |
 | Atoms | `hist` `boxplot` `violin` `errorbar` `density` `density-2d` `contour` |
-| Geo | `geo` (`mark_polygon` with `CoordSystem::Geo`, fed by a GeoJSON file; interior rings stay as holes) |
 
-This is exactly Charton's public mark list. `beeswarm` is
-`point --layout beeswarm`, not a mark. A `--layer` record accepts short geom
-aliases (`scatter`, `box`, `label`, `heatmap`, `histogram`, `kde`, `density2d`,
-`isoline`), and a `--transform` record accepts `kde`, `density2d`, `box`
-(`quantile-box`), and `calc` (`calculate`).
+A geographic choropleth is not a separate mark: it is the ordinary `polygon`
+mark under `--coord geo`, with `--geojson` naming the file. `-c` maps a property
+column to fill colour.
+
+The verbs are Charton's marks. Two names differ in shape, not meaning:
+`beeswarm` is `point --layout beeswarm` (a point mark with a placement
+strategy), and `quantile-box` is a transform rather than a mark, so its box is a
+`--layer` record. A `--layer` record accepts short geom aliases (`scatter`,
+`box`, `label`, `heatmap`, `histogram`, `kde`, `density2d`, `isoline`), and a
+`--transform` record accepts `kde`, `density2d`, `box` (`quantile-box`), and
+`calc` (`calculate`).
 
 ### Quick start
 
@@ -181,7 +185,7 @@ open assets/data.csv | charton bar -x category -y amount -c category --coord pol
 
 # Facets, and a geographic choropleth from GeoJSON
 open assets/data.csv | charton point -x a -y b --facet-wrap group
-charton geo --geojson assets/world.geojson -c POP_EST -o world.png
+charton polygon --geojson assets/world.geojson --coord geo -c POP_EST -o world.png
 ```
 
 Every example reads a small CSV from `assets/`:
@@ -191,7 +195,7 @@ Every example reads a small CSV from `assets/`:
 | `data.csv` | `date,value,group,score,a,b,t,v,category,amount` | the distribution marks and the recipes |
 | `sales.csv` | `region,quarter,revenue` | grouped and stacked bars |
 | `grid.csv` | `x,y,z` | `contour` / `hist` |
-| `world.geojson` | — | `geo` |
+| `world.geojson` | — | `polygon --geojson --coord geo` |
 | `dumbbell.csv` | `country,y2011,y2021` | the dumbbell recipe |
 | `range.csv` | `month,low,high` | the range recipe |
 | `slope.csv` | `country,period,rate` | the slope recipe |
@@ -396,7 +400,9 @@ save in a repository, review in a diff, and let an agent edit. The grammar
 (marks, encodings, transforms, layers, facets) lives in the document; the entry
 point decides the canvas (`--width`, `--height`, `--scale`, `--font-scale`) and
 how the result leaves the process (`-o`, `--raw`, inline), exactly like a mark
-command.
+command. The same document can also draw a map (the existing `polygon` mark
+with `"charton": {"coord": "geo"}` and a GeoJSON `data.url`) or a pie/donut
+(`"charton": {"coord": "polar", "innerRadius": 0.5}`).
 
 Two boundaries keep this one dialect rather than two:
 
@@ -404,7 +410,10 @@ Two boundaries keep this one dialect rather than two:
   free of data and is replayed against any table.
 - **A document read from the pipeline cannot reference files.** Its `data.url`
   is not resolved, because the plugin has no document directory to anchor it to,
-  and reading files is the shell's job. Inline the rows, or pipe the table.
+  and reading files is the shell's job. Inline the rows, or pipe the table. The
+  one exception is a geo-coordinate document read from a path: a GeoJSON
+  FeatureCollection is geometry rather than a pipeline table, so `data.url` is
+  loaded relative to the document.
 
 `charton render --help` lists the output flags, and the CLI's `charton schema`
 prints the JSON Schema an editor or an agent can use.
@@ -429,23 +438,25 @@ leaves out, is
 | Flag | Meaning |
 |---|---|
 | `-x, --x` | Column for the x axis |
-| `-y, --y` | Column for the y axis (`hist` uses a generated `count`; `density` a generated `density`) |
+| `-y, --y` | Column for the y axis (`hist` uses a generated `count`; `density` a generated `density`; `violin` needs only this one) |
 | `-c, --color` | Column mapped to colour / grouping (required for `rect`) |
 | `--path-group` | Column grouping rows into one `path` / `polygon` |
-| `--y2` | Second y value: upper bound for `errorbar` / `rule`, or a floating `bar` |
+| `--y2` | Second y value: upper bound for `errorbar` / `rule`, or a floating `bar`. Omit it on `errorbar` to summarise each `x` group into mean ± std (which then needs a categorical `-x`) |
 | `--text` | Label column for `text` |
 | `--size`, `--shape`, `--size-label`, `--shape-label` | Point size / shape channels and their legend labels (`point`) |
-| `--geojson` | GeoJSON file to render (`geo`) |
+| `--geojson` | GeoJSON file for a `polygon` mark; pair with `--coord geo` |
 
 ### Statistics and transforms
 
 | Flag | Meaning |
 |---|---|
 | `--transform` | One transform record, or a list applied in order (Level 3) |
-| `--stack` | Bar/area stacking: `none` \| `stacked` \| `normalize` \| `center` |
+| `--stack` | Bar/area stacking: `none` \| `zero` \| `normalize` \| `center`. `stacked` is another name for `zero`, which is what the document says |
 | `--normalize` | Normalize y values to proportions |
-| `--aggregate` | Aggregate y per x group: `sum` \| `mean` \| `median` \| `min` \| `max` \| `count` |
-| `--bins` | Bins for `hist`, iso-levels for `contour`, grid size for `density-2d` |
+| `--aggregate` | Aggregate y per x group: `sum` \| `mean` \| `median` \| `min` \| `max` \| `count` (`avg` and `average` mean `mean`) |
+| `--bins` | Bin count for `hist` and `rect` |
+| `--levels` | Iso-lines for `contour`; `--bins` is accepted as the older spelling |
+| `--grid-size` | Cells per axis for `density-2d`; `--bins` is accepted as the older spelling |
 | `--z` | Value column for `contour`; omit it to contour a 2-D density of `x`/`y` |
 | `--density-bandwidth`, `--density-kernel` | KDE options for `density` (bandwidth in data units; `normal` \| `epanechnikov` \| `uniform`) |
 | `--cumulative`, `--counts` | `density`: cumulative density, or smoothed counts |
@@ -520,21 +531,28 @@ These flags are shared by every mark command and by `charton render`.
 
 | Flag | Meaning |
 |---|---|
-| `-o, --output` | Save to `.svg` or `.png` (relative paths resolve against the shell's directory) |
-| `--raw` | Return the image instead of drawing inline |
+| `-o, --output` | Save a copy to `.svg` or `.png` (relative paths resolve against the shell's directory), and draw nothing |
+| `--inline [STYLE]` | Also draw the chart in the terminal (the default when stdout is a TTY). A style after a space chooses the renderer: `--inline kitty` |
+| `--raw` | Return the image instead of drawing it |
 | `--png` | With `--raw`, return PNG bytes instead of an SVG string |
 | `--scale` | Raster pixel scale (default 1.0; also disables inline auto-fit) |
-| `--inline-style` | `halfblock` (default) \| `iterm2` \| `kitty` \| `sixel` |
-| `--no-inline` | Never draw inline |
-| `--force-inline` | Draw inline even when stdout is not a TTY (testing) |
 
 ## Configuration
 
 Set defaults in `$env.config.plugins.charton`. Flags win over config, and config
-wins over built-in defaults; `CHARTON_INLINE_STYLE` sits between the flag and
-config for the inline renderer. Unknown keys warn on stderr, so typos surface.
-Keys accept snake_case or kebab-case, so `inline_style` and `inline-style` are
-the same setting.
+wins over built-in defaults. For the inline renderer the order is:
+
+```text
+--inline STYLE > CHARTON_INLINE_STYLE > inline_style in config > text
+```
+
+`--inline STYLE` is the one-off choice; the environment and config only supply
+the default used when `--inline` names no style. Unknown keys warn on stderr, so
+typos surface. Keys accept snake_case or kebab-case, so `inline_style` and
+`inline-style` are the same setting. The built-in defaults — 800x600, font scale
+1.5, 9x20 terminal cells — are the same ones `charton-cli` uses (and exposes as
+`--width`, `--height`, `--font-scale`, `--scale`); these config keys are how
+Nushell persists overrides.
 
 ```nu
 $env.config.plugins.charton = {
@@ -542,8 +560,8 @@ $env.config.plugins.charton = {
     height: 700
     scale: 1.0                     # output pixels = width × scale
     cell_width: 9                  # terminal cell size in device px
-    cell_height: 20                # (tune if inline charts look soft)
-    inline_style: kitty            # halfblock (default) | iterm2 | kitty | sixel
+    cell_height: 20                # (tune if bitmap inline charts look soft)
+    inline_style: kitty            # text (default) | kitty | iterm2 | sixel | halfblock
     grid: true
     palette: tab10                 # or ["#333" "#6fc481" "red"]
     legend: bottom                 # left | right | top | bottom | none
@@ -559,14 +577,14 @@ $env.config.plugins.charton = {
 |---|---|---|
 | `width`, `height` | int | Default pixel canvas |
 | `scale` | float | Raster pixel scale; default 1.0 (output = `width × height`), >1 gives a higher-density asset. Disables inline auto-fit |
-| `cell_width`, `cell_height` | int | Assumed terminal cell size in device px; used to fit inline images |
-| `inline_style` | string | Inline renderer: `halfblock` (default) / `iterm2` / `kitty` / `sixel`; set it once per terminal (see [Inline rendering](#inline-rendering)) |
+| `cell_width`, `cell_height` | int | Assumed terminal cell size in device px; used to fit the bitmap renderers |
+| `inline_style` | string | Default inline renderer when `--inline` names no style: `text` (default) / `kitty` / `iterm2` / `sixel` / `halfblock` (see [Inline rendering](#inline-rendering)) |
 | `grid` | bool | Show grid lines |
 | `palette` | string \| list | Named palette (`tab10`…`accent`) or explicit colours |
 | `legend` | string | `left` / `right` / `top` / `bottom` / `none` |
 | `x_angle` | float | X tick label angle |
 | `background` | string | Chart background colour |
-| `theme` | string | `auto` / `light` / `dark` |
+| `theme` | string | `auto` / `light` / `dark`; `auto` follows the screen when drawing inline, and assumes light for a saved file |
 | `color_map` | string | Continuous colour map |
 | `font_scale` | float | Multiplies every chart font and its spacing; default 1.5 |
 
@@ -580,36 +598,52 @@ so the override is per command: `--tick-count 6`, or an alias such as
 ## Inline rendering
 
 A terminal can only show the bitmap protocols it implements, and there is no
-portable way to ask it which ones those are. So the plugin does not guess: it
-uses the renderer you choose, and falls back to the universal `halfblock`
-renderer (the default) when nothing is configured.
+portable way to ask it which ones those are. So the default renderer needs
+nothing from it at all.
 
-| Protocol | Transport | Notes |
+| Style | Draws with | Notes |
 |---|---|---|
-| `kitty` | Kitty graphics protocol (`ESC_G…`) | Sharp bitmap where supported |
-| `iterm2` | iTerm2 inline images (`OSC 1337`) | Sharp bitmap where supported |
-| `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where supported |
-| `halfblock` | Truecolor `▀` cells | **Default**; works on any UTF-8 terminal |
+| `text` | Blocks, rules, braille, real characters | Default. Works on any UTF-8 terminal: no protocol, no font, no image decoder. |
+| `kitty` | Kitty graphics protocol (`ESC_G…`) | A real bitmap where supported |
+| `iterm2` | iTerm2 inline images (`OSC 1337`) | A real bitmap where supported |
+| `sixel` | DEC Sixel (`ESC P…q`) | A real bitmap where supported |
+| `halfblock` | Truecolor `▀` cells | Two colours per cell, no text; for dense colour fields |
 
-The three bitmap protocols hand a real PNG to the terminal, so text and thin
-lines stay sharp. `halfblock` packs the bitmap into coloured `▀` characters and
-is the safe fallback. Support varies by terminal *and* version, so check your
-terminal's documentation.
+`text` draws the chart on the character grid: tick labels are written as their
+own characters, axis lines and ticks become `─`/`│`, points and curves use the
+braille `2 × 4` dot grid inside each cell, and a filled area's interior becomes
+`█`. Nothing is rasterised.
 
-Choose the protocol once per terminal in config; every `charton` call then
-uses it:
+`kitty`, `iTerm2` and `sixel` hand the terminal a rendered PNG, and are sharper
+where they work; support varies by version, so check your terminal's
+documentation. `halfblock` is the one renderer that holds two colours in a cell,
+which is what a heatmap or a colour bar needs.
 
-```nu
-$env.config.plugins.charton = { inline_style: iterm2 }
-```
+The renderer has two sources, with different jobs:
 
-Precedence is `--inline-style` > `CHARTON_INLINE_STYLE` > `inline_style` in
-config > `halfblock`. Flags remain available for a single command.
+- `--inline STYLE` chooses it for one command:
 
-Inline drawing only happens when the plugin is **not** in stdio mode and its
-`stdout` is a TTY; otherwise it falls back to `-o`, `--raw`, or an SVG string.
-The chart is built before delivery, so inline and saved output use the same
-layout and tick count. The default `font_scale` (1.5) applies to both; pass
+  ```nu
+  open assets/data.csv | charton point -x a -y b --inline kitty
+  ```
+
+- `CHARTON_INLINE_STYLE` (environment) or `inline_style` (config) supplies the
+  default when `--inline` names no style:
+
+  ```nu
+  $env.config.plugins.charton = { inline_style: iterm2 }
+  ```
+
+The style follows a space, in this plugin as in `charton-cli`; `--inline=kitty`
+is not accepted. Precedence is `--inline STYLE` > `CHARTON_INLINE_STYLE` >
+`inline_style` > `text`.
+
+Inline drawing happens when the plugin is **not** in stdio mode and its `stdout`
+is a TTY, or whenever `--inline` says so. Otherwise it falls back to `-o`,
+`--raw`, or an SVG string. `-o` saves the file and draws nothing, so
+`... | charton bar -o p.svg --inline` is how you keep a copy *and* see it. The
+chart is built before delivery, so inline and saved output use the same layout
+and tick count. The default `font_scale` (1.5) applies to both; pass
 `--font-scale 1` to match the CLI's default text size.
 
 The rationale (process model, resolution fitting, protocol versioning) is in
@@ -618,9 +652,8 @@ The rationale (process model, resolution fitting, protocol versioning) is in
 ### Over SSH
 
 The plugin never inspects terminal environment variables, so nothing about your
-local terminal reaches a remote session: set the protocol for that machine
-explicitly. `CHARTON_INLINE_STYLE` overrides the config value, so it is handy
-for a single session:
+local terminal reaches a remote session: name the protocol explicitly. Use
+`--inline iterm2` for one command, or set the default for the session/machine:
 
 ```nu
 $env.CHARTON_INLINE_STYLE = "iterm2"
@@ -632,9 +665,9 @@ $env.config.plugins.charton = { inline_style: iterm2 }
 
 | Symptom | Try |
 |---|---|
-| Text and axes render as small coloured blocks | Expected with the default `halfblock`. Set `inline_style` once in config to the protocol your terminal supports: `iterm2`, `kitty`, or `sixel`. |
-| Inline chart is garbled or does not appear | The chosen protocol is not supported by this terminal/version. Try another (`halfblock` always works), or update the terminal. |
-| Nothing inline, just an SVG string | stdout is not a TTY (piping / `nu -c`), or the plugin is in stdio mode. Use `-o` or `--raw`. |
+| The chart looks like coloured noise | You chose `halfblock`, which samples the bitmap per cell. Use `--inline text`, or remove `inline_style: halfblock` from config. |
+| Inline chart is garbled or does not appear | The chosen bitmap protocol is not supported by this terminal/version. Try another, or `--inline text`. |
+| Nothing inline, just an SVG string | stdout is not a TTY (piping / `nu -c`), or the plugin is in stdio mode. Add `--inline`, or use `-o` / `--raw`. |
 | Charts look soft or stretched | Tune `cell_width` / `cell_height`, or pass an explicit `--scale`. |
 | `plugin add` fails with `Broken pipe` | The binary was built for a different Nushell minor. Compare `(version).version` with the plugin release you installed, then rebuild or reinstall it. |
 | Command not found after a rebuild | Re-register (`plugin add <path>`) and restart, or `plugin rm charton` then add it again. |

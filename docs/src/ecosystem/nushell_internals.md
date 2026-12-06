@@ -38,28 +38,39 @@ In stdio mode (or when `stdout` is a pipe) the plugin silently falls back to
 
 ## 2. Inline rendering transports
 
-Terminals disagree about how to display images. The plugin supports four
-transports and uses the one you choose; it does **not** guess from terminal
-names or environment variables, because protocol support is not discoverable
-portably and brand heuristics break across terminals, versions, and SSH.
+Terminals disagree about images: some implement the Kitty graphics protocol,
+some iTerm2 inline images, some Sixel, and many implement none. Which is which
+cannot be asked portably, and guessing from a terminal's name breaks across
+versions and SSH.
 
-| Protocol | Transport | Default? |
+So the default renderer needs nothing from the terminal. `text` draws the chart
+on the character grid, through the same `RenderBackend` trait the SVG, PNG and
+PDF backends implement: block fills, box-drawing rules, braille line art, and
+the labels' own characters. How that backend maps each primitive to characters,
+and where a character cell cannot follow the vector output, is described once in
+[Rendering Backends § The Terminal Backend](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
+
+| `inline_style` | Transport | Notes |
 |---|---|---|
-| `kitty` | Kitty graphics protocol (`ESC_G…`) | |
-| `iterm2` | iTerm2 inline images (`OSC 1337`) | |
-| `sixel` | DEC Sixel (`ESC P…q`) | |
-| `halfblock` | Truecolor half-blocks (`▀`) | ✓ |
+| `text` | the character grid | **Default.** Needs UTF-8 and colour, nothing else. |
+| `kitty` | Kitty graphics protocol (`ESC_G…`) | A real bitmap where supported. |
+| `iterm2` | iTerm2 inline images (`OSC 1337`) | A real bitmap where supported. |
+| `sixel` | DEC Sixel (`ESC P…q`) | A real bitmap where supported. |
+| `halfblock` | Truecolor half-blocks (`▀`) | Two colours per cell, no text; for colour fields. |
 
-Because the plugin never guesses, the default is `halfblock`: it always
-renders, but it is visibly softer than a bitmap protocol. A fresh install
-looking soft is therefore expected behavior, not a failed render.
+The bitmap renderers name a terminal feature and are never guessed: they are
+sharper where they work and silent where they do not. `halfblock` is the one
+renderer that puts two colours in a cell — it is a transport for the raster
+backend's PNG, not a backend of its own, which is why the trade between it and
+`text` is documented with the backends rather than here.
 
-Choose with `--inline-style halfblock|iterm2|kitty|sixel`, the
-`CHARTON_INLINE_STYLE` environment variable, or `inline_style` in
-`$env.config.plugins.charton`. Precedence is flag > env > config > `halfblock`.
-Set it once per terminal in config:
+The renderer can be named for one command (`--inline kitty`, with a space), and
+the environment or config supplies the default used when `--inline` names no
+style. Precedence is `--inline STYLE` > `CHARTON_INLINE_STYLE` >
+`inline_style` > `text`:
 
 ```nu
+open assets/data.csv | charton point -x a -y b --inline kitty
 $env.config.plugins.charton = { inline_style: kitty }
 ```
 

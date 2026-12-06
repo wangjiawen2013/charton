@@ -149,6 +149,7 @@ src/core/composite.rs	pub fn to_pdf_with(&self, options: &PdfOptions) -> Result<
 src/core/composite.rs	pub fn to_png(&self) -> Result<Vec<u8>, ChartonError> {
 src/core/composite.rs	pub fn to_svg(&self) -> Result<String, ChartonError> {
 src/core/composite.rs	pub fn to_svg_with(&self, options: &SvgOptions) -> Result<String, ChartonError> {
+src/core/composite.rs	pub fn to_terminal(&self, cols: usize, rows: usize) -> Result<String, ChartonError> {
 src/core/composite.rs	pub struct LayeredChart {
 src/core/composite.rs	pub struct ResolvedSpec {
 src/core/context.rs	pub const fn aesthetics(&self) -> &GlobalAesthetics {
@@ -294,6 +295,11 @@ src/datasets/mtcars.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
 src/datasets/nightingale.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
 src/datasets/penguins.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
 src/datasets/unemployment.rs	pub fn get_data() -> Result<Dataset, ChartonError> {
+src/delivery.rs	pub const fn is_empty(&self) -> bool {
+src/delivery.rs	pub enum Format {
+src/delivery.rs	pub fn plan(&self) -> Result<Plan, String> {
+src/delivery.rs	pub struct Plan {
+src/delivery.rs	pub struct Request {
 src/encode.rs	pub const fn is_empty(&self) -> bool {
 src/encode.rs	pub enum Channel {
 src/encode.rs	pub fn get_category_field_by_channel(&self, channel: Channel) -> Option<&str> {
@@ -406,6 +412,7 @@ src/lib.rs	pub mod coordinate;
 src/lib.rs	pub mod core;
 src/lib.rs	pub mod datasets;
 src/lib.rs	pub mod datatypes {
+src/lib.rs	pub mod delivery;
 src/lib.rs	pub mod encode;
 src/lib.rs	pub mod error;
 src/lib.rs	pub mod facets;
@@ -627,6 +634,7 @@ src/render/axis_renderer.rs	pub fn render_grid(
 src/render/backend.rs	pub mod pdf;
 src/render/backend.rs	pub mod raster;
 src/render/backend.rs	pub mod svg;
+src/render/backend.rs	pub mod terminal;
 src/render/backend.rs	pub mod wgpu;
 src/render/backend/pdf.rs	pub fn new(surface: &'a mut Surface<'p>, tagging: Option<PdfTagging>) -> Self {
 src/render/backend/pdf.rs	pub struct PdfBackend<'a, 'p> {
@@ -636,6 +644,9 @@ src/render/backend/raster.rs	pub struct RasterBackend<'a> {
 src/render/backend/svg.rs	pub const fn new(body: &'a mut String, prefix: &'a str, classes: bool, a11y: A11y) -> Self {
 src/render/backend/svg.rs	pub fn into_defs(self) -> String {
 src/render/backend/svg.rs	pub struct SvgBackend<'a> {
+src/render/backend/terminal.rs	pub fn new(cols: usize, rows: usize, width: f64, height: f64, backdrop: Rgb) -> Self {
+src/render/backend/terminal.rs	pub fn render(&self) -> String {
+src/render/backend/terminal.rs	pub struct TerminalBackend {
 src/render/backend/wgpu.rs	pub async fn new(
 src/render/backend/wgpu.rs	pub enum BatchType {
 src/render/backend/wgpu.rs	pub enum DrawBatch {
@@ -725,6 +736,12 @@ src/scale/mapper.rs	pub fn map_to_size(&self, norm: f64) -> f64 {
 src/scale/mapper.rs	pub fn new_color_default(scale_type: &Scale, theme: &Theme) -> Self {
 src/scale/temporal.rs	pub const fn new(domain: (i64, i64), mapper: Option<VisualMapper>) -> Self {
 src/scale/temporal.rs	pub struct TemporalScale {
+src/spec.rs	pub use data::{inline_dataset, inline_dataset_of};
+src/spec.rs	pub use error::{ErrorReport, SpecError, codes};
+src/spec.rs	pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
+src/spec.rs	pub use schema::{schema, schema_json};
+src/spec.rs	pub use types::{
+src/spec.rs	pub use validate::{
 src/spec/data.rs	pub fn inline_dataset(data: &Data) -> Result<Option<Dataset>, ChartonError> {
 src/spec/data.rs	pub fn inline_dataset_of(spec: &Spec) -> Result<Option<Dataset>, ChartonError> {
 src/spec/error.rs	pub const fn failed(errors: Vec<SpecError>) -> Self {
@@ -738,12 +755,6 @@ src/spec/error.rs	pub mod codes {
 src/spec/error.rs	pub struct ErrorReport {
 src/spec/error.rs	pub struct SpecError {
 src/spec/lower.rs	pub fn lower(spec: &Spec, data: Dataset) -> Result<LayeredChart, Vec<SpecError>> {
-src/spec/mod.rs	pub use data::{inline_dataset, inline_dataset_of};
-src/spec/mod.rs	pub use error::{ErrorReport, SpecError, codes};
-src/spec/mod.rs	pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
-src/spec/mod.rs	pub use schema::{schema, schema_json};
-src/spec/mod.rs	pub use types::{
-src/spec/mod.rs	pub use validate::{
 src/spec/schema.rs	pub fn schema() -> Value {
 src/spec/schema.rs	pub fn schema_json() -> String {
 src/spec/types.rs	pub const fn as_number(&self) -> Option<f64> {
@@ -754,9 +765,14 @@ src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn kind(&self) -> &'static str {
+src/spec/types.rs	pub const fn operation(self) -> crate::core::data::AggregateOp {
+src/spec/types.rs	pub const fn stack_mode(self) -> crate::encode::y::StackMode {
 src/spec/types.rs	pub enum AggregateSpec {
 src/spec/types.rs	pub enum BinSpec {
+src/spec/types.rs	pub enum CoordSpec {
 src/spec/types.rs	pub enum DataType {
 src/spec/types.rs	pub enum DomainSpec {
 src/spec/types.rs	pub enum ExtensionMark {
@@ -773,6 +789,8 @@ src/spec/types.rs	pub enum Transform {
 src/spec/types.rs	pub enum WindowOpSpec {
 src/spec/types.rs	pub fn declared_version(&self) -> Option<&str> {
 src/spec/types.rs	pub fn from_wire(name: &str) -> Option<Self> {
+src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
+src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
 src/spec/types.rs	pub fn is_implemented(self) -> bool {
 src/spec/types.rs	pub fn mark_color(&self) -> Option<&str> {
 src/spec/types.rs	pub fn new(field: impl Into<String>) -> Self {
@@ -798,24 +816,34 @@ src/spec/types.rs	pub struct Spec {
 src/spec/types.rs	pub struct WindowEntry {
 src/spec/types.rs	pub struct WindowFieldSpec {
 src/spec/types.rs	pub type InlineRow = std::collections::BTreeMap<String, InlineValue>;
+src/spec/validate.rs	pub fn check(json: &str) -> ErrorReport {
+src/spec/validate.rs	pub fn from_json(json: &str) -> Result<Spec, Vec<SpecError>> {
+src/spec/validate.rs	pub fn from_value(value: &serde_json::Value) -> Result<Spec, Vec<SpecError>> {
+src/spec/validate.rs	pub fn validate(spec: &Spec) -> Vec<SpecError> {
+src/spec/validate.rs	pub use channels::{MarkRequirements, mark_requirements};
+src/spec/validate.rs	pub use data::validate_with_data;
 src/spec/validate/channels.rs	pub fn mark_requirements(mark: SpecMark) -> MarkRequirements {
 src/spec/validate/channels.rs	pub struct MarkRequirements {
 src/spec/validate/data.rs	pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
-src/spec/validate/mod.rs	pub fn check(json: &str) -> ErrorReport {
-src/spec/validate/mod.rs	pub fn from_json(json: &str) -> Result<Spec, Vec<SpecError>> {
-src/spec/validate/mod.rs	pub fn from_value(value: &serde_json::Value) -> Result<Spec, Vec<SpecError>> {
-src/spec/validate/mod.rs	pub fn validate(spec: &Spec) -> Vec<SpecError> {
-src/spec/validate/mod.rs	pub use channels::{MarkRequirements, mark_requirements};
-src/spec/validate/mod.rs	pub use data::validate_with_data;
 src/stats/kde.rs	pub enum BandwidthType {
 src/stats/kde.rs	pub enum KernelType {
+src/terminal.rs	pub const fn is_bitmap(self) -> bool {
 src/terminal.rs	pub const fn name(self) -> &'static str {
 src/terminal.rs	pub enum InlineStyle {
+src/terminal.rs	pub fn apply(&self, mut chart: LayeredChart) -> LayeredChart {
+src/terminal.rs	pub fn cell_budget(cols: usize, rows: usize) -> (usize, usize) {
+src/terminal.rs	pub fn fit_inline(
 src/terminal.rs	pub fn frame_for(
+src/terminal.rs	pub fn frame_for_chart(
+src/terminal.rs	pub fn frame_for_text(
 src/terminal.rs	pub fn inline_scale(
 src/terminal.rs	pub fn parse(s: &str) -> Result<Self, String> {
+src/terminal.rs	pub fn text_cell(text_size: f64) -> (f64, f64) {
+src/terminal.rs	pub fn theme_mode_for_terminal() -> ThemeMode {
+src/terminal.rs	pub fn theme_mode_from_environment() -> ThemeMode {
 src/terminal.rs	pub fn write_to<W: Write>(&self, out: &mut W) -> std::io::Result<()> {
 src/terminal.rs	pub struct Frame {
+src/terminal.rs	pub struct Presentation {
 src/theme.rs	pub const fn is_dark(&self) -> bool {
 src/theme.rs	pub const fn is_dark(self) -> bool {
 src/theme.rs	pub const fn with_auto_tick_count(mut self) -> Self {

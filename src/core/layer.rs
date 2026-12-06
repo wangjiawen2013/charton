@@ -230,6 +230,16 @@ pub trait RenderBackend {
     /// or host and normally return `Ok`.
     fn draw_text(&mut self, config: TextConfig) -> Result<(), ChartonError>;
 
+    /// Whether this backend can rotate a glyph around its anchor.
+    ///
+    /// Every image backend can. The terminal text backend cannot, because a
+    /// character cell holds one upright glyph, so a front-end that places a
+    /// rotated title can choose a horizontal position instead. The default is
+    /// `true`, which keeps the vector and raster backends on the same path.
+    fn supports_rotated_text(&self) -> bool {
+        true
+    }
+
     /// Draws a simple straight line between two points.
     ///
     /// Commonly used for rendering axis ticks or custom markers within guides.

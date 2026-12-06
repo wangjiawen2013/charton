@@ -7,7 +7,44 @@ built against; that is not implied by the version number.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **`inline_style: text` — the new default.** The plugin now draws the chart on
+  the terminal's character grid instead of downsampling a bitmap into it:
+  labels are real characters, axis lines and ticks are `─`/`│`, points and
+  curves use braille, and a filled area's interior becomes `█`. It needs nothing
+  from the terminal beyond UTF-8 and colour, so it works over SSH, inside tmux
+  and in an editor's terminal pane, and a chart's labels stay readable.
+- Delivery is resolved by `charton::delivery`, the same policy `charton-cli`
+  runs, so the two front-ends cannot disagree about `-o`, `--raw` or `--inline`.
+- **`--levels` (`contour`) and `--grid-size` (`density-2d`).** These name what
+  `--bins` meant on each mark, so a flag no longer changes meaning with the
+  mark. `--bins` is still accepted on both as the older spelling, and draws the
+  identical chart.
+- **`--stack zero` and `--aggregate avg`/`average`.** The stacking and
+  aggregation vocabularies are now parsed by `StackKind::from_wire` and
+  `AggregateSpec::from_wire`, which is also what `charton plot` calls, so both
+  shells accept the same words and produce the same value (`Zero`, `Mean`).
+- **A contract test against the CLI's flag table.** Every flag a mark signature
+  declares must have a row in `charton_cli::vocabulary`, with the same short
+  letter and the same mark scope; the plugin cannot gain a flag that the
+  published reference table does not list.
+
+### Changed
+
+- **The `geo` command is gone; maps are the `polygon` mark.** `--geojson` now
+  belongs to `charton polygon` and requires `--coord geo`:
+  `charton polygon --geojson world.geojson --coord geo -c POP_EST`. The command
+  list now matches Charton's public mark list exactly, and the same name is used
+  by the document and the CLI. `charton geo` is no longer registered.
+- **The default renderer is `text`, not `halfblock`.** The chart is drawn on the
+  terminal's character grid, so its labels stay readable; `halfblock` stays for
+  one purpose, a cell that carries two colours.
+- **Three delivery flags instead of five.** `--inline-style`, `--no-inline` and
+  `--force-inline` are gone: `-o` saves a file and draws nothing, `--inline`
+  draws the chart (and composes with `-o`), and `--inline STYLE` chooses the
+  renderer for one command. Without a style, `inline_style` in config or
+  `CHARTON_INLINE_STYLE` supplies the default.
 
 ## [0.9.2] - 2026-11-29
 

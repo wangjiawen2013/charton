@@ -16,7 +16,7 @@ use crate::input;
 ///
 /// Fails on unreadable input (exit 3) or an invalid spec (exit 4).
 pub fn run(args: ValidateArgs) -> Result<(), CliError> {
-    let text = input::read_text(&args.spec)?;
+    let text = input::read_document(&args.spec)?;
     let spec = from_json(&text).map_err(|errors| CliError::spec(errors, args.json))?;
 
     let errors = match args.data.as_deref() {

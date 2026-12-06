@@ -19,9 +19,9 @@ charton schema                  the dialect, for editors and agents
 charton mcp                     the agent server
 ```
 
-`plot` is the short path. It exposes only the common encodings (`--x`, `--y`,
+`plot` is the short path. It exposes the common encodings (`--x`, `--y`,
 `--y2`, `--color`, `--size`, `--shape`, `--text`, `--path-group`, `--z`) and
-deliberately has no `--transform`, `--layer` or `--facet`: a flag for every core
+deliberately has no `--transform`, `--layer` or facet grid: a flag for every core
 capability is how a command line turns into a second, worse dialect. Every one of
 those flags names a *column* — the flag is the channel, the value is the field,
 exactly as in a document — and a chart that outgrows them becomes a document.
@@ -32,10 +32,31 @@ short flag means one thing everywhere. The rest are long-only. The rules behind
 the names are in [One Vocabulary Across Surfaces](../concepts/vocabulary.md).
 
 When a chart outgrows the flags, it becomes a document. `render` takes that
-document, and `validate` checks it without drawing. `schema` is the same dialect
+document — a path, or `-` for stdin, the same way `plot` takes a table — and
+`validate` checks it without drawing. `schema` is the same dialect
 as a JSON Schema, for an editor or an agent. `mcp` serves `schema`, `validate`
 and `render` to an agent over stdio, so the same dialect stays reachable when
 nobody is at a shell.
+
+`plot` also covers the choices that change the chart *type* rather than its
+styling, because those are the ones a document cannot be discovered from:
+
+| Choice | Flags |
+|---|---|
+| Pie, donut, rose | `--coord polar` with `--inner-radius` |
+| A map | `--mark polygon --coord geo`, reading a GeoJSON input |
+| Stacked bars and areas | `--stack none\|zero\|normalize\|center` |
+| Another summary than `sum` | `--aggregate sum\|mean\|median\|min\|max\|count` |
+| Histogram bins | `--bins <N>` |
+| Density grid, contour levels | `--grid-size <N>`, `--levels <N>` (both accept `--bins`) |
+| Small multiples | `--facet-wrap <COLUMN>` with `--facet-columns <N>` |
+| Axis titles | `--x-label <TEXT>`, `--y-label <TEXT>` |
+| Axis bounds and scale types | `--x-min`/`--x-max`, `--y-min`/`--y-max`, `--x-scale`, `--y-scale` |
+
+Per-mark tuning — bandwidth, kernel, layout, mark width, interpolation, … — is
+deliberately document territory, and the plugin is where those have flags.
+[The surface, flag by flag](../concepts/vocabulary.md#the-surface-flag-by-flag) is
+the full, generated table of which shell declares what.
 
 ## One build path
 
@@ -66,6 +87,14 @@ cat sales.csv | charton plot - --x month --y revenue --emit-spec chart.json -o a
 cat sales.csv | charton render chart.json -o b.svg
 ```
 
+One semantic consequence is worth spelling out: `plot` is Charton's flag
+front-end, so its `bar` and `area` sum repeated x cells, exactly like the Nushell
+plugin. The document dialect is a Vega-Lite subset and never infers that sum on
+its own — Vega-Lite would draw one mark per row. `plot --emit-spec` therefore
+writes `"aggregate": "sum"` explicitly, which keeps the document honest and
+makes `render(emit-spec(plot))` equal to `plot`. A ranged bar (`--y2`) is
+per-row in both dialects and is not aggregated.
+
 The rule behind both: **one meaning, one build path**. The CLI is not a second
 semantics system beside the library.
 
@@ -73,26 +102,36 @@ semantics system beside the library.
 
 The short version:
 
-- Input is CSV, TSV, NDJSON or stdin. Column typing is per column, not per cell;
-  date strings stay categorical.
+- Input is CSV, TSV, NDJSON, GeoJSON or stdin. Column typing is per column, not
+  per cell; date strings stay categorical. A GeoJSON FeatureCollection is the
+  geometry source for a `polygon` mark under `--coord geo`.
 - A document's `data.url` is a local path, resolved against the document's
-  directory. Remote URLs are refused.
+  directory. Remote URLs are refused. A `.geojson` path (or a `.json`
+  FeatureCollection) is loaded for a `polygon` mark under `charton.coord: geo`.
 - Output is chosen by extension: `.svg`, `.png`, `.pdf`. `-o` writes that file;
-  without `-o` and without `--inline`, the default is `chart.svg`; `-o -` writes
-  an SVG to stdout; `--force` overwrites.
-- Diagnostics go to stderr, artifacts to stdout. `-o -` pipes cleanly.
+  without `-o`, a terminal draws the chart inline and a pipe writes the default
+  `chart.svg`; `--raw` writes the chart to stdout (PNG bytes with `--png`);
+  `--force` overwrites.
+- Diagnostics go to stderr, artifacts to stdout. `--raw` pipes cleanly.
 
-A chart can also stay in the terminal. `--inline` draws it there instead of
-writing the default file, with `--inline-style halfblock|iterm2|kitty|sixel`
-selecting the protocol (`halfblock`, the universal truecolor fallback, is the
-default). `-o` still works alongside it, so a single command can save a PNG and
-show the chart. The flag is opt-in on purpose: switching a script between a file
-and escape sequences based on whether stdout is a TTY would make its behaviour
-depend on where it was run. `--force-inline` is the override for a pipe or a
-redirect, and `CHARTON_INLINE_STYLE` sets the protocol when the flag is omitted.
+A chart stays in the terminal by default when stdout is a terminal, drawn by a
+renderer that asks nothing of it: `text` writes block fills, box-drawing rules,
+braille line art and the labels' own characters. `kitty`, `iterm2` and `sixel`
+are sharper where a terminal implements them. A style after `--inline` chooses
+the renderer for one command (`--inline kitty`); bare `--inline` uses
+`CHARTON_INLINE_STYLE`, and `text` when neither names a style. How `text` maps
+each primitive to characters, and what it trades away for that, is in
+[Rendering Backends](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
 
-The Nushell plugin uses the same encoders from `charton::terminal`, so the two
-front-ends draw the same frame.
+The chart is drawn in 24-bit colour on the terminal's own background: labels,
+axes and a mark left at its default colour use the terminal's own foreground, so
+they read on a light or a dark screen; series keep the theme's palette.
+`--theme auto|light|dark` chooses the preset explicitly; `auto` follows the
+destination, and `COLORFGBG` chooses the light or dark palette only when neither
+the command nor the document names a theme (drawing inline assumes dark when it
+is silent, a saved file assumes light). The precedence is `--theme` > the
+document's `theme` > `auto`. `-o` saves a file and draws nothing; `--inline`
+draws the chart, and composes with `-o`.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
 

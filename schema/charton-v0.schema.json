@@ -162,6 +162,43 @@
       "additionalProperties": false,
       "description": "Charton-only capabilities, in their own namespace.\n\nA document with a `charton` key is deliberately **not** valid Vega-Lite, so\nno other tool will silently misread it.",
       "properties": {
+        "coord": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoordSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Coordinate system. Omitted means Cartesian.\n\n`polar` turns the same rows into a rose chart (`x` is the angle) or,\nwith `x` omitted and a `bar` mark, a pie/donut (`y` is the slice size).\n`geo` projects a `polygon` mark whose data came from a GeoJSON source."
+        },
+        "gridSize": {
+          "description": "Grid size per axis for `density_2d`, in cells.\n\nThe plugin spells this `--grid-size`; `--bins` is its alias. Refused on\nevery other mark, because no other mark estimates a grid.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "innerRadius": {
+          "description": "Inner radius ratio for polar coordinates, `0.0..=1.0`.\n\n`0.0` draws a pie; a larger value opens the centre into a donut.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "levels": {
+          "description": "Number of iso-levels for `contour`.\n\nThe plugin spells this `--levels`; `--bins` is its alias. Refused on\nevery other mark, because no other mark draws iso-lines.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "mark": {
           "anyOf": [
             {
@@ -183,12 +220,32 @@
       },
       "type": "object"
     },
+    "CoordSpec": {
+      "description": "A coordinate system a document may name.",
+      "oneOf": [
+        {
+          "const": "cartesian",
+          "description": "Ordinary x/y axes.",
+          "type": "string"
+        },
+        {
+          "const": "polar",
+          "description": "Radius and angle.",
+          "type": "string"
+        },
+        {
+          "const": "geo",
+          "description": "Longitude/latitude with a map projection, for GeoJSON-backed polygons.",
+          "type": "string"
+        }
+      ]
+    },
     "Data": {
       "additionalProperties": false,
-      "description": "A data reference.\n\nExactly one of `url` and `values` must be present. `url` is a *path*, not a\nweb address: arbitrary URLs are rejected, and a relative path resolves\nagainst the spec file's directory, not the process's working directory.",
+      "description": "A data reference.\n\nExactly one of `url` and `values` must be present. `url` is a *path*, not a\nweb address: arbitrary URLs are rejected, and a relative path resolves\nagainst the spec file's directory, not the process's working directory. The\npath may name a delimited table, NDJSON, or a GeoJSON FeatureCollection for\n`charton.coord: geo`.",
       "properties": {
         "url": {
-          "description": "Path to a CSV or NDJSON file, relative to the spec file.",
+          "description": "Path to a CSV, NDJSON or GeoJSON file, relative to the spec file.",
           "type": [
             "string",
             "null"

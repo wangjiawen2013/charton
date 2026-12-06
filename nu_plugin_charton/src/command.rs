@@ -52,16 +52,18 @@
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
+use charton::delivery::{Format, Plan, Request};
 use charton::error::ChartonError;
 use charton::prelude::{
     AnyValue, BandScale, BandSide, BandTransform, BandwidthType, Chart, ColorMap, ColorPalette,
     ContourTransform, CoordSystem, Dataset, Density2DTransform, DensityTransform, Expansion,
     FacetSpec, IntoLayered, KernelType, LabelFormat, LayeredChart, MarkArea, MarkBar, MarkBoxplot,
     MarkErrorBar, MarkLine, MarkPath, MarkPoint, MarkPolygon, MarkRect, MarkRule, MarkText,
-    MarkTick, Position, QuantileBoxTransform, RowAccessor, Scale, ThemeMode, WindowFieldDef,
-    WindowOnlyOp, WindowTransform, alt, geojson_to_dataset,
+    MarkTick, MarkViolin, Position, QuantileBoxTransform, RowAccessor, Scale, ThemeMode,
+    WindowFieldDef, WindowOnlyOp, WindowTransform, alt, geojson_to_dataset,
 };
-use charton::spec::{self as chart_spec, SpecError};
+use charton::spec::{self as chart_spec, AggregateSpec, SpecError, StackKind};
+use charton::terminal::{self, InlineStyle, Presentation};
 use nu_plugin::{DynamicCompletionCall, EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
     DynamicSuggestion, Example, IntoPipelineData, LabeledError, PipelineData, Record, Signature,
@@ -72,12 +74,6 @@ use crate::ChartonPlugin;
 use crate::config::{self, Config, LegendSetting};
 use crate::converter::Table;
 use crate::render;
-
-/// Default multiplier for every chart font and its surrounding text spacing.
-/// Charton's base sizes target a standalone figure; fitted into a terminal they
-/// look small, so the plugin enlarges the glyphs and the gaps between them
-/// together. Override with `--font-scale` or the `font_scale` config key.
-pub(crate) const DEFAULT_FONT_SCALE: f64 = 1.5;
 
 /// Every mark subcommand: `(command suffix, charton geom)`.
 ///
@@ -103,8 +99,6 @@ pub const MARKS: &[(&str, &str)] = &[
     ("density", "density"),
     ("density-2d", "density_2d"),
     ("contour", "contour"),
-    // `mark_polygon` with `CoordSystem::Geo`, fed by a GeoJSON file.
-    ("geo", "geo"),
 ];
 
 /// The parent `charton` command.
@@ -228,7 +222,7 @@ impl PluginCommand for MarkCommand {
 /// `charton render` — draw a chart document instead of a flag recipe.
 ///
 /// The command shares the mark commands' delivery surface (`-o`, `--raw`,
-/// `--png`, `--inline-style`, ...) but not their grammar flags: every visual
+/// `--png`, `--inline`, ...) but not their grammar flags: every visual
 /// choice comes from the document, so the same file renders the same chart in
 /// the CLI, the MCP server and here.
 pub struct RenderCommand;
@@ -296,6 +290,11 @@ fn render_signature() -> Signature {
             SyntaxShape::String,
             "Chart document to draw: a path; omit it to read the document from the pipeline",
         )
+        .optional(
+            "inline-style",
+            SyntaxShape::String,
+            "Renderer after --inline: text | halfblock | iterm2 | kitty | sixel",
+        )
         .named(
             "output",
             SyntaxShape::String,
@@ -333,20 +332,14 @@ fn render_signature() -> Signature {
         )
         .switch("png", "With --raw, return PNG bytes instead of SVG", None)
         .switch(
-            "no-inline",
-            "Do not draw inline even if the terminal supports it",
+            "inline",
+            "Draw in the terminal as well; optionally name the renderer after it: --inline kitty",
             None,
         )
-        .switch(
-            "force-inline",
-            "Draw inline even when stdout is not detected as a terminal (testing/override)",
-            None,
-        )
-        .named(
+        .optional(
             "inline-style",
             SyntaxShape::String,
-            "Inline renderer: halfblock | iterm2 | kitty | sixel (default halfblock)",
-            None,
+            "Renderer after --inline: text | halfblock | iterm2 | kitty | sixel",
         )
         .input_output_type(Type::Any, Type::Any)
 }
@@ -371,7 +364,6 @@ fn mark_description(mark: &str) -> &'static str {
         "density" => "1-D kernel density estimate",
         "density_2d" => "Joint 2-D kernel density drawn as a grid",
         "contour" => "Iso-lines of a scalar x/y/z grid",
-        "geo" => "GeoJSON regions coloured by a value",
         _ => "Draw a chart",
     }
 }
@@ -424,7 +416,7 @@ fn base_signature(name: &str) -> Signature {
         .named(
             "coord",
             SyntaxShape::String,
-            "Coordinate system: cartesian (default) | polar (rose, or pie when --x is omitted)",
+            "Coordinate system: cartesian (default) | polar (rose, or pie when --x is omitted) | geo (GeoJSON polygons)",
             None,
         )
         .named(
@@ -438,7 +430,7 @@ fn base_signature(name: &str) -> Signature {
         .named(
             "stack",
             SyntaxShape::String,
-            "Bar/area stacking: none | stacked | normalize | center",
+            "Bar/area stacking: none | zero (alias: stacked) | normalize | center",
             None,
         )
         .switch("normalize", "Normalize y values (hist/bar) to proportions", None)
@@ -550,17 +542,15 @@ fn base_signature(name: &str) -> Signature {
             None,
         )
         .switch("png", "With --raw, return PNG bytes instead of SVG", None)
-        .switch("no-inline", "Do not draw inline even if the terminal supports it", None)
         .switch(
-            "force-inline",
-            "Draw inline even when stdout is not detected as a terminal (testing/override)",
+            "inline",
+            "Draw in the terminal as well; optionally name the renderer after it: --inline kitty",
             None,
         )
-        .named(
+        .optional(
             "inline-style",
             SyntaxShape::String,
-            "Inline renderer: halfblock | iterm2 | kitty | sixel (default halfblock)",
-            None,
+            "Renderer after --inline: text | halfblock | iterm2 | kitty | sixel",
         )
         .named(
             "layer",
@@ -688,9 +678,15 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
             .switch("counts", "Smoothed counts instead of probabilities", None),
         "density_2d" => sig
             .named(
+                "grid-size",
+                SyntaxShape::Int,
+                "Grid size per axis for the 2-D density estimate (--bins is a synonym)",
+                None,
+            )
+            .named(
                 "bins",
                 SyntaxShape::Int,
-                "Grid size per axis for the 2-D density estimate",
+                "Alias of --grid-size",
                 None,
             )
             .named(
@@ -712,7 +708,13 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
                 "Value column; omit it to estimate a 2-D density first",
                 None,
             )
-            .named("bins", SyntaxShape::Int, "Number of iso-levels", None),
+            .named(
+                "levels",
+                SyntaxShape::Int,
+                "Number of iso-levels (--bins is a synonym)",
+                None,
+            )
+            .named("bins", SyntaxShape::Int, "Alias of --levels", None),
         "text" => sig
             .named("text", SyntaxShape::String, "Label column", None)
             .named("mark-size", SyntaxShape::Number, "Font size", None)
@@ -730,10 +732,10 @@ fn mark_signature(name: &str, mark: &str) -> Signature {
             )
             .switch("italic", "Italic text", None),
         "tick" => sig.named("mark-size", SyntaxShape::Number, "Tick thickness", None),
-        "geo" => sig.named(
+        "polygon" => sig.named(
             "geojson",
             SyntaxShape::String,
-            "GeoJSON file to render",
+            "GeoJSON file to draw; pair it with --coord geo. In `charton plot` the same file is the input",
             None,
         ),
         _ => sig,
@@ -783,7 +785,11 @@ fn complete_arg(arg_type: ArgType) -> Option<Vec<DynamicSuggestion>> {
         return None;
     };
     let values: &[(&str, &str)] = match flag.as_ref() {
-        "coord" => &[("cartesian", "default"), ("polar", "rose / pie / donut")],
+        "coord" => &[
+            ("cartesian", "default"),
+            ("polar", "rose / pie / donut"),
+            ("geo", "GeoJSON polygons"),
+        ],
         "stack" => &[
             ("none", "no stacking"),
             ("stacked", "stack values"),
@@ -837,12 +843,6 @@ fn complete_arg(arg_type: ArgType) -> Option<Vec<DynamicSuggestion>> {
             ("none", "hide the legend"),
         ],
         "theme" => &[("auto", ""), ("light", ""), ("dark", "")],
-        "inline-style" => &[
-            ("halfblock", "universal truecolor blocks (default)"),
-            ("iterm2", "iTerm2 inline images"),
-            ("kitty", "Kitty graphics protocol"),
-            ("sixel", "DEC Sixel"),
-        ],
         "facet-strategy" => &[("fixed", ""), ("free", ""), ("free_x", ""), ("free_y", "")],
         "color-map" => &[
             ("viridis", ""),
@@ -996,7 +996,18 @@ pub(crate) fn run_chart(
         Some(s) => Some(parse_aggregate(&s, span)?),
         None => None,
     };
-    let bins = call.get_flag::<i64>("bins")?.map(|n| n.max(1) as usize);
+    // Each mark names the number it reads: `--bins` for a histogram's bins,
+    // `--levels` for a contour's iso-lines, `--grid-size` for the 2-D density's
+    // cells. All three resolve into the same fields, so the synonyms draw the
+    // same chart byte for byte.
+    let bins_flag = call.get_flag::<i64>("bins")?.map(|n| n.max(1) as usize);
+    let levels_flag = call.get_flag::<i64>("levels")?.map(|n| n.max(1) as usize);
+    let grid_flag = call
+        .get_flag::<i64>("grid-size")?
+        .map(|n| n.max(1) as usize);
+    let bins = bins_flag.or(levels_flag).or(grid_flag);
+    let levels = levels_flag.or(bins_flag);
+    let grid_size = grid_flag.or(bins_flag);
     let x_expand = parse_expansion(call.get_flag::<Value>("x-expand")?, "--x-expand", span)?;
     let y_expand = parse_expansion(call.get_flag::<Value>("y-expand")?, "--y-expand", span)?;
     let margins = match call.get_flag::<String>("margins")? {
@@ -1016,7 +1027,9 @@ pub(crate) fn run_chart(
     };
     let density_cumulative = call.has_flag("cumulative")?;
     let density_counts = call.has_flag("counts")?;
-    let delivery = DeliveryOptions::from_call(call, &cfg, span)?;
+    let inline_style = inline_style_token(call, span)?;
+    let mut delivery =
+        DeliveryOptions::from_call(engine, call, &cfg, span, inline_style.as_deref())?;
 
     let palette = match &cfg.palette {
         Some(p) => Some(
@@ -1086,6 +1099,8 @@ pub(crate) fn run_chart(
         shape_field,
         aggregate,
         bins,
+        levels,
+        grid_size,
         x_expand,
         y_expand,
         density_bandwidth,
@@ -1118,6 +1133,7 @@ pub(crate) fn run_chart(
             .or_else(|| cfg.theme.clone()),
         span,
     )?;
+    delivery.presentation.theme = Some(delivery.preset(theme));
 
     // 3. Build the (layered) chart.
     let opts = BuildOpts {
@@ -1152,15 +1168,11 @@ pub(crate) fn run_chart(
         x_ticks,
         y_ticks,
         tick_count,
-        theme,
-        width: delivery.width,
-        height: delivery.height,
-        scale: delivery.scale,
-        font_scale: delivery.font_scale,
+        presentation: delivery.presentation,
         span,
     };
     let chart = build_chart(&values, &opts, engine)?;
-    deliver(chart, &delivery, engine, span)
+    deliver(chart, &delivery, span)
 }
 
 /// Delivery choices resolved from a command line and the plugin config.
@@ -1168,80 +1180,176 @@ pub(crate) fn run_chart(
 /// Every command that ends in a chart uses this one resolution: flag first,
 /// then the plugin config, then the default. `charton render` and the mark
 /// commands therefore put the same canvas, density and inline protocol behind
-/// the same flags; only the source of the chart differs.
+/// the same flags; only the source of the chart differs. The destination itself
+/// is decided by `charton::delivery`, which the CLI runs as well, so the two
+/// front-ends cannot disagree about what `-o`, `--raw` and `--inline`
+/// mean.
+/// The renderer named after `--inline` on a mark command.
+///
+/// Nushell has no optional flag values, so the renderer occupies one optional
+/// positional slot: `--inline kitty` is the switch plus the token `kitty`.
+/// A renderer without `--inline` is refused instead of silently ignored.
+fn inline_style_token(call: &EvaluatedCall, span: Span) -> Result<Option<String>, LabeledError> {
+    let style = call.opt::<String>(0)?;
+    match (call.has_flag("inline")?, style) {
+        (true, style) => Ok(style),
+        (false, Some(_)) => Err(LabeledError::new("A renderer needs --inline")
+            .with_label("write `--inline kitty`, not just `kitty`", span)),
+        (false, None) => Ok(None),
+    }
+}
+
+/// The optional document and renderer of `charton render`.
+///
+/// The signature gives the document one optional positional slot and the
+/// renderer another, so `charton render chart.json --inline kitty` and
+/// `open chart.json | charton render --inline kitty` both work. When only one
+/// token is present, a known renderer name is the renderer (no document path)
+/// and anything else is the document.
+fn render_positionals(
+    call: &EvaluatedCall,
+    span: Span,
+) -> Result<(Option<String>, Option<String>), LabeledError> {
+    let has_inline = call.has_flag("inline")?;
+    let tokens: Vec<String> = call
+        .positional
+        .iter()
+        .filter_map(|value| value.as_str().ok().map(str::to_owned))
+        .collect();
+
+    match tokens.as_slice() {
+        [] => Ok((None, None)),
+        [token] => {
+            if has_inline && InlineStyle::parse(token).is_ok() {
+                Ok((None, Some(token.clone())))
+            } else {
+                Ok((Some(token.clone()), None))
+            }
+        }
+        [first, second] => {
+            if !has_inline {
+                return Err(
+                    LabeledError::new("Only one document path may be given").with_label(
+                        "a second positional argument follows `--inline` and names a renderer",
+                        span,
+                    ),
+                );
+            }
+            // The usual order is document then renderer; a renderer first also
+            // works, because a token that is not a known renderer is the path.
+            let style_index = if InlineStyle::parse(second).is_ok() {
+                1
+            } else if InlineStyle::parse(first).is_ok() {
+                0
+            } else {
+                1
+            };
+            let spec = if style_index == 0 { second } else { first };
+            let style = if style_index == 0 { first } else { second };
+            Ok((Some(spec.clone()), Some(style.clone())))
+        }
+        _ => Err(LabeledError::new("Too many arguments").with_label(
+            "expected a document path and, after `--inline`, a renderer",
+            span,
+        )),
+    }
+}
+
 struct DeliveryOptions {
-    output: Option<String>,
-    raw: bool,
-    png: bool,
-    no_inline: bool,
-    force_inline: bool,
-    inline_style: render::InlineStyle,
-    scale: Option<f32>,
-    /// Whether the caller chose a scale. Terminal fitting only applies when the
-    /// resolution was left to the plugin.
-    scale_explicit: bool,
-    width: u32,
-    height: u32,
-    font_scale: f64,
-    cell_w: usize,
-    cell_h: usize,
+    plan: Plan,
+    /// Canvas, density, typography and terminal cell size. One definition is
+    /// shared with the CLI, so the two front-ends use the same defaults.
+    presentation: Presentation,
 }
 
 impl DeliveryOptions {
-    fn from_call(call: &EvaluatedCall, cfg: &Config, span: Span) -> Result<Self, LabeledError> {
-        let scale_flag = call.get_flag::<f64>("scale")?;
-        // There is deliberately no terminal-brand detection: protocol support
-        // is not discoverable portably, so choose it once per terminal in
-        // config. The flag and the environment override it for one command.
-        let inline_style = render::InlineStyle::parse(
-            &call
-                .get_flag::<String>("inline-style")?
-                .or_else(|| std::env::var("CHARTON_INLINE_STYLE").ok())
-                .or_else(|| cfg.inline_style.clone())
-                .unwrap_or_else(|| "halfblock".to_string()),
-        )
-        .map_err(|e| LabeledError::new("Invalid inline style").with_label(e, span))?;
+    /// The light or dark preset for this delivery, when the caller left it to
+    /// `auto`.
+    ///
+    /// The chart is read on the terminal's own background, so drawing inline
+    /// picks the terminal's preset; a file is looked at on its own, so it keeps
+    /// the light one unless `COLORFGBG` says otherwise.
+    fn preset(&self, requested: Option<ThemeMode>) -> ThemeMode {
+        requested.unwrap_or_else(|| {
+            if self.plan.terminal.is_some() {
+                terminal::theme_mode_for_terminal()
+            } else {
+                terminal::theme_mode_from_environment()
+            }
+        })
+    }
 
-        Ok(Self {
-            output: call.get_flag("output")?,
+    fn from_call(
+        engine: &EngineInterface,
+        call: &EvaluatedCall,
+        cfg: &Config,
+        span: Span,
+        inline_style: Option<&str>,
+    ) -> Result<Self, LabeledError> {
+        let scale_flag = call.get_flag::<f64>("scale")?;
+        // The command line wins for one command; the environment and the config
+        // are the per-machine defaults. There is deliberately no terminal-brand
+        // detection: the text renderer needs nothing from the terminal, and the
+        // bitmap protocols are not discoverable portably.
+        let named = inline_style
+            .map(str::to_owned)
+            .or_else(|| std::env::var("CHARTON_INLINE_STYLE").ok())
+            .or_else(|| cfg.inline_style.clone());
+        let renderer = match named.as_deref() {
+            Some(name) => InlineStyle::parse(name)
+                .map_err(|e| LabeledError::new("Invalid inline style").with_label(e, span))?,
+            None => InlineStyle::default(),
+        };
+
+        let mut presentation = Presentation::default();
+        presentation.width = call
+            .get_flag::<i64>("width")?
+            .map(|v| v.max(16) as u32)
+            .or(cfg.width)
+            .unwrap_or(presentation.width);
+        presentation.height = call
+            .get_flag::<i64>("height")?
+            .map(|v| v.max(16) as u32)
+            .or(cfg.height)
+            .unwrap_or(presentation.height);
+        // `None` keeps charton's default (1.0: the PNG is exactly
+        // `width × height`). A non-positive value is treated as absent.
+        presentation.scale = scale_flag
+            .map(|v| v as f32)
+            .or(cfg.scale)
+            .filter(|s| *s > 0.0);
+        presentation.font_scale = call
+            .get_flag::<f64>("font-scale")?
+            .or(cfg.font_scale)
+            .filter(|s| *s > 0.0)
+            .unwrap_or(terminal::DEFAULT_FONT_SCALE);
+        presentation.cell_w = cfg
+            .cell_width
+            .map(|v| v as usize)
+            .unwrap_or(terminal::DEFAULT_CELL_W);
+        presentation.cell_h = cfg
+            .cell_height
+            .map(|v| v as usize)
+            .unwrap_or(terminal::DEFAULT_CELL_H);
+
+        let plan = Request {
+            output: call
+                .get_flag::<String>("output")?
+                .map(|path| resolve_path(engine, &path))
+                .transpose()?,
             raw: call.has_flag("raw")?,
             png: call.has_flag("png")?,
-            no_inline: call.has_flag("no-inline")?,
-            force_inline: call.has_flag("force-inline")?,
-            inline_style,
-            // `None` keeps charton's default (1.0: the PNG is exactly
-            // `width × height`). A non-positive value is treated as absent.
-            scale: scale_flag
-                .map(|v| v as f32)
-                .or(cfg.scale)
-                .filter(|s| *s > 0.0),
-            scale_explicit: scale_flag.is_some() || cfg.scale.is_some(),
-            width: call
-                .get_flag::<i64>("width")?
-                .map(|v| v.max(16) as u32)
-                .or(cfg.width)
-                .unwrap_or(800),
-            height: call
-                .get_flag::<i64>("height")?
-                .map(|v| v.max(16) as u32)
-                .or(cfg.height)
-                .unwrap_or(600),
-            // Inline charts are fitted into the terminal, so charton's base
-            // sizes come out small; 1.5 reads like the shell's own text.
-            font_scale: call
-                .get_flag::<f64>("font-scale")?
-                .or(cfg.font_scale)
-                .filter(|s| *s > 0.0)
-                .unwrap_or(DEFAULT_FONT_SCALE),
-            cell_w: cfg
-                .cell_width
-                .map(|v| v as usize)
-                .unwrap_or(render::DEFAULT_CELL_W),
-            cell_h: cfg
-                .cell_height
-                .map(|v| v as usize)
-                .unwrap_or(render::DEFAULT_CELL_H),
-        })
+            inline: call.has_flag("inline")?,
+            renderer,
+            // A plugin in stdio mode has no terminal on stdout: the protocol
+            // runs over it.
+            stdout_is_terminal: !engine.is_using_stdio() && std::io::stdout().is_terminal(),
+            stdout_reserved: false,
+        }
+        .plan()
+        .map_err(|e| LabeledError::new("Cannot deliver the chart").with_label(e, span))?;
+
+        Ok(Self { plan, presentation })
     }
 }
 
@@ -1249,71 +1357,26 @@ impl DeliveryOptions {
 ///
 /// `charton render` and the mark commands share this tail, so an inline chart,
 /// a saved file and a `--raw` value can never diverge between a document and a
-/// flag recipe. `-o` saves a copy first and may still draw inline; `--raw`
-/// always returns data and never touches the terminal.
+/// flag recipe. `-o` writes a file, `--inline` draws the chart, `--raw` returns
+/// the bytes; the first two compose, and `--raw` never touches the terminal.
 fn deliver(
     chart: LayeredChart,
     opts: &DeliveryOptions,
-    engine: &EngineInterface,
     span: Span,
 ) -> Result<PipelineData, LabeledError> {
-    let can_inline = !opts.raw
-        && !opts.no_inline
-        && !engine.is_using_stdio()
-        && (std::io::stdout().is_terminal() || opts.force_inline);
-
-    // Save a copy first, so `-o` works whether or not the terminal also shows
-    // the chart. Plugins run with their executable's directory as the process
-    // CWD, so relative paths resolve against the shell context.
-    if let Some(path) = opts.output.as_deref() {
-        write_output(&chart, &resolve_path(engine, path)?, span)?;
-    }
-
-    if can_inline {
+    if let Some(style) = opts.plan.terminal {
         let (cols, rows) = terminal_size::terminal_size()
             .map(|(w, h)| (w.0 as usize, h.0 as usize))
-            .unwrap_or((100, 30));
-        let max_cols = cols.saturating_sub(1).max(20);
-        let max_rows = rows.saturating_sub(2).max(6);
+            .unwrap_or((terminal::FALLBACK_COLS, terminal::FALLBACK_ROWS));
+        let (max_cols, max_rows) = terminal::cell_budget(cols, rows);
 
-        // Bitmap protocols are fitted to the terminal's pixel area; half-blocks
-        // are downsampled per cell, so they keep the full-resolution raster.
-        let terminal_sized = !opts.scale_explicit
-            && matches!(
-                opts.inline_style,
-                render::InlineStyle::Iterm2
-                    | render::InlineStyle::Kitty
-                    | render::InlineStyle::Sixel
-            );
-        let inline_chart = if terminal_sized {
-            let fitted = render::inline_scale(
-                opts.width,
-                opts.height,
-                max_cols,
-                max_rows,
-                opts.cell_w,
-                opts.cell_h,
-            );
-            chart.clone().with_scale_factor(fitted)
-        } else {
-            chart.clone()
-        };
-        let bytes = render::to_png(&inline_chart)
-            .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
-
-        // The library selects the protocol and frames the cursor; the plugin
+        // The library selects the renderer and frames the cursor; the plugin
         // only decides that stdout is the destination.
         let inline_error =
             |e: String| LabeledError::new("Inline rendering failed").with_label(e, span);
-        let frame = render::frame_for(
-            opts.inline_style,
-            &bytes,
-            max_cols,
-            max_rows,
-            opts.cell_w,
-            opts.cell_h,
-        )
-        .map_err(inline_error)?;
+        let frame =
+            terminal::frame_for_chart(&chart, &opts.presentation, style, max_cols, max_rows)
+                .map_err(inline_error)?;
 
         let mut out = std::io::stdout().lock();
         frame
@@ -1322,40 +1385,51 @@ fn deliver(
             .map_err(|e| {
                 inline_error(format!(
                     "could not write the {} chart to the terminal: {e}",
-                    opts.inline_style.name()
+                    style.name()
                 ))
             })?;
+    }
+
+    // Save a copy, so `-o` works whether or not the terminal also shows the
+    // chart. Plugins run with their executable's directory as the process CWD,
+    // so relative paths were already resolved against the shell context.
+    if let Some(path) = opts.plan.save.as_deref() {
+        write_output(&chart, path, span)?;
+    }
+
+    if let Some(format) = opts.plan.emit {
+        return match format {
+            Format::Png => {
+                let bytes = render::to_png(&chart)
+                    .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
+                Ok(Value::binary(bytes, span).into_pipeline_data())
+            }
+            Format::Svg => {
+                let svg = render::to_svg(&chart)
+                    .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
+                Ok(Value::string(svg, span).into_pipeline_data())
+            }
+        };
+    }
+
+    // Drawn or saved already? Return nothing; otherwise hand the SVG back, so a
+    // plain `... | charton bar | save plot.svg` still works.
+    if opts.plan.terminal.is_some() || opts.plan.save.is_some() {
         return Ok(Value::nothing(span).into_pipeline_data());
     }
-
-    if opts.raw {
-        if opts.png {
-            let bytes = render::to_png(&chart)
-                .map_err(|e| LabeledError::new("PNG rendering failed").with_label(e, span))?;
-            return Ok(Value::binary(bytes, span).into_pipeline_data());
-        }
-        let svg = render::to_svg(&chart)
-            .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
-        return Ok(Value::string(svg, span).into_pipeline_data());
-    }
-
-    // Saved already? Return nothing; otherwise hand the SVG back as text.
-    if opts.output.is_some() {
-        Ok(Value::nothing(span).into_pipeline_data())
-    } else {
-        let svg = render::to_svg(&chart)
-            .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
-        Ok(Value::string(svg, span).into_pipeline_data())
-    }
+    let svg = render::to_svg(&chart)
+        .map_err(|e| LabeledError::new("SVG rendering failed").with_label(e, span))?;
+    Ok(Value::string(svg, span).into_pipeline_data())
 }
 
 /// `charton render`: a document plus optional pipeline data into a chart.
 ///
 /// The document may come from a path argument or from the pipeline. When a
 /// path is given the pipeline is the table; when the document itself arrives
-/// through the pipeline, its rows must be inline — the plugin has no document
-/// directory to resolve `data.url` against, and reading files is the shell's
-/// job (`open sales.csv | charton render chart.json`).
+/// through the pipeline, its rows must be inline. `data.url` is not resolved in
+/// that case because the plugin has no document directory to anchor it to. The
+/// exception is a geo-coordinate document read from a path: its GeoJSON source
+/// is loaded relative to that document.
 fn run_render(
     engine: &EngineInterface,
     call: &EvaluatedCall,
@@ -1364,13 +1438,18 @@ fn run_render(
     let span = call.head;
     let cfg = Config::load(engine)
         .map_err(|e| LabeledError::new("Invalid charton config").with_label(e, span))?;
-    let delivery = DeliveryOptions::from_call(call, &cfg, span)?;
+    let (document, inline_style) = render_positionals(call, span)?;
+    let mut delivery =
+        DeliveryOptions::from_call(engine, call, &cfg, span, inline_style.as_deref())?;
 
     let values: Vec<Value> = input.into_iter().collect();
-    let (mut document, table) = match call.opt::<String>(0)? {
+    let document_path = document
+        .as_deref()
+        .map(|path| resolve_path(engine, path))
+        .transpose()?;
+    let (mut document, table) = match document_path.as_ref() {
         Some(path) => {
-            let path = resolve_path(engine, &path)?;
-            let text = std::fs::read_to_string(&path).map_err(|e| {
+            let text = std::fs::read_to_string(path).map_err(|e| {
                 LabeledError::new("Cannot read the chart document")
                     .with_label(format!("{}: {e}", path.display()), span)
             })?;
@@ -1396,24 +1475,43 @@ fn run_render(
 
     let data = match table {
         Some(values) => Table::from_values(&values, span)?.to_dataset()?,
-        _ => chart_spec::inline_dataset_of(&spec)
-            .map_err(|e| {
+        None => {
+            let inline = chart_spec::inline_dataset_of(&spec).map_err(|e| {
                 LabeledError::new("The document's inline data is invalid")
                     .with_label(e.to_string(), span)
-            })?
-            .ok_or_else(|| {
-                let label = if spec
-                    .data
-                    .as_ref()
-                    .and_then(|data| data.url.as_deref())
-                    .is_some()
-                {
-                    "the plugin draws tables from the pipeline, not from `data.url`: `open sales.csv | charton render chart.json`"
-                } else {
-                    "inline `data.values`, or pipe the table: `open sales.csv | charton render chart.json`"
-                };
-                LabeledError::new("The document has no rows to draw").with_label(label, span)
-            })?,
+            })?;
+            match inline {
+                Some(data) => data,
+                // GeoJSON is the one document data source the shell cannot
+                // hand over as a pipeline table: its rows are geometry, not
+                // records. A document read from a path anchors the relative URL.
+                None if is_geo(&spec) => {
+                    let Some(path) = document_path.as_deref() else {
+                        return Err(LabeledError::new("The document has no rows to draw")
+                            .with_label(
+                                "a geo-coordinate document read from the pipeline cannot reference files; \
+                                 pass its path instead (`charton render chart.json`)",
+                                span,
+                            ));
+                    };
+                    geo_dataset_from_document(&spec, path, span)?
+                }
+                None => {
+                    let label = if spec
+                        .data
+                        .as_ref()
+                        .and_then(|data| data.url.as_deref())
+                        .is_some()
+                    {
+                        "the plugin draws tables from the pipeline, not from `data.url`: `open sales.csv | charton render chart.json`"
+                    } else {
+                        "inline `data.values`, or pipe the table: `open sales.csv | charton render chart.json`"
+                    };
+                    return Err(LabeledError::new("The document has no rows to draw")
+                        .with_label(label, span));
+                }
+            }
+        }
     };
 
     let errors = chart_spec::validate_with_data(&spec, &data);
@@ -1425,18 +1523,59 @@ fn run_render(
         LabeledError::new("The chart could not be built").with_label(diagnostics(&errors), span)
     })?;
 
-    // The document owns the grammar; the entry point owns the canvas. Apply the
-    // plugin's size, density and font scale exactly as a mark command does, so
-    // an inline document is as legible as an inline flag chart.
-    let mut chart = chart.with_size(delivery.width, delivery.height);
-    if let Some(scale) = delivery.scale {
-        chart = chart.with_scale_factor(scale);
+    // The document owns the grammar and the theme; the entry point owns the
+    // canvas. A document that names no theme gets the light/dark preset of
+    // whatever it is being sent to, exactly as a mark command does.
+    if spec.theme.is_none() {
+        delivery.presentation.theme = Some(delivery.preset(None));
     }
-    if (delivery.font_scale - 1.0).abs() > f64::EPSILON {
-        chart = chart.configure_theme(|theme| theme.with_font_scale(delivery.font_scale));
-    }
+    let chart = delivery.presentation.apply(chart);
 
-    deliver(chart, &delivery, engine, span)
+    deliver(chart, &delivery, span)
+}
+
+/// Whether this document uses the geographic coordinate system.
+fn is_geo(spec: &chart_spec::Spec) -> bool {
+    spec.charton.as_ref().and_then(|ext| ext.coord) == Some(chart_spec::CoordSpec::Geo)
+}
+
+/// Load the GeoJSON a geo-coordinate document names.
+///
+/// A relative path is resolved against the document's directory. This is the
+/// one data source the plugin reads itself because a GeoJSON FeatureCollection
+/// is geometry, not a pipeline table.
+fn geo_dataset_from_document(
+    spec: &chart_spec::Spec,
+    document_path: &Path,
+    span: Span,
+) -> Result<Dataset, LabeledError> {
+    let url = spec
+        .data
+        .as_ref()
+        .and_then(|data| data.url.as_deref())
+        .ok_or_else(|| {
+            LabeledError::new("The geo-coordinate document names no GeoJSON").with_label(
+                "Add `data.url` pointing at a `.geojson` FeatureCollection.",
+                span,
+            )
+        })?;
+
+    let requested = Path::new(url);
+    let path = if requested.is_absolute() {
+        requested.to_path_buf()
+    } else {
+        document_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(requested)
+    };
+
+    let text = std::fs::read_to_string(&path).map_err(|e| {
+        LabeledError::new("Cannot read the GeoJSON")
+            .with_label(format!("{}: {e}", path.display()), span)
+    })?;
+    geojson_to_dataset(&text)
+        .map_err(|e| LabeledError::new("The GeoJSON is invalid").with_label(e.to_string(), span))
 }
 
 /// Read the document the pipeline carries.
@@ -1573,12 +1712,20 @@ struct LayerOpts {
     style: Style,
     x_scale: Option<Scale>,
     y_scale: Option<Scale>,
-    stack: Option<String>,
+    /// Stacking mode, in the document's vocabulary: `zero`, `normalize`,
+    /// `center`, `none`. `--stack stacked` parses to `zero`.
+    stack: Option<StackKind>,
     normalize: bool,
     size_field: Option<String>,
     shape_field: Option<String>,
-    aggregate: Option<String>,
+    /// Aggregate operator, as the document's own value (`avg` parses to `Mean`).
+    aggregate: Option<AggregateSpec>,
+    /// Bin count: histogram bins, and the bin any other mark opts into.
     bins: Option<usize>,
+    /// `contour` iso-levels (`--levels`); `--bins` is accepted as an alias.
+    levels: Option<usize>,
+    /// `density_2d` cells per axis (`--grid-size`); `--bins` is an alias.
+    grid_size: Option<usize>,
     /// `--x-expand`: see [`parse_expansion`].
     x_expand: Option<Expansion>,
     y_expand: Option<Expansion>,
@@ -1649,11 +1796,9 @@ struct BuildOpts<'a> {
     x_ticks: Option<Vec<f64>>,
     y_ticks: Option<Vec<f64>>,
     tick_count: Option<usize>,
-    theme: ThemeMode,
-    width: u32,
-    height: u32,
-    scale: Option<f32>,
-    font_scale: f64,
+    /// The canvas, density, typography and theme the entry point applies. The
+    /// document/mark grammar never sets these.
+    presentation: Presentation,
     span: Span,
 }
 
@@ -1868,6 +2013,22 @@ fn style_boxplot(mut m: MarkBoxplot, s: &Style) -> MarkBoxplot {
     m
 }
 
+fn style_violin(mut m: MarkViolin, s: &Style) -> MarkViolin {
+    if let Some(c) = &s.color {
+        m = m.with_color(c.as_str());
+    }
+    if let Some(o) = s.opacity {
+        m = m.with_opacity(o);
+    }
+    if let Some(c) = &s.stroke {
+        m = m.with_stroke(c.as_str());
+    }
+    if let Some(w) = s.stroke_width {
+        m = m.with_stroke_width(w);
+    }
+    m
+}
+
 fn style_tick(mut m: MarkTick, s: &Style) -> MarkTick {
     if let Some(c) = &s.color {
         m = m.with_color(c.as_str());
@@ -2018,15 +2179,22 @@ fn build_chart(
 ) -> Result<LayeredChart, LabeledError> {
     let span = opts.span;
 
-    // --- Geographic marks read from a GeoJSON file, not the pipeline. ---
-    if opts.primary.geom == "geo" {
-        if !opts.layers.is_empty() {
-            return Err(LabeledError::new("Layers are not supported for geo charts")
-                .with_label("remove `--layer` when using `charton geo`", span));
+    // --- A GeoJSON file feeds the ordinary polygon mark under geo coordinates. ---
+    if let Some(path) = opts.geojson {
+        if opts.primary.geom != "polygon" {
+            return Err(LabeledError::new("`--geojson` only draws the polygon mark")
+                .with_label("call `charton polygon --geojson <path> --coord geo`", span));
         }
-        let path = opts
-            .geojson
-            .ok_or_else(|| missing("geo", "--geojson <path>", span))?;
+        if opts.coord != Some(CoordSystem::Geo) {
+            return Err(LabeledError::new("`--geojson` needs geo coordinates")
+                .with_label("add `--coord geo`", span));
+        }
+        if !opts.layers.is_empty() {
+            return Err(
+                LabeledError::new("Layers are not supported with `--geojson`")
+                    .with_label("remove `--layer` when drawing a GeoJSON file", span),
+            );
+        }
         let text = std::fs::read_to_string(path).map_err(|e| {
             LabeledError::new("Failed to read GeoJSON")
                 .with_label(format!("{}: {e}", path.display()), span)
@@ -2095,10 +2263,10 @@ fn build_layer(
     let color = layer.color.as_deref();
     let style = &layer.style;
     let (x_scale, y_scale) = (layer.x_scale, layer.y_scale);
-    let stack = layer.stack.as_deref();
+    let stack = layer.stack;
     let normalize = layer.normalize;
     let (size_field, shape_field) = (layer.size_field.as_deref(), layer.shape_field.as_deref());
-    let aggregate = layer.aggregate.as_deref();
+    let aggregate = layer.aggregate;
     let bins = layer.bins;
     let (x_expand, y_expand) = (layer.x_expand, layer.y_expand);
 
@@ -2124,13 +2292,13 @@ fn build_layer(
             None => alt::y(field),
         };
         if let Some(mode) = stack {
-            e = e.with_stack(mode);
+            e = e.with_stack(mode.stack_mode());
         }
         if normalize {
             e = e.with_normalize(true);
         }
         if let Some(op) = aggregate {
-            e = e.with_aggregate(op);
+            e = e.with_aggregate(op.operation());
         }
         if let Some(exp) = y_expand {
             e = e.with_expansion(exp);
@@ -2239,71 +2407,31 @@ fn build_layer(
             enc_xy_color!(c).into()
         }
         "violin" | "violinplot" => {
-            let x = x.ok_or_else(|| missing(geom, "--x (the category column)", span))?;
+            // `mark_violin` is the atom the document dialect also lowers to: a
+            // trimmed density per group drawn as a band polygon. `-y` is the
+            // value column; `-x` is the category lane and is optional (one
+            // violin needs no lane); `-c` splits each lane into groups. Building
+            // The mark is the same one `charton plot --mark violin` lowers to,
+            // so the two front-ends cannot drift on the shape of a violin or on
+            // which channels it needs.
             let y = y.ok_or_else(|| missing(geom, "--y (the value column)", span))?;
-
-            // `violin` is the plain density outline, matching charton's
-            // `mark_violin` (`examples/violin.rs`). The inner-box form
-            // (`examples/violin_box.rs`) is deliberately not a mark: it is this
-            // outline plus a `quantile-box` layer, which users compose with
-            // `--layer` (the README has the recipe).
-            //
-            // The outline is density → band → polygon. `transform_density`
-            // groups by category, and by the colour group when `--color` is
-            // given; `transform_band` then dodges one violin per group (one per
-            // category without `--color`). The intermediate columns are
-            // namespaced so they can never collide with the user's own columns,
-            // which are passed through as transform inputs — a category column
-            // is very often literally called `x`.
-            const VALUE: &str = "__charton_violin_value";
-            const WIDTH: &str = "__charton_violin_width";
-            const BAND_X: &str = "__charton_violin_x";
-            const BAND_Y: &str = "__charton_violin_y";
-            const BAND_PATH: &str = "__charton_violin_path";
-
-            let mut density = DensityTransform::new(y)
-                .with_as(VALUE, WIDTH)
-                .with_groupbys([x])
-                // A violin ends at the data (ggplot2 `trim = TRUE`), unlike a
-                // density plot, which keeps its smooth tails.
-                .with_trim(true);
-            let mut band = BandTransform::new(VALUE, WIDTH)
-                .with_center(x)
-                .with_as(BAND_X, BAND_Y, BAND_PATH)
-                .with_scale(BandScale::PerGroup);
-            if let Some(group) = color {
-                density = density.with_groupbys([x, group]);
-                band = band.with_group(group).with_position(Position::dodge());
+            let mut violin = Chart::build(dataset)
+                .map_err(|e| chart_err(span, e))?
+                .mark_violin()
+                .map_err(|e| chart_err(span, e))?
+                .configure_violin(|m| style_violin(m, style));
+            if let Some(bandwidth) = layer.density_bandwidth {
+                violin =
+                    violin.configure_violin(|m| m.with_bandwidth(BandwidthType::Fixed(bandwidth)));
             }
-
-            let outline = Chart::build(dataset)
-                .map_err(|e| chart_err(span, e))?
-                .transform_density(density)
-                .map_err(|e| chart_err(span, e))?
-                .transform_band(band)
-                .map_err(|e| chart_err(span, e))?
-                .mark_polygon()
-                .map_err(|e| chart_err(span, e))?
-                .configure_polygon(|m| style_polygon(m, style));
-            let outline = match color {
-                Some(c) => outline.encode((
-                    alt::x(BAND_X).with_category_labels(x),
-                    make_y(BAND_Y),
-                    alt::path_group(BAND_PATH),
-                    alt::color(c),
-                )),
-                None => outline.encode((
-                    alt::x(BAND_X).with_category_labels(x),
-                    make_y(BAND_Y),
-                    alt::path_group(BAND_PATH),
-                )),
+            let theme = match (x, color) {
+                (Some(x), Some(col)) => violin.encode((alt::x(x), alt::y(y), alt::color(col))),
+                (Some(x), None) => violin.encode((alt::x(x), alt::y(y))),
+                (None, Some(col)) => violin.encode((alt::y(y), alt::color(col))),
+                (None, None) => violin.encode(alt::y(y)),
             }
             .map_err(|e| chart_err(span, e))?;
-
-            // The generated columns are namespaced, so default the axis titles
-            // to the user's own column names. Explicit `--x-label` / `--y-label`
-            // still win; they are applied later.
-            outline.with_x_label(x).with_y_label(y)
+            theme.into()
         }
         "tick" => {
             let c = Chart::build(dataset)
@@ -2431,7 +2559,7 @@ fn build_layer(
         "contour" | "isoline" => {
             let x = x.ok_or_else(|| missing(geom, "--x", span))?;
             let y = y.ok_or_else(|| missing(geom, "--y", span))?;
-            let levels = bins.unwrap_or(10);
+            let levels = layer.levels.unwrap_or(10);
 
             // Two forms, both ending in the same iso-line table:
             //   * with `--z`: contours of that scalar grid;
@@ -2478,10 +2606,11 @@ fn build_layer(
         "density_2d" | "density-2d" | "density2d" | "density-heatmap" => {
             let x = x.ok_or_else(|| missing(geom, "--x", span))?;
             let y = y.ok_or_else(|| missing(geom, "--y", span))?;
-            // A 2D kernel density drawn as a grid of cells. `--bins` is the
-            // grid size per axis; the rect bin count is set to match, so each
-            // cell holds exactly one grid node and nothing is merged.
-            let grid = bins.unwrap_or(50);
+            // A 2D kernel density drawn as a grid of cells. `--grid-size` is
+            // the grid size per axis (`--bins` is a synonym); the rect
+            // bin count is set to match, so each cell holds exactly one grid
+            // node and nothing is merged.
+            let grid = layer.grid_size.unwrap_or(50);
             let mut density = Density2DTransform::new(x, y).with_grid_size(grid);
             if let Some(bw) = layer.density_bandwidth {
                 density = density.with_bandwidth(BandwidthType::Fixed(bw));
@@ -2580,14 +2709,14 @@ fn build_primitive_layer(
             Some(s) => alt::y(y).with_scale(s),
             None => alt::y(y),
         };
-        if let Some(mode) = layer.stack.as_deref() {
-            ye = ye.with_stack(mode);
+        if let Some(mode) = layer.stack {
+            ye = ye.with_stack(mode.stack_mode());
         }
         if layer.normalize {
             ye = ye.with_normalize(true);
         }
-        if let Some(op) = layer.aggregate.as_deref() {
-            ye = ye.with_aggregate(op);
+        if let Some(op) = layer.aggregate {
+            ye = ye.with_aggregate(op.operation());
         }
         if let Some(exp) = layer.y_expand {
             ye = ye.with_expansion(exp);
@@ -2625,6 +2754,13 @@ fn build_primitive_layer(
             encode_xy!(c).into()
         }
         "path" => {
+            // The document dialect requires `pathGroup` for both of these: it is
+            // what tells the mark which rows form one shape, and without it the
+            // whole table becomes a single ring. Asking here keeps the two
+            // front-ends' requirements identical.
+            if layer.path_group.is_none() {
+                return Err(missing(geom, "--path-group", span));
+            }
             let c = chart
                 .mark_path()
                 .map_err(|e| chart_err(span, e))?
@@ -2632,6 +2768,9 @@ fn build_primitive_layer(
             encode_xy!(c).into()
         }
         "polygon" => {
+            if layer.path_group.is_none() {
+                return Err(missing(geom, "--path-group", span));
+            }
             let c = chart
                 .mark_polygon()
                 .map_err(|e| chart_err(span, e))?
@@ -3095,7 +3234,7 @@ fn parse_layers(
         let y_scale = scale_field("y_scale", "y-scale")?.or(primary.y_scale);
         let stack = match field("stack") {
             Some(s) => Some(parse_stack(&s, layer_span)?),
-            None => primary.stack.clone(),
+            None => primary.stack,
         };
         let normalize = field("normalize")
             .and_then(|s| s.parse::<bool>().ok())
@@ -3124,9 +3263,16 @@ fn parse_layers(
             shape_field: field("shape").or_else(|| primary.shape_field.clone()),
             aggregate: match field("aggregate") {
                 Some(s) => Some(parse_aggregate(&s, layer_span)?),
-                None => primary.aggregate.clone(),
+                None => primary.aggregate,
             },
             bins: field("bins").and_then(|s| s.parse().ok()).or(primary.bins),
+            levels: field("levels")
+                .and_then(|s| s.parse().ok())
+                .or(primary.levels),
+            grid_size: field("grid_size")
+                .or_else(|| field("grid-size"))
+                .and_then(|s| s.parse().ok())
+                .or(primary.grid_size),
             x_expand: primary.x_expand,
             y_expand: primary.y_expand,
             density_bandwidth: primary.density_bandwidth,
@@ -3154,8 +3300,7 @@ fn parse_scale(spec: &str, span: Span) -> Result<Scale, LabeledError> {
     })
 }
 
-/// Parse `--coord`: `cartesian` (the default) or `polar`. Geographic charts use
-/// the `geo` mark (`charton geo`), not this flag.
+/// Parse `--coord`: `cartesian` (the default), `polar`, or `geo`.
 fn parse_coord(spec: Option<String>, span: Span) -> Result<Option<CoordSystem>, LabeledError> {
     let Some(spec) = spec else {
         return Ok(None);
@@ -3163,42 +3308,55 @@ fn parse_coord(spec: Option<String>, span: Span) -> Result<Option<CoordSystem>, 
     Ok(match spec.trim().to_ascii_lowercase().as_str() {
         "cartesian" | "cartesian2d" | "xy" => None,
         "polar" => Some(CoordSystem::Polar),
+        "geo" => Some(CoordSystem::Geo),
         other => {
             return Err(LabeledError::new("Invalid coordinate system").with_label(
-                format!("unknown coord '{other}'; expected cartesian or polar"),
+                format!("unknown coord '{other}'; expected cartesian, polar, or geo"),
                 span,
             ));
         }
     })
 }
 
-/// Parse `--stack`: `none`, `stacked`, `normalize`, or `center`.
-fn parse_stack(spec: &str, span: Span) -> Result<String, LabeledError> {
-    Ok(match spec.trim().to_ascii_lowercase().as_str() {
-        "none" | "grouped" | "identity" => "none",
-        "stacked" | "stack" => "stacked",
-        "normalize" | "normalized" | "percent" => "normalize",
-        "center" | "stream" | "streamgraph" => "center",
-        other => {
-            return Err(LabeledError::new("Invalid stack mode").with_label(
-                format!("unknown stack '{other}'; expected none, stacked, normalize, or center"),
-                span,
-            ));
-        }
-    }
-    .to_string())
+/// Parse `--stack` into the document's vocabulary.
+///
+/// `stacked` and `zero` are the same request, and so are `normalize`/`percent`
+/// and `center`/`stream`: [`StackKind::from_wire`] is the only place that
+/// decides, so `charton plot` accepts exactly the same words.
+fn parse_stack(spec: &str, span: Span) -> Result<StackKind, LabeledError> {
+    StackKind::from_wire(spec).ok_or_else(|| {
+        LabeledError::new("Invalid stack mode").with_label(
+            format!(
+                "unknown stack '{}'; expected one of {}",
+                spec.trim(),
+                words(StackKind::ALL.iter().map(|mode| mode.as_str()))
+            ),
+            span,
+        )
+    })
 }
 
-/// Parse `--aggregate`: `sum`, `mean`, `median`, `min`, `max`, or `count`.
-fn parse_aggregate(spec: &str, span: Span) -> Result<String, LabeledError> {
-    let key = spec.trim().to_ascii_lowercase();
-    match key.as_str() {
-        "sum" | "mean" | "avg" | "median" | "min" | "max" | "count" | "n" => Ok(key),
-        other => Err(LabeledError::new("Invalid aggregate").with_label(
-            format!("unknown aggregate '{other}'; expected sum, mean, median, min, max, or count"),
+/// Parse `--aggregate`: `avg` and `average` are `mean`, and the result is the
+/// document's value, not a string.
+///
+/// [`AggregateSpec::from_wire`] is shared with `charton plot`, so both
+/// front-ends accept one set of words.
+fn parse_aggregate(spec: &str, span: Span) -> Result<AggregateSpec, LabeledError> {
+    AggregateSpec::from_wire(spec).ok_or_else(|| {
+        LabeledError::new("Invalid aggregate").with_label(
+            format!(
+                "unknown aggregate '{}'; expected one of {}",
+                spec.trim(),
+                words(AggregateSpec::ALL.iter().map(|op| op.as_str()))
+            ),
             span,
-        )),
-    }
+        )
+    })
+}
+
+/// A comma-separated list for an error message.
+fn words<'a>(words: impl Iterator<Item = &'a str>) -> String {
+    words.collect::<Vec<_>>().join(", ")
 }
 
 /// Parse `--density-kernel`: `normal`, `epanechnikov`, or `uniform`.
@@ -3497,52 +3655,27 @@ fn parse_style_record(rec: &Record, base: &Style) -> Result<Style, LabeledError>
     Ok(s)
 }
 
-/// Resolve the `--theme` flag (or plugin config) into a [`ThemeMode`].
+/// Resolve the `--theme` flag (or plugin config) into a preset.
 ///
-/// `auto` inspects the terminal's background when the shell exposes it
-/// (`COLORFGBG`) and otherwise falls back to [`ThemeMode::Light`], so behavior
-/// stays unchanged on terminals we cannot detect.
-fn resolve_theme(setting: Option<String>, span: Span) -> Result<ThemeMode, LabeledError> {
+/// `auto` — the default — returns `None`, leaving the choice to
+/// [`DeliveryOptions::theme`], which knows whether the chart is going to a
+/// terminal or to a file.
+fn resolve_theme(setting: Option<String>, span: Span) -> Result<Option<ThemeMode>, LabeledError> {
     let value = setting.unwrap_or_else(|| "auto".to_string());
     if value.eq_ignore_ascii_case("auto") {
-        return Ok(detect_theme_mode());
+        return Ok(None);
     }
     value
         .parse::<ThemeMode>()
+        .map(Some)
         .map_err(|e| LabeledError::new("Invalid theme").with_label(e, span))
 }
 
-/// Best-effort detection of the terminal background from `COLORFGBG`.
-///
-/// The variable is commonly formatted as `"fg;bg"` (for example `"15;0"`),
-/// where the last field is the background color index. Indices 0-6 and 8 are
-/// dark; 7 and 9-15 are light. Absent or malformed values keep the light
-/// default.
-fn detect_theme_mode() -> ThemeMode {
-    std::env::var("COLORFGBG")
-        .ok()
-        .as_deref()
-        .and_then(parse_colorfgbg)
-        .unwrap_or(ThemeMode::Light)
-}
-
-/// Parse a `COLORFGBG` value into a mode, if it carries a usable background
-/// index.
-fn parse_colorfgbg(value: &str) -> Option<ThemeMode> {
-    let bg = value.rsplit(';').next()?;
-    match bg.trim().parse::<u8>().ok()? {
-        7 | 9..=15 => Some(ThemeMode::Light),
-        _ => Some(ThemeMode::Dark),
-    }
-}
-
 fn finish(layered: LayeredChart, opts: &BuildOpts<'_>) -> LayeredChart {
-    let mut l = layered.with_size(opts.width, opts.height);
-    // Only override the density when the user asked for one; otherwise inherit
-    // charton's default (currently 1.0) so the plugin and the library agree.
-    if let Some(scale) = opts.scale {
-        l = l.with_scale_factor(scale);
-    }
+    // Canvas, raster density, typography and the light/dark preset come from
+    // the shared Presentation, so a saved file and an inline chart differ only
+    // in density and the CLI cannot disagree with the plugin.
+    let mut l = opts.presentation.apply(layered);
     if let Some(title) = opts.title {
         l = l.with_title(title);
     }
@@ -3601,13 +3734,10 @@ fn finish(layered: LayeredChart, opts: &BuildOpts<'_>) -> LayeredChart {
     if let Some(grid) = opts.grid {
         l = l.with_grid(grid);
     }
-    // Start from the selected light/dark preset, then layer user overrides on
-    // top. An explicit `--background` always wins over the theme's background.
+    // The light/dark preset and font scale are already in place from
+    // `Presentation::apply`; layer the per-chart overrides on top. An explicit
+    // `--background` always wins over the theme's background.
     l = l.configure_theme(|mut t| {
-        t = t.with_mode(opts.theme);
-        if (opts.font_scale - 1.0).abs() > f64::EPSILON {
-            t = t.with_font_scale(opts.font_scale);
-        }
         // An explicit count replaces charton's automatic, label-aware fit.
         if let Some(count) = opts.tick_count {
             t = t.with_tick_count(count);
@@ -4042,7 +4172,7 @@ mod tests {
         )
         .unwrap();
         let arg = path.to_string_lossy().replace('\\', "/");
-        let out = run(&format!("charton geo --geojson '{arg}'"))?;
+        let out = run(&format!("charton polygon --geojson '{arg}' --coord geo"))?;
         let _ = std::fs::remove_file(&path);
         let svg = out.as_str()?;
         assert!(svg.contains("<svg"));
@@ -4171,15 +4301,6 @@ mod tests {
     #[test]
     fn unknown_geom_is_an_error() {
         assert!(run("charton pie -x species -y petal_length").is_err());
-    }
-
-    #[test]
-    fn colorfgbg_selects_a_mode() {
-        assert_eq!(parse_colorfgbg("15;0"), Some(ThemeMode::Dark));
-        assert_eq!(parse_colorfgbg("0;15"), Some(ThemeMode::Light));
-        assert_eq!(parse_colorfgbg("7"), Some(ThemeMode::Light));
-        assert_eq!(parse_colorfgbg("8"), Some(ThemeMode::Dark));
-        assert_eq!(parse_colorfgbg("not-a-color"), None);
     }
 
     #[test]
@@ -4403,9 +4524,132 @@ mod tests {
         Ok(())
     }
 
+    /// The requirements the document dialect states are the requirements here.
+    ///
+    /// `violin` needs only its value column (the core generates the lane);
+    /// `path`/`polygon` need `--path-group`; an `errorbar` without `--y2`
+    /// summarises each x group and so needs a category.
+    #[test]
+    fn required_channels_match_the_document_dialect() -> Result<(), ShellError> {
+        assert!(run("charton violin -y petal_length").is_ok());
+        assert!(run("charton violin -x species -y petal_length").is_ok());
+
+        assert!(run("charton path -x t -y petal_length").is_err());
+        assert!(run("charton polygon -x t -y petal_length").is_err());
+        assert!(run("charton path -x t -y petal_length --path-group grp").is_ok());
+        assert!(run("charton polygon -x t -y petal_length --path-group grp").is_ok());
+
+        // Manual bounds allow a continuous x; the summarised form does not.
+        assert!(run("charton errorbar -x species -y petal_length").is_ok());
+        assert!(run("charton errorbar -x t -y lo --y2 hi").is_ok());
+        assert!(run("charton errorbar -x t -y petal_length").is_err());
+        Ok(())
+    }
+
     #[test]
     fn invalid_stack_is_an_error() {
         assert!(run("charton bar -x species -y petal_length -c grp --stack wobble").is_err());
+    }
+
+    /// `stacked` and `zero` are one request: the shared parser decides, and the
+    /// document and the plugin speak the same word.
+    #[test]
+    fn stack_spellings_are_interchangeable() -> Result<(), ShellError> {
+        let modern = run("charton bar -x species -y petal_length -c grp --stack zero")?;
+        let older = run("charton bar -x species -y petal_length -c grp --stack stacked")?;
+        assert_eq!(modern.as_str()?, older.as_str()?);
+        Ok(())
+    }
+
+    /// `--aggregate` takes the words the CLI takes: `avg` is `mean`, and the
+    /// chart is the same either way.
+    #[test]
+    fn aggregate_spellings_are_interchangeable() -> Result<(), ShellError> {
+        let mean = run("charton bar -x species -y petal_length --aggregate mean")?;
+        let avg = run("charton bar -x species -y petal_length --aggregate avg")?;
+        assert_eq!(mean.as_str()?, avg.as_str()?);
+        Ok(())
+    }
+
+    /// `contour` calls its number `--levels` and `density-2d` calls it
+    /// `--grid-size`; `--bins` still works on both, so no script breaks.
+    #[test]
+    fn the_precise_names_and_their_alias_draw_the_same_chart() -> Result<(), ShellError> {
+        let levels = run_on(grid(), "charton contour -x x -y y --z z --levels 4")?;
+        let alias = run_on(grid(), "charton contour -x x -y y --z z --bins 4")?;
+        assert_eq!(levels.as_str()?, alias.as_str()?);
+
+        let size = run_on(grid(), "charton density-2d -x x -y y --grid-size 20")?;
+        let alias = run_on(grid(), "charton density-2d -x x -y y --bins 20")?;
+        assert_eq!(size.as_str()?, alias.as_str()?);
+        Ok(())
+    }
+
+    /// The mark commands and the shared coverage table must agree: every flag a
+    /// command declares is a row, with the same short letter and the same mark
+    /// scope, and every row that claims the plugin is declared somewhere.
+    ///
+    /// This is what makes the published vocabulary table true: a flag
+    /// added to `base_signature` or `mark_signature` without a row fails here.
+    #[test]
+    fn every_signature_flag_is_in_the_coverage_table() {
+        let signatures: Vec<(&str, Signature)> = MARKS
+            .iter()
+            .map(|(suffix, mark)| (*mark, mark_signature(&format!("charton {suffix}"), mark)))
+            .collect();
+
+        let mut declared: Vec<(String, Option<char>)> = Vec::new();
+        for (_, signature) in &signatures {
+            for flag in &signature.named {
+                declared.push((flag.long.clone(), flag.short));
+            }
+        }
+        declared.sort();
+        declared.dedup();
+
+        for (long, short) in &declared {
+            // `--help` is Nushell's, not ours.
+            if long == "help" {
+                continue;
+            }
+            let row = charton_cli::vocabulary::find(long)
+                .unwrap_or_else(|| panic!("`--{long}` is a mark flag with no coverage row"));
+            assert!(
+                row.plugin,
+                "`--{long}` is a mark flag but the table says plugin: no"
+            );
+            assert_eq!(
+                row.short, *short,
+                "`--{long}` declares a short letter the table does not"
+            );
+            let mut scope: Vec<&str> = signatures
+                .iter()
+                .filter(|(_, signature)| signature.named.iter().any(|flag| &flag.long == long))
+                .map(|(mark, _)| *mark)
+                .collect();
+            scope.sort_unstable();
+            let mut declared_by = row.marks.unwrap_or(&[]).to_vec();
+            declared_by.sort_unstable();
+            match row.marks {
+                Some(_) => assert_eq!(
+                    scope, declared_by,
+                    "`--{long}` is declared by {scope:?}, but the table says {declared_by:?}"
+                ),
+                None => assert_eq!(
+                    scope.len(),
+                    signatures.len(),
+                    "`--{long}` is not declared by every mark, so the table must name its marks"
+                ),
+            }
+        }
+
+        for row in charton_cli::vocabulary::plugin_flags() {
+            assert!(
+                declared.iter().any(|(long, _)| long == row.name),
+                "the table says the plugin offers `--{}`, but no mark command declares it",
+                row.name
+            );
+        }
     }
 
     #[test]
@@ -4798,7 +5042,14 @@ mod tests {
     #[test]
     fn removed_recipe_names_are_not_commands() {
         // The old convenience geoms are gone; the mark must be composed.
-        for name in ["ridge", "candlestick", "waterfall", "ecdf", "beeswarm"] {
+        for name in [
+            "ridge",
+            "candlestick",
+            "waterfall",
+            "ecdf",
+            "beeswarm",
+            "geo",
+        ] {
             assert!(run(&format!("charton {name} -x species -y petal_length")).is_err());
         }
     }
@@ -4875,6 +5126,48 @@ mod tests {
         let out = run_on(table(), &format!("charton render '{arg}'"))?;
         let _ = std::fs::remove_file(&path);
         assert!(out.as_str()?.trim_start().starts_with("<svg"));
+        Ok(())
+    }
+
+    /// `--inline` takes the renderer as the next token, in the plugin as in the
+    /// CLI. A renderer without `--inline` is a mistake, not a silent default.
+    #[test]
+    fn inline_takes_the_renderer_after_a_space() {
+        assert!(run("charton bar -x species -y petal_length --inline text").is_ok());
+        assert!(run("charton bar -x species -y petal_length --inline nope").is_err());
+        assert!(
+            run("charton bar -x species -y petal_length --inline=kitty").is_err(),
+            "the renderer follows a space, not equals"
+        );
+        assert!(
+            run("charton bar -x species -y petal_length kitty").is_err(),
+            "a renderer needs --inline"
+        );
+    }
+
+    /// `charton render` accepts the same `--inline STYLE` shape, with or without
+    /// a document path, because both the file and the renderer are positional
+    /// tokens in the signature.
+    #[test]
+    fn render_takes_the_inline_renderer_after_a_space() -> Result<(), ShellError> {
+        let path = std::env::temp_dir().join("charton_test_render_inline.json");
+        std::fs::write(
+            &path,
+            r#"{
+                "mark": "point",
+                "encoding": {
+                    "x": { "field": "species" },
+                    "y": { "field": "petal_length" }
+                }
+            }"#,
+        )
+        .expect("the document is written");
+        let arg = path.to_string_lossy().replace('\\', "/");
+        assert!(
+            run_on(table(), &format!("charton render '{arg}' --inline text")).is_ok(),
+            "the document and the renderer are both positional"
+        );
+        let _ = std::fs::remove_file(&path);
         Ok(())
     }
 

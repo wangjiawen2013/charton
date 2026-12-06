@@ -8,6 +8,7 @@
 //! become a panic, but every failure here is `E_INTERNAL`: the fix is a missing
 //! validation check plus a negative test, not a new error for the caller.
 use crate::chart::Chart;
+use crate::coordinate::CoordSystem;
 use crate::core::composite::LayeredChart;
 use crate::core::conversion::IntoLayered;
 use crate::core::data::Dataset;
@@ -26,8 +27,8 @@ use crate::mark::{
 use crate::scale::{Scale, ScaleDomain};
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{
-    AggregateSpec, BinSpec, DomainSpec, ExtensionMark, FieldDef, MarkType, ScaleTypeSpec, Spec,
-    SpecMark, StackKind, StackSpec,
+    AggregateSpec, BinSpec, CoordSpec, DomainSpec, ExtensionMark, FieldDef, MarkType,
+    ScaleTypeSpec, Spec, SpecMark, StackSpec,
 };
 
 /// Extension marks this build can lower.
@@ -68,12 +69,34 @@ fn build(spec: &Spec, data: Dataset) -> Result<LayeredChart, ChartonError> {
         .map_err(|errors| ChartonError::Data(errors[0].message.clone()))?;
 
     let mut chart = build_tree(spec, data, None)?;
+    chart = with_coordinate(chart, spec);
 
     if let Some(facet) = spec.facet.as_ref() {
         chart = chart.facet(facet_spec(facet));
     }
 
     Ok(with_metadata(chart, spec))
+}
+
+/// Apply the root's Charton coordinate system.
+///
+/// Layers share it, so it is applied after the layer tree is assembled. A
+/// document without a `coord` keeps the Cartesian default.
+fn with_coordinate(chart: LayeredChart, spec: &Spec) -> LayeredChart {
+    let Some(ext) = spec.charton.as_ref() else {
+        return chart;
+    };
+    let mut chart = chart;
+    match ext.coord {
+        Some(CoordSpec::Cartesian) => chart = chart.with_coord(CoordSystem::Cartesian2D),
+        Some(CoordSpec::Polar) => chart = chart.with_coord(CoordSystem::Polar),
+        Some(CoordSpec::Geo) => chart = chart.with_coord(CoordSystem::Geo).with_grid(true),
+        None => {}
+    }
+    if let Some(radius) = ext.inner_radius {
+        chart = chart.with_inner_radius(radius);
+    }
+    chart
 }
 
 /// Lower one level of the document tree.
@@ -127,11 +150,21 @@ fn build_tree(
             .paint(color.as_deref())
             .encode(Whole(encoding))?
             .into(),
-        SpecMark::Vega(MarkType::Bar) => base
-            .mark_bar()?
-            .paint(color.as_deref())
-            .encode(Whole(encoding))?
-            .into(),
+        SpecMark::Vega(MarkType::Bar) => {
+            // A polar bar with no `x` is a pie/donut: the core reads the empty
+            // x field as "all rows are one angle" and aggregates `y` per colour.
+            // Every other bar keeps the document's x.
+            let mut encoding = encoding;
+            if encoding.x.is_none()
+                && spec.charton.as_ref().and_then(|ext| ext.coord) == Some(CoordSpec::Polar)
+            {
+                encoding.x = Some(X::new(""));
+            }
+            base.mark_bar()?
+                .paint(color.as_deref())
+                .encode(Whole(encoding))?
+                .into()
+        }
         SpecMark::Vega(MarkType::Area) => base
             .mark_area()?
             .paint(color.as_deref())
@@ -177,21 +210,36 @@ fn build_tree(
             .paint(color.as_deref())
             .encode(Whole(encoding))?
             .into(),
-        SpecMark::Extension(ExtensionMark::Density2d) => base
-            .mark_density_2d()?
-            .paint(color.as_deref())
-            .encode(Whole(encoding))?
-            .into(),
+        SpecMark::Extension(ExtensionMark::Density2d) => {
+            let grid = spec.charton.as_ref().and_then(|ext| ext.grid_size);
+            let chart = base.mark_density_2d()?.paint(color.as_deref());
+            let chart = match grid {
+                Some(grid) => chart.configure_density_2d(|mark| mark.with_grid_size(grid)),
+                None => chart,
+            };
+            chart.encode(Whole(encoding))?.into()
+        }
         SpecMark::Extension(ExtensionMark::Hist) => base
             .mark_hist()?
             .paint(color.as_deref())
             .encode(Whole(encoding))?
             .into(),
-        SpecMark::Extension(ExtensionMark::Polygon) => base
-            .mark_polygon()?
-            .paint(color.as_deref())
-            .encode(Whole(encoding))?
-            .into(),
+        SpecMark::Extension(ExtensionMark::Polygon) => {
+            // GeoJSON supplies longitude, latitude and ring grouping columns.
+            // Under geo coordinates the polygon mark reads those columns and the
+            // document chooses only the fill colour.
+            let mut encoding = encoding;
+            let geo = spec.charton.as_ref().and_then(|ext| ext.coord) == Some(CoordSpec::Geo);
+            if geo {
+                encoding.x = Some(X::new("_lon"));
+                encoding.y = Some(Y::new("_lat"));
+                encoding.path_group = Some(PathGroup::new("_path_id").with_subpath("_ring_id"));
+            }
+            base.mark_polygon()?
+                .paint(color.as_deref())
+                .encode(Whole(encoding))?
+                .into()
+        }
         SpecMark::Extension(ExtensionMark::Path) => base
             .mark_path()?
             .paint(color.as_deref())
@@ -209,10 +257,13 @@ fn build_tree(
             let scalar = spec
                 .scalar_field()
                 .ok_or_else(|| ChartonError::Mark("contour needs a scalar field".into()))?;
-            base.mark_contour(scalar)?
-                .paint(color.as_deref())
-                .encode(Whole(encoding))?
-                .into()
+            let levels = spec.charton.as_ref().and_then(|ext| ext.levels);
+            let chart = base.mark_contour(scalar)?.paint(color.as_deref());
+            let chart = match levels {
+                Some(levels) => chart.configure_contour(|mark| mark.with_levels(levels)),
+                None => chart,
+            };
+            chart.encode(Whole(encoding))?.into()
         }
         SpecMark::Extension(mark) => {
             return Err(ChartonError::Unimplemented(format!(
@@ -446,16 +497,15 @@ fn build_path_group(def: &FieldDef) -> PathGroup {
 ///
 /// `"zero"` is Vega-Lite's default for bar and area, and it is the same thing as
 /// the core's `Stacked`: a slice grows from the accumulated baseline.
+/// `true`/`false` are Vega-Lite's booleans for the two named modes; the modes
+/// themselves map in [`StackKind::stack_mode`], which the front-ends share.
 const fn stack_of(stack: StackSpec) -> crate::encode::y::StackMode {
     use crate::encode::y::StackMode;
 
     match stack {
         StackSpec::Flag(true) => StackMode::Stacked,
         StackSpec::Flag(false) => StackMode::None,
-        StackSpec::Mode(StackKind::Zero) => StackMode::Stacked,
-        StackSpec::Mode(StackKind::Normalize) => StackMode::Normalize,
-        StackSpec::Mode(StackKind::Center) => StackMode::Center,
-        StackSpec::Mode(StackKind::None) => StackMode::None,
+        StackSpec::Mode(kind) => kind.stack_mode(),
     }
 }
 

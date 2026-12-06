@@ -8,8 +8,8 @@ use crate::core::data::{ColumnVector, Dataset, SemanticType};
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::AggregateSpec;
 use crate::spec::types::{
-    DataType, Encoding, MarkType, ScaleTypeSpec, Spec, SpecMark, StackKind, StackSpec,
-    declared_name, semantic_name,
+    CoordSpec, DataType, Encoding, ExtensionMark, FieldDef, MarkType, ScaleTypeSpec, Spec,
+    SpecMark, StackKind, StackSpec, declared_name, semantic_name,
 };
 use crate::spec::validate::channels::effective_scale;
 use crate::spec::validate::{leaves, validate};
@@ -38,11 +38,15 @@ pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
         }
     };
 
+    let coord = spec.charton.as_ref().and_then(|ext| ext.coord);
     for (leaf, encoding) in leaves(spec) {
         check_fields(&encoding, &effective, &mut errors);
         check_channel_semantics(&encoding, &effective, &mut errors);
         check_scalar_field(leaf, &effective, &mut errors);
+        check_bar_axis(leaf, &encoding, &effective, &mut errors);
         check_bar_fidelity(leaf, &encoding, &effective, &mut errors);
+        check_errorbar_axis(leaf, &encoding, &effective, &mut errors);
+        check_geo_data(coord, leaf, &effective, &mut errors);
     }
     check_facet_fields(spec, &effective, &mut errors);
 
@@ -260,6 +264,134 @@ pub(super) fn check_channel_semantics(
     }
 }
 
+/// GeoJSON is loaded into the four fixed columns a geo polygon reads.
+///
+/// The loader is the entry point's job, but a document can point `data` at the
+/// wrong file type. Naming the missing columns here keeps the failure a
+/// diagnostic instead of an internal lowering error.
+pub(super) fn check_geo_data(
+    coord: Option<CoordSpec>,
+    spec: &Spec,
+    data: &Dataset,
+    errors: &mut Vec<SpecError>,
+) {
+    if coord != Some(CoordSpec::Geo)
+        || !matches!(
+            spec.resolved_mark(),
+            Some(SpecMark::Extension(ExtensionMark::Polygon))
+        )
+    {
+        return;
+    }
+    for column in ["_lon", "_lat", "_path_id", "_ring_id"] {
+        if data.column(column).is_err() {
+            errors.push(
+                SpecError::new(
+                    codes::DATA_FIELD,
+                    "/data",
+                    format!("geo polygon data is missing the `{column}` column"),
+                )
+                .with_hint(
+                    "Point `data.url` at a GeoJSON FeatureCollection (`.geojson`), not at a CSV.",
+                ),
+            );
+        }
+    }
+}
+
+/// Whether a channel reads as a band: a categorical scale, or a column whose
+/// values are categories. A declared scale wins over the data, so `"type":
+/// "nominal"` on a numeric column is respected.
+fn reads_as_band(def: &FieldDef, data: &Dataset) -> bool {
+    match effective_scale(def) {
+        Some(ScaleTypeSpec::Band | ScaleTypeSpec::Point | ScaleTypeSpec::Ordinal) => true,
+        Some(_) => false,
+        // No declared scale: the column decides. A missing column is reported
+        // elsewhere, so it is not a band-mismatch here.
+        None => data.column(&def.field).map_or(true, |column| {
+            column.semantic_type() == SemanticType::Discrete
+        }),
+    }
+}
+
+/// An error bar without `y2` is dodged over its `x` band.
+///
+/// The mark summarises each `x` group into mean +/- std, so `x` is a category by
+/// construction; on a continuous axis the groups would be positions and the
+/// summary meaningless. With `y2` the interval is per row, and a continuous x
+/// (a date, a measurement) is exactly right.
+pub(super) fn check_errorbar_axis(
+    spec: &Spec,
+    encoding: &Encoding,
+    data: &Dataset,
+    errors: &mut Vec<SpecError>,
+) {
+    if spec.resolved_mark() != Some(SpecMark::Vega(MarkType::Errorbar)) || encoding.y2.is_some() {
+        return;
+    }
+    let Some(x) = encoding.x.as_ref() else {
+        return; // Missing channels are already reported.
+    };
+    let Ok(column) = data.column(&x.field) else {
+        return; // Missing column is already reported.
+    };
+    if reads_as_band(x, data) {
+        return;
+    }
+    errors.push(
+        SpecError::new(
+            codes::DATA_TYPE,
+            "/encoding/x",
+            format!(
+                "`errorbar` without `y2` summarises each `x` group, so `x` must be categorical; `{}` is {}",
+                x.field,
+                semantic_name(column.semantic_type())
+            ),
+        )
+        .with_hint("Map a category to `x`, or give the two bounds with `y2`, which allows a continuous x."),
+    );
+}
+
+/// A bar is drawn over a band: one bar per position, not one per value.
+///
+/// A continuous x is what a histogram is for, so it is reported here instead of
+/// failing in the builder with "expects a Discrete scale". An area reads a
+/// continuous x happily, which is why this is a bar rule rather than a shared
+/// one.
+pub(super) fn check_bar_axis(
+    spec: &Spec,
+    encoding: &Encoding,
+    data: &Dataset,
+    errors: &mut Vec<SpecError>,
+) {
+    if spec.resolved_mark() != Some(SpecMark::Vega(MarkType::Bar)) {
+        return;
+    }
+    let Some(x) = encoding.x.as_ref() else {
+        return; // Missing channels are already reported.
+    };
+    let Ok(column) = data.column(&x.field) else {
+        return; // Missing column is already reported.
+    };
+    if reads_as_band(x, data) {
+        return;
+    }
+    errors.push(
+        SpecError::new(
+            codes::DATA_TYPE,
+            "/encoding/x",
+            format!(
+                "`bar` needs a categorical `x`; `{}` is {}",
+                x.field,
+                semantic_name(column.semantic_type())
+            ),
+        )
+        .with_hint(
+            "Map a category to `x`, or summarise the measure first: `hist` bins it, and a document can `bin` x.",
+        ),
+    );
+}
+
 /// Bar and area aggregate their rows; a spec may not silently get that for free.
 ///
 /// Vega-Lite draws one bar per row when `aggregate` is absent and the bars are
@@ -267,6 +399,10 @@ pub(super) fn check_channel_semantics(
 /// would differ — repeated x values that no stack absorbs — this is an error,
 /// not a different-looking chart. Everywhere else the results are identical and
 /// nothing is reported.
+///
+/// A ranged bar/area (`y2`) is one of those identical cases: `y` and `y2` already
+/// name the two ends of a single rectangle, so both dialects draw one mark per
+/// row and there is nothing to infer.
 pub(super) fn check_bar_fidelity(
     spec: &Spec,
     encoding: &Encoding,
@@ -279,7 +415,8 @@ pub(super) fn check_bar_fidelity(
     let (Some(y), Some(x)) = (encoding.y.as_ref(), encoding.x.as_ref()) else {
         return; // Missing channels are already reported.
     };
-    if y.aggregate.is_some() {
+
+    if y.aggregate.is_some() || encoding.y2.is_some() {
         return;
     }
 

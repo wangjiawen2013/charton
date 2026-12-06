@@ -1,32 +1,44 @@
-//! Drawing a rasterised chart inside a terminal.
+//! Drawing a chart inside a terminal.
 //!
-//! Four inline transports are supported:
+//! Five renderers, in three groups:
 //!
-//! 1. **Kitty graphics protocol** (`ESC_G…`) — full bitmap.
-//! 2. **iTerm2 inline images** (`OSC 1337`) — full bitmap.
-//! 3. **Sixel** (`ESC P…q`) — full bitmap.
-//! 4. **Truecolor half-blocks** (`▀`) — universal fallback, works everywhere.
+//! | Renderer | What it draws | Needs from the terminal |
+//! |---|---|---|
+//! | `text` | the chart itself, on the character grid: block fills, box-drawing rules, braille line art, and the labels' own characters | UTF-8 and 24-bit colour |
+//! | `kitty`, `iterm2`, `sixel` | a rendered PNG | the matching image protocol |
+//! | `halfblock` | a per-cell downsample of that PNG, two colours per cell | UTF-8 and 24-bit colour |
 //!
-//! [`frame_for`](crate::terminal::frame_for) is the entry point: it chooses the protocol, fits the image to
-//! a terminal cell budget, and returns a [`Frame`](crate::terminal::Frame) with the cursor handling
-//! that makes all four leave the screen in the same state. The individual
-//! encoders stay private so the public surface is only what a front-end needs:
-//! the frame, its style, and the raster-fitting helper.
+//! `text` is the default because it needs nothing: it draws on any terminal,
+//! where a bitmap protocol draws only on the terminals that implement it, and
+//! which ones those are is not queryable portably. `halfblock` is the one
+//! renderer that puts two colours in a cell, which is what a dense colour field
+//! — a heatmap, a colour bar — needs.
 //!
-//! This module is transport-only: it takes PNG bytes and never decides whether
-//! the terminal *should* be drawn into. That policy belongs to the front-end —
-//! the CLI's `--inline` flag and the Nushell plugin's `--no-inline` /
-//! `--force-inline` — which is why there is no `IsTerminal` check and no
-//! `terminal_size` dependency here. Both front-ends use these same encoders, so
-//! a chart looks the same however it reaches the terminal.
+//! [`frame_for_chart`](crate::terminal::frame_for_chart) is the entry point both
+//! front-ends call: it picks the renderer, fits the chart to a terminal cell
+//! budget, and returns a [`Frame`](crate::terminal::Frame) with the cursor
+//! handling that leaves the screen in the same state for every renderer. The
+//! individual encoders stay private, so the public surface is only what a
+//! front-end needs: the frame, its renderer, and the fitting helpers.
 //!
-//! Enabled by the `terminal` feature. It is transport-only, so a caller that
-//! starts from a chart also enables `png` and passes `chart.to_png()` to
-//! [`frame_for`](crate::terminal::frame_for).
+//! The module does not decide whether the terminal *should* be drawn into: that
+//! is a delivery decision, shared by the front-ends through
+//! [`crate::delivery`]. What it does own is the part both front-ends must agree
+//! on — a [`Presentation`](crate::terminal::Presentation) (canvas size, raster
+//! density, typography and terminal cell size), the cell budget, the renderers
+//! and the frame — so a chart looks the same whether the CLI or the plugin drew
+//! it.
+//!
+//! Enabled by the `terminal` feature. The bitmap renderers start from a PNG, so
+//! they also need `png`.
 
 use base64::Engine as _;
 use icy_sixel::{BackgroundMode, PixelAspectRatio, SixelImage};
 use std::io::{Cursor, Write};
+
+use crate::core::composite::LayeredChart;
+use crate::core::conversion::IntoLayered;
+use crate::theme::ThemeMode;
 
 /// Assumed terminal cell width in device pixels.
 ///
@@ -38,6 +50,184 @@ pub const DEFAULT_CELL_W: usize = 9;
 
 /// Assumed terminal cell height in device pixels; see [`DEFAULT_CELL_W`].
 pub const DEFAULT_CELL_H: usize = 20;
+
+/// The logical canvas a terminal-oriented front-end draws on by default.
+///
+/// 800x600 is shared by the CLI and the Nushell plugin, so `charton plot` and
+/// the plugin's mark commands draw the same document.
+pub const DEFAULT_WIDTH: u32 = 800;
+
+/// The default logical canvas height; see [`DEFAULT_WIDTH`].
+pub const DEFAULT_HEIGHT: u32 = 600;
+
+/// Default multiplier for every chart font and its surrounding text spacing.
+///
+/// Charton's base sizes target a standalone figure; fitted into a terminal they
+/// look small, so the front-ends enlarge the glyphs and the gaps between them
+/// together. Override with `--font-scale` (the plugin also reads `font_scale`
+/// from its config).
+pub const DEFAULT_FONT_SCALE: f64 = 1.5;
+
+/// Terminal size assumed when the host does not report one: a typical 80-120
+/// column shell, with room left below the chart.
+pub const FALLBACK_COLS: usize = 100;
+
+/// Terminal height assumed when the host does not report one; see
+/// [`FALLBACK_COLS`].
+pub const FALLBACK_ROWS: usize = 30;
+
+/// The character budget an inline chart may use.
+///
+/// One column and two rows are reserved: the chart must not push the prompt off
+/// the screen, and the frame's clearing carriage return needs the last column.
+/// The floor keeps a reported-but-tiny terminal from producing an unreadable
+/// chart.
+pub fn cell_budget(cols: usize, rows: usize) -> (usize, usize) {
+    (
+        cols.saturating_sub(1).max(20),
+        rows.saturating_sub(2).max(6),
+    )
+}
+
+/// Everything a terminal front-end decides about the canvas rather than the
+/// chart's grammar.
+///
+/// The same value is used for a saved file and for an inline chart: only the
+/// raster density is refitted for bitmap protocols (see [`Self::fit_inline`]),
+/// so ticks, labels and margins are identical in `chart.svg` and on screen.
+///
+/// `theme` is optional because a chart document may already name its own theme;
+/// in that case the document wins and the front-end leaves it alone. `None`
+/// means "keep charton's default / the document's theme".
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Presentation {
+    /// Logical canvas width in pixels.
+    pub width: u32,
+    /// Logical canvas height in pixels.
+    pub height: u32,
+    /// Raster density. `None` keeps charton's default; inline bitmap protocols
+    /// refit it to the terminal.
+    pub scale: Option<f32>,
+    /// Multiplier for every chart font size and its surrounding spacing.
+    pub font_scale: f64,
+    /// Assumed terminal cell width in device pixels.
+    pub cell_w: usize,
+    /// Assumed terminal cell height in device pixels.
+    pub cell_h: usize,
+    /// Theme preset to apply, or `None` to leave the chart's theme untouched.
+    pub theme: Option<ThemeMode>,
+}
+
+impl Default for Presentation {
+    fn default() -> Self {
+        Self {
+            width: DEFAULT_WIDTH,
+            height: DEFAULT_HEIGHT,
+            scale: None,
+            font_scale: DEFAULT_FONT_SCALE,
+            cell_w: DEFAULT_CELL_W,
+            cell_h: DEFAULT_CELL_H,
+            theme: None,
+        }
+    }
+}
+
+impl Presentation {
+    /// Apply the canvas, density and typography to a chart.
+    ///
+    /// This is the one place the front-ends set the size and font scale, so a
+    /// flag recipe and a document cannot disagree about either.
+    #[must_use]
+    pub fn apply(&self, mut chart: LayeredChart) -> LayeredChart {
+        chart = chart.with_size(self.width.max(16), self.height.max(16));
+        if let Some(scale) = self.scale.filter(|scale| *scale > 0.0) {
+            chart = chart.with_scale_factor(scale);
+        }
+        let font_scale = if self.font_scale > 0.0 {
+            self.font_scale
+        } else {
+            DEFAULT_FONT_SCALE
+        };
+        let theme = self.theme;
+        chart.configure_theme(|mut theme_config| {
+            if let Some(mode) = theme {
+                theme_config = theme_config.with_mode(mode);
+            }
+            if (font_scale - 1.0).abs() > f64::EPSILON {
+                theme_config = theme_config.with_font_scale(font_scale);
+            }
+            theme_config
+        })
+    }
+
+    /// Fit the raster density to an inline chart.
+    ///
+    /// Bitmap protocols display the PNG at its own resolution, so their density
+    /// is matched to the terminal's pixel area; the logical layout is unchanged.
+    /// The text renderer draws on the cell grid and half-blocks are downsampled
+    /// per cell, so neither resizes the raster. An explicit `scale` always wins.
+    #[must_use]
+    pub fn fit_inline(
+        &self,
+        chart: LayeredChart,
+        style: InlineStyle,
+        max_cols: usize,
+        max_rows: usize,
+    ) -> LayeredChart {
+        if self.scale.is_some() || !style.is_bitmap() {
+            return chart;
+        }
+        chart.with_scale_factor(inline_scale(
+            self.width.max(16),
+            self.height.max(16),
+            max_cols,
+            max_rows,
+            self.cell_w,
+            self.cell_h,
+        ))
+    }
+}
+
+/// Best-effort detection of the terminal background from `COLORFGBG`.
+///
+/// The variable is commonly formatted as `"fg;bg"` (for example `"15;0"`),
+/// where the last field is the background color index. Indices 0-6 and 8 are
+/// dark; 7 and 9-15 are light. Absent or malformed values keep the light
+/// default, which is what a saved image wants.
+pub fn theme_mode_from_environment() -> ThemeMode {
+    detect_theme_mode(ThemeMode::Light)
+}
+
+/// The theme to draw with when the chart is going to a terminal.
+///
+/// A terminal chart never paints its background, and its ink (labels, axes and
+/// the default mark colour) follows the terminal's own foreground, so the preset
+/// mostly chooses the series palette and the grid. Most terminals are dark, and
+/// `COLORFGBG` is absent on plenty of them (Windows Terminal, VS Code, most GUI
+/// emulators), so the silent case is dark.
+pub fn theme_mode_for_terminal() -> ThemeMode {
+    detect_theme_mode(ThemeMode::Dark)
+}
+
+/// `COLORFGBG` if it says anything, `fallback` otherwise.
+fn detect_theme_mode(fallback: ThemeMode) -> ThemeMode {
+    std::env::var("COLORFGBG")
+        .ok()
+        .as_deref()
+        .and_then(parse_colorfgbg)
+        .unwrap_or(fallback)
+}
+
+/// Parse a `COLORFGBG` value into a mode, if it carries a usable background
+/// index.
+#[must_use]
+fn parse_colorfgbg(value: &str) -> Option<ThemeMode> {
+    let bg = value.rsplit(';').next()?;
+    match bg.trim().parse::<u8>().ok()? {
+        7 | 9..=15 => Some(ThemeMode::Light),
+        _ => Some(ThemeMode::Dark),
+    }
+}
 
 /// Cell size assumed for the half-block fallback. One character always covers a
 /// 1x2 block of pixels, so this ratio is fixed at 2:1 regardless of the font.
@@ -68,10 +258,19 @@ pub fn inline_scale(
         .clamp(0.25, 8.0)
 }
 
-/// Which inline image protocol to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a chart is drawn into a terminal.
+///
+/// Three classes, one vocabulary: the character-grid renderer (the default,
+/// which needs nothing from the terminal), the bitmap protocols (each needs a
+/// terminal that implements it), and the half-block downsample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InlineStyle {
-    /// Universal ANSI truecolor half-blocks.
+    /// Draw the chart on the character grid itself: block fills, box-drawing
+    /// rules, braille line art, and the labels' own characters.
+    #[default]
+    Text,
+    /// Universal ANSI truecolor half-blocks: a per-cell downsample of the
+    /// rendered bitmap. Only worth choosing for dense colour fields.
     HalfBlock,
     /// iTerm2 `OSC 1337;File=...` inline image protocol.
     Iterm2,
@@ -82,28 +281,45 @@ pub enum InlineStyle {
 }
 
 impl InlineStyle {
-    /// Parse the `--inline-style` flag value.
+    /// Parse a renderer name, as `CHARTON_INLINE_STYLE` or the plugin's
+    /// `inline_style` config spells it.
+    ///
+    /// `text` is the default and the portable choice; the others name a
+    /// terminal feature. Hyphens and underscores are ignored, so `half-block`
+    /// and `halfblock` are the same value, and the spellings a person is likely
+    /// to guess (`terminal`, `ansi`, `braille`) all reach the text renderer.
     pub fn parse(s: &str) -> Result<Self, String> {
         match s.to_lowercase().replace(['-', '_'], "").as_str() {
+            "text" | "terminal" | "ansi" | "braille" => Ok(Self::Text),
             "halfblock" | "half" | "blocks" => Ok(Self::HalfBlock),
             "iterm2" | "iterm" => Ok(Self::Iterm2),
             "kitty" => Ok(Self::Kitty),
             "sixel" => Ok(Self::Sixel),
             other => Err(format!(
-                "unknown inline style '{other}'; expected halfblock, iterm2, kitty, or sixel"
+                "unknown inline style '{other}'; expected text, halfblock, iterm2, kitty, or sixel"
             )),
         }
     }
 
-    /// The spelling `--inline-style` accepts, which is also the name used when
+    /// The canonical spelling, which is also the name used when
     /// a renderer is reported in a message.
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Text => "text",
             Self::HalfBlock => "halfblock",
             Self::Iterm2 => "iterm2",
             Self::Kitty => "kitty",
             Self::Sixel => "sixel",
         }
+    }
+
+    /// Whether the renderer hands the terminal a bitmap whose density is worth
+    /// fitting to the terminal area.
+    ///
+    /// The text renderer draws on the cell grid and half-blocks are downsampled
+    /// per cell, so neither one resizes the raster.
+    pub const fn is_bitmap(self) -> bool {
+        matches!(self, Self::Iterm2 | Self::Kitty | Self::Sixel)
     }
 }
 
@@ -419,7 +635,137 @@ pub fn frame_for(
             Frame::new(sixel_image(png_bytes, max_cols, max_rows, cell_w, cell_h)?)
         }
         InlineStyle::HalfBlock => Frame::new(halfblock_image(png_bytes, max_cols, max_rows)?),
+        InlineStyle::Text => {
+            return Err("the text renderer draws a chart, not an image".to_string());
+        }
     })
+}
+
+/// Build the terminal frame for a finished chart, in `style`.
+///
+/// This is the one entry point a front-end needs: it chooses between the text
+/// renderer (which draws the chart on the character grid) and the bitmap path
+/// (which renders a PNG and encodes it for the terminal), fits the result to the
+/// cell budget, and returns a [`Frame`] whose cursor handling is the same for
+/// every renderer. A front-end therefore never decides *how* a chart reaches the
+/// terminal, only whether and with which renderer.
+///
+/// The bitmap renderers need the `png` feature, because they start from a
+/// rasterised chart; the text renderer does not, so a caller that only draws
+/// text never pays for a rasteriser or a font.
+///
+/// # Errors
+///
+/// Fails when the chart cannot be drawn, rendered or encoded.
+pub fn frame_for_chart(
+    chart: &LayeredChart,
+    presentation: &Presentation,
+    style: InlineStyle,
+    max_cols: usize,
+    max_rows: usize,
+) -> Result<Frame, String> {
+    if style == InlineStyle::Text {
+        return frame_for_text(chart, max_cols, max_rows);
+    }
+
+    #[cfg(feature = "png")]
+    {
+        let inline = presentation.fit_inline(chart.clone(), style, max_cols, max_rows);
+        let bytes = inline
+            .to_png()
+            .map_err(|error| format!("cannot render the inline chart: {error}"))?;
+        frame_for(
+            style,
+            &bytes,
+            max_cols,
+            max_rows,
+            presentation.cell_w,
+            presentation.cell_h,
+        )
+    }
+    #[cfg(not(feature = "png"))]
+    {
+        let _ = (presentation, chart, max_cols, max_rows);
+        Err(format!(
+            "the {} renderer needs the `png` feature; enable it or use the text renderer",
+            style.name()
+        ))
+    }
+}
+
+/// Build the terminal frame by drawing the chart on the character grid.
+///
+/// Kept separate from [`frame_for_chart`] so the text renderer is usable with
+/// only the `terminal` feature: it needs no rasteriser, no font and no image
+/// codec, just UTF-8 and colour.
+///
+/// # Errors
+///
+/// Fails when the chart cannot be drawn.
+pub fn frame_for_text(
+    chart: &LayeredChart,
+    max_cols: usize,
+    max_rows: usize,
+) -> Result<Frame, String> {
+    let art = chart
+        .to_terminal(max_cols, max_rows)
+        .map_err(|error| format!("cannot draw the chart in the terminal: {error}"))?;
+    Ok(Frame::new(art))
+}
+
+/// The logical size of one character cell for the text renderer.
+///
+/// The text renderer's canvas is measured in character cells, so a cell *is* one
+/// character advance wide and one line tall. Deriving both from the chart's
+/// smallest text size is what keeps the text the layout reserved the same width
+/// as the characters actually drawn: a label the layout gave five characters of
+/// room occupies at most five cells.
+///
+/// The ratios are charton's own text metrics: a typical sans-serif advance is
+/// about 0.6 em and a line is about 1.15 em.
+#[must_use]
+pub fn text_cell(text_size: f64) -> (f64, f64) {
+    const ADVANCE_EM: f64 = 0.6;
+    const LINE_EM: f64 = 1.15;
+    (
+        (text_size * ADVANCE_EM).max(1.0),
+        (text_size * LINE_EM).max(1.0),
+    )
+}
+
+/// The largest character grid that fits `max_cols × max_rows` while keeping the
+/// chart's own width-to-height ratio.
+///
+/// The text renderer draws one character per cell, so its cells have the size
+/// [`text_cell`] derives from the chart's text. Filling every terminal column and
+/// row with those cells would stretch the canvas away from the chart's logical
+/// aspect; this instead fits the logical canvas into the terminal and returns
+/// the cell counts to use. The caller then sizes the chart from those counts, so
+/// margins, tick density and relative type stay where the image backends put
+/// them.
+#[must_use]
+pub fn fit_text_grid(
+    logical_w: u32,
+    logical_h: u32,
+    max_cols: usize,
+    max_rows: usize,
+    cell_w: f64,
+    cell_h: f64,
+) -> (usize, usize) {
+    let max_cols = max_cols.max(1);
+    let max_rows = max_rows.max(1);
+    let logical_w = logical_w.max(1) as f64;
+    let logical_h = logical_h.max(1) as f64;
+    let cell_w = cell_w.max(1.0);
+    let cell_h = cell_h.max(1.0);
+
+    // The same rule a bitmap fit uses: take the dimension that runs out first
+    // and keep the other proportional to it.
+    let scale =
+        ((max_cols as f64 * cell_w) / logical_w).min((max_rows as f64 * cell_h) / logical_h);
+    let cols = ((logical_w * scale / cell_w).round() as usize).clamp(1, max_cols);
+    let rows = ((logical_h * scale / cell_h).round() as usize).clamp(1, max_rows);
+    (cols, rows)
 }
 
 /// Average the source rectangle that maps to output pixel `(dx, dy)`.
@@ -736,6 +1082,61 @@ mod tests {
             assert_eq!(out.first(), Some(&b'\r'), "{style:?} starts at column 0");
             assert_eq!(out.last(), Some(&b'\r'), "{style:?} ends at column 0");
         }
+    }
+
+    #[test]
+    fn presentation_defaults_are_shared_by_terminal_front_ends() {
+        let p = Presentation::default();
+        assert_eq!((p.width, p.height), (DEFAULT_WIDTH, DEFAULT_HEIGHT));
+        assert_eq!((p.width, p.height), (800, 600));
+        assert_eq!(p.font_scale, DEFAULT_FONT_SCALE);
+        assert_eq!((p.cell_w, p.cell_h), (DEFAULT_CELL_W, DEFAULT_CELL_H));
+        assert_eq!(p.theme, None);
+    }
+
+    #[test]
+    fn a_text_grid_keeps_the_chart_aspect() {
+        // The default text cell at font scale 1.5 is about 11.7 x 22.4 px.
+        let (cell_w, cell_h) = text_cell(DEFAULT_FONT_SCALE * 13.0);
+        let (cols, rows) = fit_text_grid(800, 600, 99, 28, cell_w, cell_h);
+        assert!(
+            cols < 99,
+            "the height, not the width, is the binding budget"
+        );
+        assert_eq!(rows, 28);
+        let aspect = (cols as f64 * cell_w) / (rows as f64 * cell_h);
+        assert!(
+            (aspect - 4.0 / 3.0).abs() < 0.05,
+            "the grid must keep the 4:3 canvas, got {aspect}"
+        );
+
+        // A width-bound terminal keeps its width and gives up rows instead.
+        let (cols, rows) = fit_text_grid(800, 600, 60, 40, cell_w, cell_h);
+        assert_eq!(cols, 60);
+        assert!(rows < 40);
+    }
+
+    #[test]
+    fn cell_budget_leaves_room_for_the_prompt() {
+        assert_eq!(cell_budget(100, 30), (99, 28));
+        // A tiny reported terminal still gets a usable chart.
+        assert_eq!(cell_budget(5, 5), (20, 6));
+    }
+
+    #[test]
+    fn bitmap_protocols_are_the_sized_ones() {
+        assert!(InlineStyle::Iterm2.is_bitmap());
+        assert!(InlineStyle::Kitty.is_bitmap());
+        assert!(InlineStyle::Sixel.is_bitmap());
+        assert!(!InlineStyle::HalfBlock.is_bitmap());
+    }
+
+    #[test]
+    fn colorfgbg_picks_light_and_dark_backgrounds() {
+        assert_eq!(parse_colorfgbg("15;0"), Some(ThemeMode::Dark));
+        assert_eq!(parse_colorfgbg("0;15"), Some(ThemeMode::Light));
+        assert_eq!(parse_colorfgbg("default;7"), Some(ThemeMode::Light));
+        assert_eq!(parse_colorfgbg("garbage"), None);
     }
 
     #[test]

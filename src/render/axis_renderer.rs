@@ -198,7 +198,9 @@ fn draw_title(backend: &mut dyn RenderBackend, axis: &AxisView<'_>) -> Result<()
     let band = axis.band();
 
     // The bottom title hangs from the top of its strip, centred on the panel;
-    // the left title is rotated and centred inside its strip.
+    // the left title is rotated and centred inside its strip. A backend that
+    // cannot rotate glyphs (the terminal text renderer) writes the left title
+    // horizontally above the plot instead, aligned with the plot's left edge.
     let (x, y, angle, anchor, baseline) = match axis.side() {
         AxisSide::Bottom => (
             panel.x + panel.width / 2.0,
@@ -207,12 +209,19 @@ fn draw_title(backend: &mut dyn RenderBackend, axis: &AxisView<'_>) -> Result<()
             "middle",
             "hanging",
         ),
-        AxisSide::Left => (
+        AxisSide::Left if backend.supports_rotated_text() => (
             panel.x - (band.title_offset + band.title_height / 2.0),
             panel.y + panel.height / 2.0,
             -90.0,
             "middle",
             "middle",
+        ),
+        AxisSide::Left => (
+            panel.x,
+            panel.y - band.title_height,
+            0.0,
+            "start",
+            "hanging",
         ),
     };
 

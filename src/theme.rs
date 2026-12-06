@@ -566,6 +566,39 @@ impl Theme {
         self
     }
 
+    /// The smallest text size this theme draws, in pixels.
+    ///
+    /// The text renderer derives one character cell from it: a cell must hold a
+    /// character of *every* label, so it is sized from the narrowest font. A
+    /// cell wider than the smallest label's advance would let that label
+    /// overflow the space the layout reserved for it, and a cell taller than its
+    /// line would let two lines land on the same row.
+    ///
+    /// Only the text renderer measures a chart in character cells, so this is
+    /// gated with it: without the `terminal` feature nothing would consult it.
+    #[cfg(feature = "terminal")]
+    pub(crate) const fn smallest_text_size(&self) -> f64 {
+        // `f64::min` is not const, so the smallest of a fixed list is spelled
+        // out rather than folded.
+        let mut smallest = self.tick_label_size;
+        if self.legend_label_size < smallest {
+            smallest = self.legend_label_size;
+        }
+        if self.legend_title_size < smallest {
+            smallest = self.legend_title_size;
+        }
+        if self.label_size < smallest {
+            smallest = self.label_size;
+        }
+        if self.title_size < smallest {
+            smallest = self.title_size;
+        }
+        if self.facet_label_size < smallest {
+            smallest = self.facet_label_size;
+        }
+        smallest
+    }
+
     /// Multiplies every font size — title, axis labels, tick labels, legend,
     /// and facet labels — and the gaps that separate that text by `factor`.
     ///

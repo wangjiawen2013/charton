@@ -1,0 +1,6 @@
+{
+  "data": { "values": [{ "g": "a", "v": 1 }] },
+  "mark": "bar",
+  "encoding": { "x": { "field": "g" }, "y": { "field": "v" } },
+  "charton": { "innerRadius": 0.5 }
+}

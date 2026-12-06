@@ -1702,6 +1702,104 @@ impl LayeredChart {
             .map_err(|e| ChartonError::Render(format!("Failed to encode PNG: {}", e)))
     }
 
+    /// Renders the chart as text for a terminal, one character per cell.
+    ///
+    /// This is the text transport's counterpart of [`Self::to_svg`]: the chart
+    /// is drawn directly onto a `cols × rows` character grid instead of being
+    /// rasterised and then squeezed into one. Labels are written as their own
+    /// characters, so they stay readable at any terminal size; line art is drawn
+    /// with box-drawing and braille characters, which resolve `2 × 4` positions
+    /// inside every cell.
+    ///
+    /// The grid is fitted to the chart's own aspect ratio rather than stretched
+    /// to fill the terminal, so margins, tick density and relative type match the
+    /// image backends. Each cell is one character advance wide and one line tall,
+    /// which keeps a label's reserved width equal to the characters that draw it.
+    /// The y-axis title is horizontal here: a terminal cell cannot rotate a
+    /// glyph, so the renderer reserves a line above the plot for it instead. A
+    /// chart drawn this way needs no escape-protocol support, no font and no
+    /// image codec — only UTF-8 and 24-bit colour.
+    ///
+    /// The result starts at column 0 and ends with a newline after the last row.
+    #[cfg(feature = "terminal")]
+    pub fn to_terminal(&self, cols: usize, rows: usize) -> Result<String, ChartonError> {
+        use crate::core::conversion::IntoLayered as _;
+
+        let cols = cols.max(1);
+        let rows = rows.max(1);
+        let mut chart = self.clone();
+        // One cell is one character advance wide and one line tall. Deriving the
+        // cell from the theme's own text metrics keeps a label's reserved width
+        // equal to the characters that will draw it. The *smallest* text size is
+        // the binding one: a cell sized for it holds every label and leaves the
+        // larger text slack.
+        let (cell_w, cell_h) = crate::terminal::text_cell(chart.theme.smallest_text_size());
+        // Fill the terminal only as far as the chart's own aspect allows. Taking
+        // every column and row would stretch a 4:3 chart into the terminal's
+        // shape, and then its margins, ticks and relative type would no longer
+        // match the same chart drawn by the image backends.
+        let (cols, rows) =
+            crate::terminal::fit_text_grid(self.width, self.height, cols, rows, cell_w, cell_h);
+        let width = (cols as f64 * cell_w).round().max(16.0);
+        let height = (rows as f64 * cell_h).round().max(16.0);
+        chart = chart.with_size(width as u32, height as u32);
+
+        // The text renderer cannot rotate the y-axis title, so the axis renderer
+        // writes it horizontally above the plot. Reserve that line here; the
+        // image backends keep their vertical title and need no extra margin.
+        let y_title = chart
+            .y_label
+            .clone()
+            .or_else(|| {
+                chart
+                    .layers
+                    .iter()
+                    .find_map(|layer| layer.get_label(Channel::Y))
+            })
+            .or_else(|| {
+                chart
+                    .layers
+                    .iter()
+                    .find_map(|layer| layer.get_field(Channel::Y))
+            })
+            .unwrap_or_default();
+        if !y_title.is_empty() && chart.coord_system != CoordSystem::Polar {
+            let canvas_h = f64::from(chart.height).max(1.0);
+            let top = chart.top_margin.unwrap_or(chart.theme.top_margin) * canvas_h;
+            let line = chart.theme.label_size * 1.15;
+            chart.top_margin = Some((top + line) / canvas_h);
+        }
+
+        let [r, g, b, _] = chart.theme.background_color.rgba();
+        let backdrop = crate::render::backend::terminal::backdrop([r, g, b]);
+        // The terminal's own foreground is the only ink guaranteed to contrast
+        // with its background. Theme text, axes and the default mark colour are
+        // therefore emitted as the default foreground; series colours and grid
+        // lines keep their RGB values.
+        let black = crate::visual::color::SingleColor::new("black");
+        let ink = [
+            chart.theme.title_color,
+            chart.theme.label_color,
+            chart.theme.tick_label_color,
+            chart.theme.legend_title_color,
+            chart.theme.legend_label_color,
+            chart.theme.facet_label_color,
+            chart.theme.axes_color,
+            chart.theme.tick_color,
+            black,
+        ]
+        .map(|color| {
+            let [r, g, b, _] = color.rgba();
+            crate::render::backend::terminal::backdrop([r, g, b])
+        });
+        let mut backend = crate::render::backend::terminal::TerminalBackend::new(
+            cols, rows, width, height, backdrop,
+        )
+        .with_terminal_ink(ink);
+        chart.render(&mut backend)?;
+        Ok(backend.render())
+    }
+
     /// Generate the chart and display in Jupyter
     ///
     /// Renders the chart as an SVG and displays it directly in a Jupyter notebook

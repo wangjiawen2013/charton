@@ -101,11 +101,11 @@ reference, config keys, inline protocols, troubleshooting and compatibility — 
 the [plugin README](https://github.com/wangjiawen2013/charton/blob/main/nu_plugin_charton/README.md).
 This chapter is the design behind it.
 
-> **First chart looks blurry?** Nothing is wrong. With no `inline_style`
-> configured the plugin uses the universal `halfblock` renderer, which works on
-> every terminal but is soft. Set the protocol once in
-> `$env.config.plugins.charton` (`iterm2`, `kitty`, or `sixel`) for sharp
-> bitmap output.
+> **Renderers.** The default draws on the character grid, so it needs nothing
+> from the terminal and works everywhere — labels are real characters, marks are
+> blocks and braille. A terminal that implements Kitty, iTerm2 or Sixel gets a
+> real bitmap when the command names it (`--inline kitty`) or when
+> `inline_style` sets the default in `$env.config.plugins.charton`.
 
 The plugin is built around four levels, from "just draw my rows" to writing a
 full recipe: **marks** (geometry primitives and statistical atoms),
@@ -139,7 +139,9 @@ dialect single:
   replayed against a different table without editing it.
 - **A document read from the pipeline does not resolve `data.url`.** The plugin
   has no document directory to anchor a relative path to, and reading files is
-  the shell's job: inline the rows, or pipe the table.
+  the shell's job: inline the rows, or pipe the table. The exception is a
+  geo-coordinate document read from a path: GeoJSON is geometry rather than a
+  pipeline table, so its `data.url` is loaded relative to the document.
 
 Because it is the same dialect as the CLI and the MCP server, a document is what
 you commit, review in a diff, and hand to an agent — and the CLI's
@@ -148,8 +150,8 @@ you commit, review in a diff, and hand to an agent — and the CLI's
 ## Configuration
 
 Defaults live in `$env.config.plugins.charton`; flags win over config, and
-config wins over built-in defaults. `CHARTON_INLINE_STYLE` sits between the
-flag and config for the inline renderer. The
+config wins over built-in defaults. For the inline renderer the order is
+`--inline STYLE` > `CHARTON_INLINE_STYLE` > `inline_style` > `text`. The
 [plugin README](https://github.com/wangjiawen2013/charton/blob/main/nu_plugin_charton/README.md#configuration)
 lists every key, its default, and the one knob that is deliberately not a key
 (tick density). [Nushell Plugin Internals](nushell_internals.md) explains the

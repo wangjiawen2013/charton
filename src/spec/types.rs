@@ -226,11 +226,13 @@ pub struct FacetDef {
 ///
 /// Exactly one of `url` and `values` must be present. `url` is a *path*, not a
 /// web address: arbitrary URLs are rejected, and a relative path resolves
-/// against the spec file's directory, not the process's working directory.
+/// against the spec file's directory, not the process's working directory. The
+/// path may name a delimited table, NDJSON, or a GeoJSON FeatureCollection for
+/// `charton.coord: geo`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Data {
-    /// Path to a CSV or NDJSON file, relative to the spec file.
+    /// Path to a CSV, NDJSON or GeoJSON file, relative to the spec file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 
@@ -428,6 +430,61 @@ pub struct ChartonExt {
     /// the two grid axes. Required for `contour`, refused everywhere else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<String>,
+
+    /// Grid size per axis for `density_2d`, in cells.
+    ///
+    /// The plugin spells this `--grid-size`; `--bins` is its alias. Refused on
+    /// every other mark, because no other mark estimates a grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_size: Option<usize>,
+
+    /// Number of iso-levels for `contour`.
+    ///
+    /// The plugin spells this `--levels`; `--bins` is its alias. Refused on
+    /// every other mark, because no other mark draws iso-lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<usize>,
+
+    /// Coordinate system. Omitted means Cartesian.
+    ///
+    /// `polar` turns the same rows into a rose chart (`x` is the angle) or,
+    /// with `x` omitted and a `bar` mark, a pie/donut (`y` is the slice size).
+    /// `geo` projects a `polygon` mark whose data came from a GeoJSON source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coord: Option<CoordSpec>,
+
+    /// Inner radius ratio for polar coordinates, `0.0..=1.0`.
+    ///
+    /// `0.0` draws a pie; a larger value opens the centre into a donut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner_radius: Option<f64>,
+}
+
+/// A coordinate system a document may name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum CoordSpec {
+    /// Ordinary x/y axes.
+    Cartesian,
+    /// Radius and angle.
+    Polar,
+    /// Longitude/latitude with a map projection, for GeoJSON-backed polygons.
+    Geo,
+}
+
+impl CoordSpec {
+    /// Every coordinate system the dialect accepts.
+    pub const ALL: &[Self] = &[Self::Cartesian, Self::Polar, Self::Geo];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cartesian => "cartesian",
+            Self::Polar => "polar",
+            Self::Geo => "geo",
+        }
+    }
 }
 
 /// Marks that exist only in Charton.
@@ -680,6 +737,24 @@ impl AggregateSpec {
         }
     }
 
+    /// Read an operator from any spelling a front-end has accepted.
+    ///
+    /// `avg` and `average` ask for `mean`; the three spellings are one
+    /// operation, and a chart never shows which one wrote it. Returns `None`
+    /// for an unknown word, so the caller owns the error text.
+    #[must_use]
+    pub fn from_wire(text: &str) -> Option<Self> {
+        Some(match text.trim().to_ascii_lowercase().as_str() {
+            "sum" => Self::Sum,
+            "mean" | "avg" | "average" => Self::Mean,
+            "median" => Self::Median,
+            "min" => Self::Min,
+            "max" => Self::Max,
+            "count" | "n" => Self::Count,
+            _ => return None,
+        })
+    }
+
     /// The wire name.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -692,6 +767,15 @@ impl AggregateSpec {
             Self::Min => "min",
             Self::Max => "max",
         }
+    }
+
+    /// The operation itself, for a caller that draws without a document.
+    ///
+    /// The front-ends use this so an aggregate never travels as a string: the
+    /// flag, the document field and the encoder then cannot disagree.
+    #[must_use]
+    pub const fn operation(self) -> crate::core::data::AggregateOp {
+        self.to_core()
     }
 }
 
@@ -739,6 +823,55 @@ pub enum StackKind {
     Center,
     /// Do not stack.
     None,
+}
+
+impl StackKind {
+    /// Every mode, in the order help text lists them.
+    pub const ALL: &[Self] = &[Self::None, Self::Zero, Self::Normalize, Self::Center];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Zero => "zero",
+            Self::Normalize => "normalize",
+            Self::Center => "center",
+            Self::None => "none",
+        }
+    }
+
+    /// Read a mode from any spelling a front-end has accepted.
+    ///
+    /// `stacked` is what the Rust API and older scripts say for `zero`;
+    /// `percent`, `stream` and `grouped` are the words people reach for. One
+    /// mode, one value. Returns `None` for an unknown word.
+    #[must_use]
+    pub fn from_wire(text: &str) -> Option<Self> {
+        Some(match text.trim().to_ascii_lowercase().as_str() {
+            "none" | "grouped" | "identity" | "false" => Self::None,
+            "zero" | "stacked" | "stack" | "true" => Self::Zero,
+            "normalize" | "normalized" | "percent" => Self::Normalize,
+            "center" | "stream" | "streamgraph" => Self::Center,
+            _ => return None,
+        })
+    }
+
+    /// The encoder's spelling of this mode.
+    ///
+    /// This is the one place the document's vocabulary is translated into the
+    /// drawing engine's, so [`crate::spec::lower`] and a front-end that builds
+    /// a chart directly cannot disagree about what `zero` means.
+    #[must_use]
+    pub const fn stack_mode(self) -> crate::encode::y::StackMode {
+        use crate::encode::y::StackMode;
+
+        match self {
+            Self::Zero => StackMode::Stacked,
+            Self::Normalize => StackMode::Normalize,
+            Self::Center => StackMode::Center,
+            Self::None => StackMode::None,
+        }
+    }
 }
 
 /// Scale configuration for one channel.

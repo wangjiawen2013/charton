@@ -17,6 +17,23 @@
 //! plugin gives the same five letters to the same five concepts: `-x`, `-y`,
 //! `-c` (= `--color`), `-o` (= `--output`), `-t` (= `--title`). Everything else is
 //! long-only, so a short flag always means one thing in either front-end.
+//!
+//! # Delivery
+//!
+//! Three destinations, one flag each, the same rules as the Nushell plugin (see
+//! `charton::delivery`):
+//!
+//! - `-o FILE` saves a copy, and nothing else;
+//! - `--inline [STYLE]` draws the chart in the terminal (the default when
+//!   stdout is one, and the only way to draw into a redirect); naming a style
+//!   chooses the renderer for this command;
+//! - `--raw` writes the chart to stdout instead, with `--png` choosing PNG
+//!   bytes.
+//!
+//! With no flag at all, a terminal shows the chart and a pipe writes
+//! `chart.svg`. Without a style on the command line, the renderer comes from
+//! `CHARTON_INLINE_STYLE`; the text renderer — which needs nothing from the
+//! terminal — is the default.
 
 use std::path::PathBuf;
 
@@ -64,10 +81,14 @@ pub struct InputArg {
     pub input: Option<PathBuf>,
 }
 
-/// Where the image goes.
+/// Where the image goes, and how the terminal should show it.
+///
+/// These are host concerns, not grammar: the same names and rules are used by
+/// the Nushell plugin (`charton::delivery`), so moving a command between the two
+/// front-ends keeps the canvas, density, typography and destination.
 #[derive(Debug, Args)]
 pub struct OutputArgs {
-    /// Output file: .svg, .png or .pdf, or `-` for stdout.
+    /// Output file: .svg, .png or .pdf.
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
 
@@ -75,19 +96,48 @@ pub struct OutputArgs {
     #[arg(long)]
     pub force: bool,
 
-    /// Draw the chart in the terminal instead of writing the default file.
+    /// Write the chart to stdout instead of drawing it (SVG; see --png).
+    #[arg(long)]
+    pub raw: bool,
+
+    /// With --raw, write PNG bytes instead of SVG text.
+    #[arg(long)]
+    pub png: bool,
+
+    /// Draw the chart in the terminal, optionally choosing the renderer.
     ///
-    /// With `--output`, the file is written first and the chart is then drawn.
-    #[arg(long)]
-    pub inline: bool,
+    /// Bare `--inline` uses CHARTON_INLINE_STYLE, or text when it is unset.
+    /// `--inline kitty` and `--inline halfblock` choose one for this command:
+    /// text, halfblock, kitty, iterm2 or sixel. The renderer follows a space;
+    /// the `--inline=STYLE` spelling is not accepted.
+    #[arg(long, value_name = "STYLE", num_args = 0..=1)]
+    pub inline: Option<Option<String>>,
 
-    /// Inline renderer: halfblock | iterm2 | kitty | sixel (implies --inline).
-    #[arg(long, value_name = "STYLE")]
-    pub inline_style: Option<String>,
+    /// Pixel width of the rendered chart.
+    #[arg(long, value_name = "PIXELS")]
+    pub width: Option<u32>,
 
-    /// Draw inline even when stdout is not a terminal (implies --inline).
-    #[arg(long)]
-    pub force_inline: bool,
+    /// Pixel height of the rendered chart.
+    #[arg(long, value_name = "PIXELS")]
+    pub height: Option<u32>,
+
+    /// Raster pixel scale factor (default 1.0; >1 gives a higher-density asset).
+    #[arg(long, value_name = "FACTOR")]
+    pub scale: Option<f32>,
+
+    /// Scale chart text and its surrounding spacing; default 1.5.
+    #[arg(long, value_name = "FACTOR")]
+    pub font_scale: Option<f64>,
+
+    /// Colour theme: auto | light | dark (default auto).
+    ///
+    /// `auto` follows the destination: a chart drawn in the terminal uses the
+    /// terminal's background, and a saved file uses `COLORFGBG` (light when it
+    /// says nothing). `dark` is the explicit choice when the background is not
+    /// detectable. This is the same flag and precedence as the Nushell plugin;
+    /// a document's own `theme` still wins unless this flag is given.
+    #[arg(long, value_name = "THEME")]
+    pub theme: Option<String>,
 }
 
 /// `charton plot`
@@ -136,6 +186,90 @@ pub struct PlotArgs {
     /// Column holding the surface height, for `--mark contour`.
     #[arg(long, value_name = "COLUMN")]
     pub z: Option<String>,
+
+    /// Stack bar/area series across the colour channel: none, zero, normalize or
+    /// center. `stacked` is accepted as another name for `zero`.
+    #[arg(long, value_name = "MODE")]
+    pub stack: Option<String>,
+
+    /// Summarise y per x group: sum, mean, median, min, max or count.
+    ///
+    /// `bar` and `area` already sum; this asks for another operator.
+    #[arg(long, value_name = "OP")]
+    pub aggregate: Option<String>,
+
+    /// Bin count for a mark that bins (`hist`, `rect`); an alias for
+    /// --grid-size on `density_2d` and --levels on `contour`.
+    #[arg(long, value_name = "N")]
+    pub bins: Option<usize>,
+
+    /// Grid size per axis for `--mark density_2d`; --bins is an alias.
+    #[arg(long, value_name = "N")]
+    pub grid_size: Option<usize>,
+
+    /// Number of iso-levels for `--mark contour`; --bins is an alias.
+    #[arg(long, value_name = "N")]
+    pub levels: Option<usize>,
+
+    /// Split the chart into panels, wrapping by this column.
+    #[arg(long, value_name = "COLUMN")]
+    pub facet_wrap: Option<String>,
+
+    /// Number of columns in the `--facet-wrap` grid.
+    #[arg(long, value_name = "N", requires = "facet_wrap")]
+    pub facet_columns: Option<usize>,
+
+    /// Coordinate system: cartesian (default), polar (rose, or pie when --x is omitted), or geo for GeoJSON polygons.
+    #[arg(long, value_name = "COORD")]
+    pub coord: Option<String>,
+
+    /// Polar inner radius ratio 0.0-1.0 (turns a pie into a donut).
+    #[arg(long, value_name = "RATIO")]
+    pub inner_radius: Option<f64>,
+
+    /// X axis title, when it differs from the column name.
+    #[arg(long, value_name = "TEXT")]
+    pub x_label: Option<String>,
+
+    /// Y axis title, when it differs from the column name.
+    #[arg(long, value_name = "TEXT")]
+    pub y_label: Option<String>,
+
+    /// Colour legend title.
+    #[arg(long, value_name = "TEXT")]
+    pub color_label: Option<String>,
+
+    /// Size legend title.
+    #[arg(long, value_name = "TEXT")]
+    pub size_label: Option<String>,
+
+    /// Shape legend title.
+    #[arg(long, value_name = "TEXT")]
+    pub shape_label: Option<String>,
+
+    /// X axis minimum; pair it with --x-max.
+    #[arg(long, value_name = "VALUE", requires = "x_max")]
+    pub x_min: Option<f64>,
+
+    /// X axis maximum; pair it with --x-min.
+    #[arg(long, value_name = "VALUE", requires = "x_min")]
+    pub x_max: Option<f64>,
+
+    /// Y axis minimum; pair it with --y-max.
+    #[arg(long, value_name = "VALUE", requires = "y_max")]
+    pub y_min: Option<f64>,
+
+    /// Y axis maximum; pair it with --y-min.
+    #[arg(long, value_name = "VALUE", requires = "y_min")]
+    pub y_max: Option<f64>,
+
+    /// X scale type: linear | log | band | point | ordinal | time | utc.
+    #[arg(long, value_name = "SCALE")]
+    pub x_scale: Option<String>,
+
+    /// Y scale type: linear | log | band | point | ordinal | time | utc.
+    #[arg(long, value_name = "SCALE")]
+    pub y_scale: Option<String>,
 
     /// Chart title.
     #[arg(short = 't', long)]
@@ -231,6 +365,8 @@ fn mark_names() -> clap::builder::PossibleValuesParser {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use clap::CommandFactory;
 
     use super::Cli;
@@ -270,6 +406,40 @@ mod tests {
                 ("x".to_owned(), 'x'),
                 ("y".to_owned(), 'y'),
             ]
+        );
+    }
+    /// `plot`'s surface is the coverage table's `plot` column, exactly: no flag
+    /// without a row, and no row without a flag.
+    ///
+    /// The table (`charton_cli::vocabulary`) is also checked against the
+    /// Nushell plugin's signatures in that crate, so this test is what keeps the
+    /// two shells honest about one vocabulary. Adding a flag here fails until it
+    /// is given a row — and saying how the plugin spells it.
+    #[test]
+    fn the_plot_surface_matches_the_coverage_table() {
+        let command = Cli::command();
+        let plot = command
+            .get_subcommands()
+            .find(|sub| sub.get_name() == "plot")
+            .expect("the plot subcommand exists");
+
+        let declared: BTreeMap<String, Option<char>> = plot
+            .get_arguments()
+            // `-h` and `-V` are clap's, not ours.
+            .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
+            .filter_map(|arg| {
+                arg.get_long()
+                    .map(|long| (long.to_owned(), arg.get_short()))
+            })
+            .collect();
+
+        let in_table: BTreeMap<String, Option<char>> = charton_cli::vocabulary::plot_flags()
+            .map(|flag| (flag.name.to_owned(), flag.short))
+            .collect();
+
+        assert_eq!(
+            declared, in_table,
+            "`charton plot` and the published vocabulary table disagree"
         );
     }
 }
