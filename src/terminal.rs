@@ -733,6 +733,41 @@ pub fn text_cell(text_size: f64) -> (f64, f64) {
     )
 }
 
+/// The largest character grid that fits `max_cols × max_rows` while keeping the
+/// chart's own width-to-height ratio.
+///
+/// The text renderer draws one character per cell, so its cells have the size
+/// [`text_cell`] derives from the chart's text. Filling every terminal column and
+/// row with those cells would stretch the canvas away from the chart's logical
+/// aspect; this instead fits the logical canvas into the terminal and returns
+/// the cell counts to use. The caller then sizes the chart from those counts, so
+/// margins, tick density and relative type stay where the image backends put
+/// them.
+#[must_use]
+pub fn fit_text_grid(
+    logical_w: u32,
+    logical_h: u32,
+    max_cols: usize,
+    max_rows: usize,
+    cell_w: f64,
+    cell_h: f64,
+) -> (usize, usize) {
+    let max_cols = max_cols.max(1);
+    let max_rows = max_rows.max(1);
+    let logical_w = logical_w.max(1) as f64;
+    let logical_h = logical_h.max(1) as f64;
+    let cell_w = cell_w.max(1.0);
+    let cell_h = cell_h.max(1.0);
+
+    // The same rule a bitmap fit uses: take the dimension that runs out first
+    // and keep the other proportional to it.
+    let scale =
+        ((max_cols as f64 * cell_w) / logical_w).min((max_rows as f64 * cell_h) / logical_h);
+    let cols = ((logical_w * scale / cell_w).round() as usize).clamp(1, max_cols);
+    let rows = ((logical_h * scale / cell_h).round() as usize).clamp(1, max_rows);
+    (cols, rows)
+}
+
 /// Average the source rectangle that maps to output pixel `(dx, dy)`.
 ///
 /// Half-block rendering halves the raster into a `dest_w x dest_h` grid, which is a large
@@ -1057,6 +1092,28 @@ mod tests {
         assert_eq!(p.font_scale, DEFAULT_FONT_SCALE);
         assert_eq!((p.cell_w, p.cell_h), (DEFAULT_CELL_W, DEFAULT_CELL_H));
         assert_eq!(p.theme, None);
+    }
+
+    #[test]
+    fn a_text_grid_keeps_the_chart_aspect() {
+        // The default text cell at font scale 1.5 is about 11.7 x 22.4 px.
+        let (cell_w, cell_h) = text_cell(DEFAULT_FONT_SCALE * 13.0);
+        let (cols, rows) = fit_text_grid(800, 600, 99, 28, cell_w, cell_h);
+        assert!(
+            cols < 99,
+            "the height, not the width, is the binding budget"
+        );
+        assert_eq!(rows, 28);
+        let aspect = (cols as f64 * cell_w) / (rows as f64 * cell_h);
+        assert!(
+            (aspect - 4.0 / 3.0).abs() < 0.05,
+            "the grid must keep the 4:3 canvas, got {aspect}"
+        );
+
+        // A width-bound terminal keeps its width and gives up rows instead.
+        let (cols, rows) = fit_text_grid(800, 600, 60, 40, cell_w, cell_h);
+        assert_eq!(cols, 60);
+        assert!(rows < 40);
     }
 
     #[test]

@@ -78,12 +78,21 @@ predate this file.
 
 ### Fixed
 
-- **A terminal y-axis title reads bottom to top, as a rotated title does.**
-  The text renderer cannot rotate a glyph, so it stacks the characters; it used
-  to put the first character at the top in vertical forms. The first character
-  now sits at the bottom, the last at the top, and the glyphs keep their own
-  forms, matching the `rotate(-90°)` title drawn by the SVG, PNG and PDF
-  backends.
+- **The terminal text renderer draws the y-axis title horizontally.** A
+  character cell cannot rotate a glyph, so the text renderer used to stack the
+  title one character per row, which was both unrotated and loosely spaced. It
+  is now the one deliberate exception to the vertical title: the axis renderer
+  places it above the plot, left-aligned with the panel, and the text canvas
+  reserves that line. Every image backend keeps its rotated title.
+- **The text renderer keeps the chart's aspect ratio.** It used to size its
+  canvas from every terminal column and row, which stretched a 4:3 chart into
+  the terminal's shape and changed its margins, tick density and relative type
+  compared with the same chart drawn by Kitty, iTerm2 or Sixel. The grid is now
+  the largest one that fits the terminal at the chart's aspect, so the text and
+  image renderers agree on the layout.
+- **A bar can no longer hide the horizontal axis in a terminal.** Axis spines
+  and tick marks own their cells, as they do in every vector backend; previously
+  a bar that rounded into the spine's row overwrote the `─` with `█`.
 - **A terminal chart is readable on a light and a dark background.** The text
   renderer now draws the theme's ink — labels, axes and a mark left at its
   default colour — with the terminal's own foreground instead of the preset's

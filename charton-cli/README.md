@@ -324,7 +324,7 @@ shows, rather than its styling:
 | `--height <PIXELS>` | Canvas height. Default `600`. |
 | `--scale <FACTOR>` | Raster pixel density; `>1` gives a higher-density asset. |
 | `--font-scale <FACTOR>` | Scale chart text and its surrounding spacing. Default `1.5`. |
-| `--theme <THEME>` | `auto` (default), `light` or `dark`. `auto` follows the destination: inline uses the terminal, a file uses `COLORFGBG`. An explicit value overrides a document's own `theme`. |
+| `--theme <THEME>` | `auto` (default), `light` or `dark`. `auto` follows the destination: inline uses the terminal, a file uses `COLORFGBG`. An explicit value overrides a document's own `theme`. See [Theme](#theme). |
 
 Five flags take a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`)
 and `-t` (`--title`). Everything else is long-only, so a short letter always
@@ -790,32 +790,193 @@ be detected portably, so they are chosen by name. `text` needs nothing beyond
 UTF-8 and colour, which is why it is the default, and `halfblock` is the only one
 that holds two colours in a cell.
 
+The text renderer keeps the chart's aspect ratio, so its margins and tick density
+match the image renderers. One deliberate difference: a character cell cannot
+rotate a glyph, so the y-axis title is written horizontally above the plot
+instead of vertically beside it.
+
 Colour is 24-bit. Labels, axes and a mark left at its default colour are painted
 with the terminal's own foreground, so they stay readable on both a light and a
 dark screen without asking which one it is. Series keep the theme's palette.
-`COLORFGBG` only chooses the light or dark palette and grid when neither the
-command nor the document names a theme: drawing inline assumes dark when the
-variable is silent, and a saved file assumes light. The precedence is
-`--theme` > the document's own `theme` > `auto`.
+
+## Theme
+
+A theme is one preset: the colours of the canvas, axes, grid, text and the
+series palette. Layout, fonts and sizes are untouched, so switching a theme
+never changes the structure of a chart. The flag is the same one the Nushell
+plugin takes, and it has three values:
+
+| `--theme` | Draws with | When to reach for it |
+|---|---|---|
+| `auto` (default) | The destination decides: inline follows the terminal, a saved file follows `COLORFGBG` | Almost always — the chart matches where it is read |
+| `light` | Light background, dark text, the light series palette | A chart for a white page, a slide, or a light terminal |
+| `dark` | Dark background, light text, the dark series palette | A chart for a dark page, a dark slide, or a dark terminal |
+
+```sh
+# explicitly: a dark chart for a dark slide
+charton plot assets/data.csv --mark line -x date -y value --theme dark -o dark.svg
+
+# the same rows, the light preset, saved for a white report
+charton plot assets/data.csv --mark line -x date -y value --theme light -o light.svg
+
+# auto: the terminal's own background when drawn, COLORFGBG when saved
+charton plot assets/data.csv --mark line -x date -y value --inline
+charton plot assets/data.csv --mark line -x date -y value -o auto.svg
+```
+
+The precedence is `--theme` > the document's own `theme` > `auto`. `--theme` is
+a choice for that command: `--emit-spec` writes the chart, not the presentation
+flavour, so the flag is not stored in the document. When the chart itself should
+carry the choice, name the theme in the document:
+
+```json
+{ "data": { "url": "assets/data.csv" }, "mark": "line", "theme": "dark",
+  "encoding": { "x": { "field": "date" }, "y": { "field": "value" } } }
+```
+
+```sh
+charton render dark.json -o dark.svg                  # dark, no flag needed
+charton render dark.json --theme light -o print.svg   # the flag still wins
+```
+
+`auto` is not a third colour scheme; it reads the destination. Drawing inline,
+it reads `COLORFGBG` and assumes dark when the terminal says nothing (most
+terminals are dark, and the variable is missing on plenty of them). Saving a
+file, it reads `COLORFGBG` and assumes light, because an image is usually read
+on its own, on a white page. Both guesses are one flag away from being
+corrected: `--theme dark` for one command, or the variable below for a whole
+session.
 
 ## Environment variables
 
+Two variables; everything else is a flag. There is no config file for the CLI to
+read, so a shell alias (below) is how a default persists.
+
 | Variable | Effect |
 |---|---|
-| `CHARTON_INLINE_STYLE` | Default terminal renderer when `--inline` names no style: `text` (default), `kitty`, `iterm2`, `sixel` or `halfblock`. Set it once per machine, or per SSH session. |
-| `COLORFGBG` | Read (never set) to choose the light or dark palette when a document names no theme. Set by most terminals. |
+| `CHARTON_INLINE_STYLE` | Default terminal renderer when the command names none: `text` (default), `kitty`, `iterm2`, `sixel` or `halfblock`. It applies to bare `--inline` and to a chart drawn in the terminal without the flag. Set it once per machine, or per SSH session. |
+| `COLORFGBG` | Read, never set by `charton`, to choose the light or dark palette when neither the command nor the document names a theme. Set by the terminals that know their background. |
 
-Everything else is a flag. There is no config file: a shell alias is the
-equivalent, and it keeps the setting next to the command.
+Neither variable is tied to an operating system or a terminal: a variable is set
+by the shell, and the shell decides the syntax. Use the form that matches your
+shell — each line sets it for the current session, the comment says how to keep
+it.
 
-A shell function is the equivalent of a config file, and it keeps the setting
-next to the command:
+### `CHARTON_INLINE_STYLE`
+
+This names a renderer, not a terminal. Only set it to a protocol your terminal
+implements (`kitty`, `iterm2` or `sixel`): an unknown name is refused, and a
+protocol the terminal lacks draws nothing or noise, so try it once with
+`--inline STYLE` before you persist it. `text` needs nothing and works
+everywhere, which is why it is the default. Nushell's plugin has the same
+setting as `inline_style` in `$env.config.plugins.charton`; the CLI has no
+config file, so the environment — or an alias, further down — is where a CLI
+default lives.
 
 ```sh
-# a report-sized canvas by default
+# POSIX shells: bash, zsh, dash, …
+export CHARTON_INLINE_STYLE=kitty                        # this session
+echo 'export CHARTON_INLINE_STYLE=kitty' >> ~/.bashrc    # or ~/.zshrc
+```
+
+```fish
+# fish
+set -gx CHARTON_INLINE_STYLE kitty                       # this session
+echo 'set -gx CHARTON_INLINE_STYLE kitty' >> ~/.config/fish/config.fish
+```
+
+```powershell
+# PowerShell, on any OS
+$env:CHARTON_INLINE_STYLE = 'kitty'                      # this session
+Add-Content $PROFILE '$env:CHARTON_INLINE_STYLE = ''kitty'''
+```
+
+```nu
+# Nushell
+$env.CHARTON_INLINE_STYLE = "kitty"                      # this session
+'$env.CHARTON_INLINE_STYLE = "kitty"' | save --append $nu.config-path
+```
+
+```bat
+:: cmd.exe
+set CHARTON_INLINE_STYLE=kitty
+setx CHARTON_INLINE_STYLE kitty
+```
+
+`setx` and the profile lines only affect **new** processes; open a new shell, or
+re-`source` the profile, before expecting `charton` to see the value. An unknown
+name is refused with the whole vocabulary, not guessed at, and a value that came
+from the environment says so:
+
+```sh
+$ charton plot assets/data.csv -x a -y b --inline wobble
+charton: unknown inline style 'wobble'; expected text, halfblock, iterm2, kitty, or sixel (from --inline)
+```
+
+With `CHARTON_INLINE_STYLE` set to `wobble` and bare `--inline`, the last
+parentheses read `(from CHARTON_INLINE_STYLE)` instead.
+
+### `COLORFGBG`
+
+`charton` reads this one and never sets it. It takes the field after the last
+`;` as the background colour index: `7` and `9`–`15` are light, everything else
+is dark — so `15;0` is light text on a dark background, and `0;15` the reverse.
+The variable is set by the terminals that know their background, and absent on
+plenty of them (Windows Terminal, VS Code, most GUI emulators). That absence is
+harmless: `auto` has a fallback for each destination — dark inline, light in a
+file.
+
+If your terminal stays silent and a saved chart comes out light when it should
+be dark, set the variable yourself, the same way as the one above and with the
+same lines per shell:
+
+```sh
+# POSIX shell: a dark terminal (dark palette), for this session
+export COLORFGBG='15;0'
+```
+
+```powershell
+# PowerShell: the same value, the same meaning
+$env:COLORFGBG = '15;0'
+```
+
+```nu
+# Nushell
+$env.COLORFGBG = "15;0"
+```
+
+```bat
+:: cmd.exe
+set COLORFGBG=15;0
+setx COLORFGBG "15;0"
+```
+
+Prefer `--theme` when you only care about one chart: a `COLORFGBG` that
+contradicts your terminal makes every `auto` chart wrong at once. Set it only
+when the terminal cannot tell `charton` the truth itself.
+
+### Defaults without a config file
+
+An alias or function is the equivalent of the plugin's
+`$env.config.plugins.charton`: it keeps the setting next to the command. Each
+shell spells it its own way; use the form that matches yours.
+
+```sh
+# POSIX shells: a report-sized canvas by default
 chart() { charton plot "$@" --width 1200 --height 800; }
 chart assets/sales.csv --mark bar -x region -y revenue -o report.svg
 ```
+
+```nu
+# Nushell: the same default
+alias chart = charton plot --width 1200 --height 800
+chart assets/sales.csv --mark bar -x region -y revenue -o report.svg
+```
+
+A per-command flag still wins: `chart ... --width 800` uses 800. The Nushell
+plugin turns the same names into `width`, `height`, `font_scale`, `theme` and
+the rest of `$env.config.plugins.charton`; the CLI stops at the environment and
+the shell, because a command line should be reproducible from the README alone.
 
 ## Scripting and CI
 

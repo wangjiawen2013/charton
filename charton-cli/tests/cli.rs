@@ -715,6 +715,38 @@ fn plot_draws_the_chart_in_the_terminal() {
     );
 }
 
+/// A terminal cell cannot rotate a glyph, so the text renderer's one deliberate
+/// divergence from the image backends is a horizontal y-axis title above the
+/// plot. Every image renderer keeps the rotated title.
+#[test]
+fn the_text_renderer_writes_the_y_title_horizontally() {
+    let scratch = Scratch::new("inline-y-title");
+    let input = sales(&scratch);
+
+    let output = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "bar",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--y-label",
+            "value",
+            "--inline",
+        ],
+    );
+
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(
+        stdout(&output).contains("value"),
+        "the y title must be one horizontal run"
+    );
+}
+
 #[test]
 fn inline_can_save_a_file_at_the_same_time() {
     let scratch = Scratch::new("inline-save");

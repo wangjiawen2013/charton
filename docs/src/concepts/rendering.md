@@ -161,19 +161,23 @@ with it the fidelity.
 
 ### The canvas is the grid
 
-A pixel backend's canvas comes from `with_size`. A terminal's comes from the
-grid it must fit, so the mapping is inverted and `with_size` is overridden:
+A pixel backend's canvas comes from `with_size`. A terminal's canvas is also a
+grid, but it is fitted to the chart's own aspect ratio instead of stretching to
+fill the terminal:
 
 ```text
 cell   = (0.6 em, 1.15 em) of the chart's *smallest* text size  →  terminal::text_cell
+grid   = largest (cols, rows) that fits the terminal at the chart aspect  →  terminal::fit_text_grid
 canvas = (cols × cell width, rows × cell height)                 →  LayeredChart::to_terminal
 ```
 
-That derivation is what keeps the two halves of the layout honest: the space the
-layout reserves for a five-character label is exactly five cells, at any
-`--font-scale`. The *smallest* text size is the binding one — a cell sized for
-the narrowest label holds every larger label with slack, while a cell sized for
-the title would let tick labels overflow the space allotted to them.
+That derivation keeps the two halves of the layout honest: the space the layout
+reserves for a five-character label is exactly five cells, at any
+`--font-scale`, and filling the terminal does not turn a 4:3 chart into a
+different shape from the one the image backends draw. The *smallest* text size
+is the binding one — a cell sized for the narrowest label holds every larger
+label with slack, while a cell sized for the title would let tick labels overflow
+the space allotted to them.
 
 The grid itself comes from `terminal::cell_budget`, which reserves one column and
 two rows (the prompt must stay on screen, and the frame's closing carriage return
@@ -195,6 +199,9 @@ hiding data:
 - **Grid lines are dot-layer.** A data point sharing a cell with a grid line
   stays visible; a rule-glyph grid would erase it. `begin_group(Role::Grid)` is
   what routes them there.
+- **Axis spines and tick marks own their cells.** Their scopes are drawn after
+  the marks in every backend, so the text backend clears a mark glyph that rounds
+  into the spine's cell; otherwise a bar could hide the horizontal axis.
 - **A full dot cell is `█`.** Eight dots of one colour *are* a block, so a bar's
   interior is solid and its edge keeps the dots that describe its shape.
 
@@ -219,7 +226,7 @@ nearest thing a grid can show.
 
 | Vector feature | What the terminal does |
 |---|---|
-| rotation | ≥ 15° becomes a staircase, one column per character; > 45° stacks the characters vertically. A −90° label reads bottom to top — first character at the bottom, last at the top — and the characters keep their own forms, matching the rotated title in the image backends |
+| rotation | ≥ 15° becomes a staircase, one column per character; > 45° stacks the characters vertically. The y-axis title is the exception: because a cell cannot rotate a glyph, it is drawn horizontally above the plot, with the layout reserving that line. Other vertical labels read bottom to top and keep their own forms |
 | font family, weight, style | one terminal face; weight ≥ 600 maps to SGR bold, everything else to normal |
 | anti-aliasing, sub-cell geometry | none — but also no resampling blur, because the geometry is rasterised *at* cell resolution instead of being downscaled into it |
 | alpha and opacity | composited over the chart's own background before reaching a cell, so a 50% mark looks as it does in the SVG |

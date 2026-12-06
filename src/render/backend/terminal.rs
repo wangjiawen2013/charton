@@ -16,8 +16,10 @@
 //! | dots | U+2800–28FF (braille) | everything else: curves, diagonals, points, circles |
 //!
 //! A cell shows the highest layer that wrote to it: a label wins over a mark, and
-//! a mark wins over a rule. Grid lines are the exception; they belong to the dot
-//! layer, so a data point sharing their cell stays visible.
+//! a mark wins over a rule. Grid lines are one exception; they belong to the dot
+//! layer, so a data point sharing their cell stays visible. Axis spines and tick
+//! marks are the other: they are drawn after the marks in every backend, so they
+//! take a cell back from a fill that rounded into it.
 //!
 //! Resolution: the dot layer is a `2 × 4` grid inside each cell, so a chart on
 //! an 80×24 terminal resolves 160×96 positions for line art while its labels
@@ -120,6 +122,10 @@ struct Scope {
     clip: Option<Rect>,
     grid: bool,
     axis_text: bool,
+    /// Axis spines and tick marks own their cells: the vector backends draw
+    /// them after the marks, so a bar that rounds into the spine's cell must
+    /// not hide it. Other rules (a mark outline) stay below the glyph layer.
+    axis_rule: bool,
 }
 
 /// The terminal's character grid, one cell at a time.
@@ -182,6 +188,7 @@ impl TerminalBackend {
                 clip: None,
                 grid: false,
                 axis_text: false,
+                axis_rule: false,
             }],
         }
     }
@@ -311,6 +318,7 @@ impl TerminalBackend {
             clip: None,
             grid: false,
             axis_text: false,
+            axis_rule: false,
         })
     }
 
@@ -417,6 +425,12 @@ impl TerminalBackend {
             return;
         }
         let idx = row as usize * self.cols + col as usize;
+        if self.scope().axis_rule {
+            // An axis is drawn after the marks in every backend. On the grid a
+            // bar can round into the spine's cell, where the glyph layer would
+            // otherwise win; clearing it is how the axis keeps its cell.
+            self.glyphs[idx] = None;
+        }
         let entry = self.rules[idx].get_or_insert((0, rgb));
         entry.0 |= bits;
         entry.1 = rgb;
@@ -1008,6 +1022,10 @@ impl RenderBackend for TerminalBackend {
         Ok(())
     }
 
+    fn supports_rotated_text(&self) -> bool {
+        false
+    }
+
     fn draw_line(&mut self, config: LineConfig) {
         let Some(rgb) = self.paint(&config.color, config.opacity) else {
             return;
@@ -1072,6 +1090,8 @@ impl RenderBackend for TerminalBackend {
                     group.role,
                     Role::TickLabel | Role::AxisTitle | Role::AxisLine
                 ),
+            axis_rule: current.axis_rule
+                || matches!(group.role, Role::AxisLine | Role::Tick | Role::Frame),
         });
     }
 
@@ -1337,6 +1357,29 @@ mod tests {
             backend.render().contains("\x1b[38;2;255;0;0m"),
             "the fill colour is the foreground"
         );
+    }
+
+    #[test]
+    fn an_axis_line_keeps_its_cell_over_a_fill() {
+        let mut backend = backend();
+        // A bar rounds into the row of the x-axis spine; the spine is drawn
+        // after the marks in every backend and must stay visible.
+        backend.draw_rect(rect(0.0, 0.0, 40.0, 40.0, SingleColor::new("#ff0000")));
+        backend.begin_group(&Group::new(Role::AxisLine));
+        backend.draw_line(line(0.0, 20.0, 40.0, 20.0));
+        backend.end_group();
+        let rows = plain(&backend);
+        assert!(rows[1].contains('─'), "axis line: {:?}", rows[1]);
+        assert!(
+            !rows[1].contains('█'),
+            "the fill must yield the spine's cells: {:?}",
+            rows[1]
+        );
+    }
+
+    #[test]
+    fn the_text_backend_cannot_rotate_a_glyph() {
+        assert!(!backend().supports_rotated_text());
     }
 
     #[test]
