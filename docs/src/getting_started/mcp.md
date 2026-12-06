@@ -81,9 +81,10 @@ server, every path — including a spec's own `data.url` — is resolved against
 `--root`, not against the document file.
 
 `render_spec` also accepts the host presentation knobs the CLI and the plugin
-expose — `width`, `height`, `scale`, `font_scale` — with the same defaults
-(800x600, font scale 1.5). They are deliberately not document fields: the
-document owns the grammar, and the entry point owns the canvas.
+expose — `width`, `height`, `scale`, `font_scale`, `theme` — with the same
+defaults (800x600, font scale 1.5, `auto` theme). They are deliberately not
+document fields: the document owns the grammar, and the entry point owns the
+canvas and the light/dark preset.
 
 ## Two error layers
 

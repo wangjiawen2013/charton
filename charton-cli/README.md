@@ -272,6 +272,21 @@ Channels — each takes a *column name*:
 | `--path-group <COLUMN>` | Groups rows into one `path` or `polygon`. |
 | `--z <COLUMN>` | Surface height, for `--mark contour`. |
 
+Axes and labels — the same names the Nushell plugin uses, written to the
+document's `encoding.<channel>` definitions:
+
+| Flag | Meaning |
+|---|---|
+| `--x-label <TEXT>` | X axis title. |
+| `--y-label <TEXT>` | Y axis title. |
+| `--color-label <TEXT>` | Colour legend title. |
+| `--size-label <TEXT>` | Size legend title (`--size`). |
+| `--shape-label <TEXT>` | Shape legend title (`--shape`). |
+| `--x-min <VALUE>`, `--x-max <VALUE>` | X domain bounds; give both. |
+| `--y-min <VALUE>`, `--y-max <VALUE>` | Y domain bounds; give both. |
+| `--x-scale <SCALE>` | `linear`, `log`, `band`, `point`, `ordinal`, `time` or `utc`. |
+| `--y-scale <SCALE>` | The same scale names for y. |
+
 The chart itself — the choices that change the chart *type* or the number it
 shows, rather than its styling:
 
@@ -282,7 +297,9 @@ shows, rather than its styling:
 | `--inner-radius <RATIO>` | Polar inner radius `0.0`–`1.0`; turns a pie into a donut. |
 | `--stack <MODE>` | `none`, `zero` (older name `stacked`), `normalize`, `center`. Stacks `bar`/`area` across `--color`. |
 | `--aggregate <OP>` | `sum` (the `bar`/`area` default), `mean`, `median`, `min`, `max`, `count`. `avg` and `average` mean `mean`. |
-| `--bins <N>` | Bin count for a mark that bins (`hist`, `rect`). |
+| `--bins <N>` | Bin count for `hist`/`rect`; an alias for `--grid-size` on `density_2d` and `--levels` on `contour`. |
+| `--grid-size <N>` | Grid cells per axis for `--mark density_2d`. |
+| `--levels <N>` | Number of iso-levels for `--mark contour`. |
 | `--facet-wrap <COLUMN>` | Wrap the chart into panels by this column. |
 | `--facet-columns <N>` | Columns in the `--facet-wrap` grid; without `--facet-wrap` it is an error, not a silent no-op. |
 
@@ -307,6 +324,7 @@ shows, rather than its styling:
 | `--height <PIXELS>` | Canvas height. Default `600`. |
 | `--scale <FACTOR>` | Raster pixel density; `>1` gives a higher-density asset. |
 | `--font-scale <FACTOR>` | Scale chart text and its surrounding spacing. Default `1.5`. |
+| `--theme <THEME>` | `auto` (default), `light` or `dark`. `auto` follows the destination: inline uses the terminal, a file uses `COLORFGBG`. An explicit value overrides a document's own `theme`. |
 
 Five flags take a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`)
 and `-t` (`--title`). Everything else is long-only, so a short letter always
@@ -342,8 +360,8 @@ A mark is what draws. Two kinds:
 | `errorbar` | `x`, `y` | `--y2` gives the two bounds per row (a continuous x is fine). Without it the mark summarises each `x` group into mean ± std, so `x` must be categorical. |
 | `hist` | `x` | `--bins` sets the bin count; y is the count. |
 | `density` | `x` | A KDE curve; `-c` draws one per group. |
-| `density_2d` | `x`, `y` | A joint density on a grid of cells. |
-| `contour` | `x`, `y`, `z` | Iso-lines of a scalar grid (`--z`). |
+| `density_2d` | `x`, `y` | A joint density on a grid of cells; `--grid-size` sets the grid. |
+| `contour` | `x`, `y`, `z` | Iso-lines of a scalar grid (`--z`); `--levels` sets how many. |
 | `violin` | `y` | `x` adds the category axis; `-c` groups. |
 | `path` | `x`, `y`, `path-group` | Rows in file order, one open path per group. |
 | `polygon` | `x`, `y`, `path-group` | The same rows, closed and filled. |
@@ -365,15 +383,16 @@ shape for it.
 ### What `plot` deliberately does not do
 
 `plot` is small on purpose. It has no `--transform`, no `--layer`, no facet grid
-(`--facet-row`/`--facet-col`), no axis or legend tuning, and no per-mark styling
-(bandwidth, kernel, layout, mark width, interpolation, …). A chart that needs
-one of those is written as a document, or built with the `charton` library API,
-which exposes those settings per mark. When it needs more than a handful of
+(`--facet-row`/`--facet-col`), no legend or tick placement, and no per-mark
+styling (bandwidth, kernel, layout, mark width, interpolation, …). A chart that
+needs one of those is written as a document, or built with the `charton` library
+API, which exposes those settings per mark. When it needs more than a handful of
 flags, it wants to be a document.
 
 What `plot` *does* keep is the choices a reader cannot guess from a document:
-polar coordinates, a GeoJSON map, stacking, aggregation, bin counts and small
-multiples.
+polar coordinates, a GeoJSON map, stacking, aggregation, bin counts, small
+multiples, axis bounds and scale types, axis titles, and the light/dark theme —
+all under the names the Nushell plugin uses.
 
 An unknown flag is refused rather than guessed at, and the help for the command
 names the flag it does declare. A chart that needs a setting `plot` does not
@@ -439,7 +458,9 @@ Typical reasons to move from flags to a document:
 | Two marks on one chart (a line with its points) | — | `layer` |
 | A computed column (a running total, a rank) | — | `transform` |
 | A facet *grid* rather than a wrap | — | `facet.row` + `facet.column` |
-| Axis bounds, log scales, tick labels | — | `encoding.x.scale`, `encoding.x.title` |
+| Axis bounds and scale types | `--x-min`/`--x-max`, `--y-min`/`--y-max`, `--x-scale`, `--y-scale` | `encoding.x.scale` |
+| Axis titles | `--x-label`, `--y-label` | `encoding.x.title` |
+| Tick labels and legend placement | — | `encoding.x.title`, `theme` |
 | A fixed colour, an opacity, KDE bandwidth, a point layout | — | `mark`, `charton` |
 | A light/dark theme chosen by the document itself | — | `theme` |
 
@@ -469,7 +490,7 @@ The keys, in the order a reader asks about them:
 | `data` | `values` (inline rows) or `url` (a local path, or `-` for stdin). |
 | `mark` | A Vega-Lite mark (`"bar"`, `{"type": "line", "color": "red"}`), or `charton.mark` for a Charton mark (`"violin"`, `"density_2d"`, …). Exactly one of the two. |
 | `encoding` | One object per channel — `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup` — each with `field` plus optional `aggregate`, `bin`, `stack`, `scale`, `title`, `type`. |
-| `charton` | Charton's own namespace: `mark`, `z` (contour), `coord` (`polar`/`geo`), `innerRadius`. |
+| `charton` | Charton's own namespace: `mark`, `z` (contour), `gridSize` (`density_2d`), `levels` (contour), `coord` (`polar`/`geo`), `innerRadius`. |
 | `transform` | `filter`, `fold`, `aggregate`, `bin`, `window`, applied in order before the mark. |
 | `layer` | More marks on the same axes and data; each layer inherits and overrides. |
 | `facet` | `field` (wrap, with `columns`) or `row` + `column` (grid). |
@@ -606,7 +627,7 @@ the agent needs `export_spec`.
 | `list_marks` | — | Every mark, its namespace, support, and required/refused channels. |
 | `list_themes` | — | The themes `theme` accepts. |
 | `validate_spec` | `spec`, `data?` | The same `{ "ok", "errors" }` result as `validate --json`. |
-| `render_spec` | `spec`, `format?`, `width?`, `height?`, `scale?`, `font_scale?` | SVG as text, or PNG as an image block. Problems replace the chart. |
+| `render_spec` | `spec`, `format?`, `width?`, `height?`, `scale?`, `font_scale?`, `theme?` | SVG as text, or PNG as an image block. Problems replace the chart. |
 | `export_spec` | `spec`, `path`, `overwrite?` | Writes the validated document. Needs `--allow-write`. |
 
 `spec` is either the document itself (a JSON object) or a path inside the root
@@ -772,9 +793,10 @@ that holds two colours in a cell.
 Colour is 24-bit. Labels, axes and a mark left at its default colour are painted
 with the terminal's own foreground, so they stay readable on both a light and a
 dark screen without asking which one it is. Series keep the theme's palette.
-`COLORFGBG` only chooses the light or dark palette and grid when a document names
-no theme: drawing inline assumes dark when the variable is silent, and a saved
-file assumes light. A document's own `theme` wins over all of them.
+`COLORFGBG` only chooses the light or dark palette and grid when neither the
+command nor the document names a theme: drawing inline assumes dark when the
+variable is silent, and a saved file assumes light. The precedence is
+`--theme` > the document's own `theme` > `auto`.
 
 ## Environment variables
 
@@ -847,10 +869,10 @@ rewrites the bytes into UTF-16.
 | `cannot tell the format of …; use .svg, .png or .pdf` | The extension is how the format is chosen. Use `--raw` for SVG on stdout. |
 | `… already exists; pass --force to overwrite it` | Add `--force`, or pick another name. |
 | `no input: pass a CSV, NDJSON or GeoJSON file, or pipe data on stdin` | No file was given and stdin is a terminal. |
-| `unexpected argument '--theme'` | `plot` does not offer that flag. Write it in a chart document and draw it with `charton render`, or check `charton plot --help` for the flags it does have. |
+| `unexpected argument '--layout'` | `plot` does not offer that styling flag. Write it in a chart document and draw it with `charton render`, or check `charton plot --help` for the flags it does have. |
 | ``point needs a `y` channel`` (exit 4) | The marks table above lists what each mark requires. |
 | ``bar` needs a categorical `x`; `x` is continuous`` (exit 4) | A bar is drawn over a band. Use a category column, `hist`, or `bin` in a document. |
-| `bin is not supported on x` (exit 4) | `--bins` only applies to `hist` and `rect`. |
+| `bin is not supported on x` (exit 4) | `--bins` applies to `hist`/`rect`; `density_2d` and `contour` take it as `--grid-size`/`--levels`. |
 | `found record with 4 fields, but the previous record has 3 fields` | The CSV is ragged; fix the file (exit 3). |
 | Empty charts or missing points | A column may have been read as text because one cell was a word, or an empty cell became a missing value. `charton mcp` + `profile_data` shows what was read. |
 | The map is missing or the GeoJSON input is refused | A map is `--mark polygon --coord geo`; a GeoJSON input is geometry, not a table. |

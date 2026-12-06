@@ -422,11 +422,16 @@ fn render_spec_uses_the_shared_terminal_presentation_by_default() {
     let sized = server.call(
         2,
         "render_spec",
-        json!({ "spec": spec, "width": 640, "height": 480, "font_scale": 1.0 }),
+        json!({ "spec": spec.clone(), "width": 640, "height": 480, "font_scale": 1.0 }),
     );
     assert!(!is_error(&sized), "{sized}");
     let svg = content_0(&sized)["text"].as_str().expect("text");
     assert!(svg.contains("width=\"640\" height=\"480\""), "{svg:.200}");
+
+    let dark = server.call(3, "render_spec", json!({ "spec": spec, "theme": "dark" }));
+    assert!(!is_error(&dark), "{dark}");
+    let svg = content_0(&dark)["text"].as_str().expect("text");
+    assert!(svg.contains("rgba(30,30,46,1.000)"), "{svg:.200}");
 }
 
 #[test]

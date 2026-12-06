@@ -48,7 +48,10 @@ styling, because those are the ones a document cannot be discovered from:
 | Stacked bars and areas | `--stack none\|zero\|normalize\|center` |
 | Another summary than `sum` | `--aggregate sum\|mean\|median\|min\|max\|count` |
 | Histogram bins | `--bins <N>` |
+| Density grid, contour levels | `--grid-size <N>`, `--levels <N>` (both accept `--bins`) |
 | Small multiples | `--facet-wrap <COLUMN>` with `--facet-columns <N>` |
+| Axis titles | `--x-label <TEXT>`, `--y-label <TEXT>` |
+| Axis bounds and scale types | `--x-min`/`--x-max`, `--y-min`/`--y-max`, `--x-scale`, `--y-scale` |
 
 Per-mark tuning — bandwidth, kernel, layout, mark width, interpolation, … — is
 deliberately document territory, and the plugin is where those have flags.
@@ -123,10 +126,12 @@ each primitive to characters, and what it trades away for that, is in
 The chart is drawn in 24-bit colour on the terminal's own background: labels,
 axes and a mark left at its default colour use the terminal's own foreground, so
 they read on a light or a dark screen; series keep the theme's palette.
-`COLORFGBG` chooses the light or dark palette when the document names no theme
-(drawing inline assumes dark when it is silent, a saved file assumes light).
-`-o` saves a file and draws nothing; `--inline` draws the chart, and composes
-with `-o`.
+`--theme auto|light|dark` chooses the preset explicitly; `auto` follows the
+destination, and `COLORFGBG` chooses the light or dark palette only when neither
+the command nor the document names a theme (drawing inline assumes dark when it
+is silent, a saved file assumes light). The precedence is `--theme` > the
+document's `theme` > `auto`. `-o` saves a file and draws nothing; `--inline`
+draws the chart, and composes with `-o`.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
 

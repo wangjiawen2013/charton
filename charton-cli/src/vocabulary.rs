@@ -405,12 +405,17 @@ mod tests {
 
     #[test]
     fn a_hint_names_the_other_spelling_or_where_the_flag_lives() {
-        assert!(hint_for_flag("--theme").is_some_and(|hint| hint.contains("document")));
         assert!(
             hint_for_flag("--geojson").is_some_and(|hint| hint.contains("`INPUT`")),
             "--geojson has a shell spelling, and the hint must give it"
         );
-        // Delivery flags now exist on both sides, so neither is a gap.
+        assert!(
+            hint_for_flag("--layout").is_some_and(|hint| hint.contains("document")),
+            "a plugin-only styling flag names where it lives"
+        );
+        // Delivery and axis flags now exist on both sides, so neither is a gap.
+        assert_eq!(hint_for_flag("--theme"), None);
+        assert_eq!(hint_for_flag("--x-label"), None);
         assert_eq!(hint_for_flag("--raw"), None);
         assert_eq!(hint_for_flag("--png"), None);
         // A flag `plot` has is a typo, not a front-end gap: clap's own message

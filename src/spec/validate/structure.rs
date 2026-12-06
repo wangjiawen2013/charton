@@ -407,6 +407,59 @@ pub(super) fn check_coordinate(spec: &Spec, errors: &mut Vec<SpecError>) {
     }
 }
 
+/// `charton.gridSize` and `charton.levels` belong to the marks that read
+/// them, and their values must be usable.
+pub(super) fn check_extension_parameters(spec: &Spec, errors: &mut Vec<SpecError>) {
+    let Some(ext) = spec.charton.as_ref() else {
+        return;
+    };
+    let mark = spec.resolved_mark();
+
+    if let Some(grid) = ext.grid_size {
+        if mark != Some(SpecMark::Extension(ExtensionMark::Density2d)) {
+            errors.push(
+                SpecError::new(
+                    codes::UNKNOWN_FIELD,
+                    "/charton/gridSize",
+                    "`gridSize` is only read by `density_2d`",
+                )
+                .with_hint("Remove it, or draw the mark that uses it."),
+            );
+        } else if grid < 2 {
+            errors.push(
+                SpecError::new(
+                    codes::TYPE_MISMATCH,
+                    "/charton/gridSize",
+                    "`gridSize` must be at least 2 cells per axis",
+                )
+                .with_hint("A 1-cell grid cannot show a density field."),
+            );
+        }
+    }
+
+    if let Some(levels) = ext.levels {
+        if mark != Some(SpecMark::Extension(ExtensionMark::Contour)) {
+            errors.push(
+                SpecError::new(
+                    codes::UNKNOWN_FIELD,
+                    "/charton/levels",
+                    "`levels` is only read by `contour`",
+                )
+                .with_hint("Remove it, or draw the mark that uses it."),
+            );
+        } else if levels == 0 {
+            errors.push(
+                SpecError::new(
+                    codes::TYPE_MISMATCH,
+                    "/charton/levels",
+                    "`levels` must be at least 1",
+                )
+                .with_hint("A contour needs at least one iso-level."),
+            );
+        }
+    }
+}
+
 /// `charton.z` exists for one mark and one mark only.
 pub(super) fn check_extension_scalar(spec: &Spec, errors: &mut Vec<SpecError>) {
     let scalar = spec.scalar_field();

@@ -42,9 +42,10 @@ literally the `--mark-` prefix:
 
 A constant that no channel wants keeps its own name: `--opacity`, `--stroke`,
 `--stroke-width`. Those are plugin-only, because `plot` stays on the channels and
-leaves styling to the document. A `--layer` record has the same two levels as the
-document — bare keys are channels, `style` holds the constants — so moving a
-chart between the three surfaces is a matter of re-indenting, not of translating.
+the presentation, and leaves per-mark styling to the document. A `--layer` record
+has the same two levels as the document — bare keys are channels, `style` holds
+the constants — so moving a chart between the three surfaces is a matter of
+re-indenting, not of translating.
 
 ### 3. Five short flags, the same five letters everywhere
 
@@ -78,9 +79,9 @@ one concept has two names, or two meanings.
 
 | Tier | Examples | Rule |
 |---|---|---|
-| Shared | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `output`, `coord`, `inner-radius`, `stack`, `aggregate`, `bins`, `facet-wrap` | Same name, same kind of value, in both front-ends — the row proves it |
-| Plugin-only | `theme`, `transform`, `layer`, `x-scale`, `x-min`, KDE bandwidth, point layout, … | Styling, axes or composition: a chart that needs one is written as a document, or drawn with the plugin |
-| Host-only | `--mark` (a subcommand in Nushell), `--emit-spec`, `--force`; `--raw`, `--png`, `--inline`; `--width`, `--height`, `--scale`, `--font-scale` | Belongs to the medium, not to the grammar |
+| Shared | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `output`, `coord`, `inner-radius`, `stack`, `aggregate`, `bins`, `facet-wrap`, `x-label`, `x-min`, `x-scale` | Same name, same kind of value, in both front-ends — the row proves it |
+| Plugin-only | `transform`, `layer`, KDE bandwidth, point layout, per-mark styling, … | Composition or styling: a chart that needs one is written as a document, or drawn with the plugin |
+| Host-only | `--mark` (a subcommand in Nushell), `--emit-spec`, `--force`; `--raw`, `--png`, `--inline`; `--width`, `--height`, `--scale`, `--font-scale`, `--theme` | Belongs to the medium or to presentation, not to the grammar |
 
 The full table — every flag, its mark scope and the document field it fills — is
 [the last section of this page](#the-surface-flag-by-flag), generated from
@@ -89,8 +90,10 @@ The full table — every flag, its mark scope and the document field it fills �
 The middle row is a decision, not a gap: `plot` exists so the common chart is one
 line, and a flag for every capability would turn it into a second, worse
 document. What it does keep is the flags that change the chart *type* or the
-number it shows — `--stack`, `--aggregate`, `--bins`, `--facet-wrap` — because
-those are the ones a reader cannot guess from a document.
+number it shows — `--stack`, `--aggregate`, `--bins`, `--facet-wrap` — and the
+axis facts a reader cannot guess from a document (`--x-label`, `--x-min`,
+`--x-max`, `--x-scale` and their y counterparts), because those are the ones a
+person reaches for while reading the chart.
 
 The third row is the same idea from the other side — writing to stdout,
 drawing into a terminal, or emitting the document you just drew describes the
@@ -153,11 +156,24 @@ Both front-ends declare these, with the same letter where they have one, and `ch
 | `--inner-radius` | value | yes | yes | `/charton/innerRadius` | all | Turns a pie into a donut |
 | `--stack` | value | yes | yes | `/encoding/y/stack` | all | `stacked` and `zero` are the same request; the document says `zero` |
 | `--aggregate` | value | yes | yes | `/encoding/y/aggregate` | all | Bar and area already sum; this asks for another operator |
-| `--bins` | value | yes | yes | `/encoding/x/bin/maxbins` | `hist` `density_2d` `contour` | Bin count (`hist`, `rect`); `density-2d` grid size is `grid-size` and `contour` levels is `levels` |
+| `--bins` | value | yes | yes | `/encoding/x/bin/maxbins` | `hist` `density_2d` `contour` | Bin count (`hist`, `rect`); an alias for `grid-size` on `density-2d` and `levels` on `contour` |
 | `--facet-wrap` | column | yes | yes | `/facet/field` | all |  |
 | `--facet-columns` | value | yes | yes | `/facet/columns` | all |  |
 | `-t`, `--title` | value | yes | yes | `/title` | all | The chart title, not an axis label |
 | `--description` | value | yes | yes | `/description` | all |  |
+| `--x-label` | value | yes | yes | `/encoding/x/title` | all |  |
+| `--y-label` | value | yes | yes | `/encoding/y/title` | all |  |
+| `--color-label` | value | yes | yes | `/encoding/color/title` | all |  |
+| `--size-label` | value | yes | yes | `/encoding/size/title` | `point` |  |
+| `--shape-label` | value | yes | yes | `/encoding/shape/title` | `point` |  |
+| `--x-min` | value | yes | yes | `/encoding/x/scale/domain` | all | Pairs with `x-max`; the document holds both bounds as one array |
+| `--x-max` | value | yes | yes | `/encoding/x/scale/domain` | all | Pairs with `x-min`; the document holds both bounds as one array |
+| `--y-min` | value | yes | yes | `/encoding/y/scale/domain` | all | Pairs with `y-max`; the document holds both bounds as one array |
+| `--y-max` | value | yes | yes | `/encoding/y/scale/domain` | all | Pairs with `y-min`; the document holds both bounds as one array |
+| `--x-scale` | value | yes | yes | `/encoding/x/scale/type` | all |  |
+| `--y-scale` | value | yes | yes | `/encoding/y/scale/type` | all |  |
+| `--grid-size` | value | yes | yes | `/charton/gridSize` | `density_2d` | Cells per axis; `bins` is accepted as an alias |
+| `--levels` | value | yes | yes | `/charton/levels` | `contour` | Iso-lines; `bins` is accepted as an alias |
 
 ### Same concept, two shapes
 
@@ -184,18 +200,6 @@ The only places where one concept has two spellings. Each is forced by the host:
 | Flag | Takes | `plot` | plugin | Document | Marks | Notes |
 |---|---|---|---|---|---|---|
 | `--layer` | value | — | yes | *`/layer`* | all |  |
-| `--x-label` | value | — | yes | *`/encoding/x/title`* | all |  |
-| `--y-label` | value | — | yes | *`/encoding/y/title`* | all |  |
-| `--color-label` | value | — | yes | *`/encoding/color/title`* | all |  |
-| `--size-label` | value | — | yes | *`/encoding/size/title`* | `point` |  |
-| `--shape-label` | value | — | yes | *`/encoding/shape/title`* | `point` |  |
-| `--x-min` | value | — | yes | *`/encoding/x/scale/domain`* | all | Pair with `x-max` |
-| `--x-max` | value | — | yes | *`/encoding/x/scale/domain`* | all | Pair with `x-min` |
-| `--y-min` | value | — | yes | *`/encoding/y/scale/domain`* | all | Pair with `y-max` |
-| `--y-max` | value | — | yes | *`/encoding/y/scale/domain`* | all | Pair with `y-min` |
-| `--x-scale` | value | — | yes | *`/encoding/x/scale/type`* | all |  |
-| `--y-scale` | value | — | yes | *`/encoding/y/scale/type`* | all |  |
-| `--theme` | value | — | yes | *`/theme`* | all | `auto` is the plugin's default, not a document value |
 | `--mark-color` | value | — | yes | *`/mark/color`* | all |  |
 | `--mark-size` | value | — | yes | *`/mark/size`* | `point` `text` `tick` |  |
 | `--opacity` | value | — | yes | *`/mark/opacity`* | all |  |
@@ -248,9 +252,7 @@ Not expressible in a document in this build. A chart that needs one of these is 
 | `--density-kernel` | value | — | yes | — | `density` |  |
 | `--cumulative` | switch | — | yes | — | `density` |  |
 | `--counts` | switch | — | yes | — | `density` |  |
-| `--grid-size` | value | — | yes | — | `density_2d` | Cells per axis; `bins` is accepted as an alias |
 | `--cell-padding` | value | — | yes | — | `density_2d` `rect` |  |
-| `--levels` | value | — | yes | — | `contour` | Iso-lines; `bins` is accepted as an alias |
 | `--anchor` | value | — | yes | — | `text` |  |
 | `--weight` | value | — | yes | — | `text` |  |
 | `--italic` | switch | — | yes | — | `text` |  |
@@ -261,6 +263,7 @@ The medium, not the grammar: canvas, density, and how the terminal shows the res
 
 | Flag | Takes | `plot` | plugin | Document | Marks | Notes |
 |---|---|---|---|---|---|---|
+| `--theme` | value | yes | yes | — | all | `auto` follows the destination; an explicit `light` or `dark` overrides a document's own `theme`, and a document keeps its theme when this is absent |
 | `-o`, `--output` | value | yes | yes | — | all | The image file; `.svg`, `.png` or `.pdf` |
 | `--width` | value | yes | yes | — | all |  |
 | `--height` | value | yes | yes | — | all |  |

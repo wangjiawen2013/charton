@@ -431,6 +431,20 @@ pub struct ChartonExt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<String>,
 
+    /// Grid size per axis for `density_2d`, in cells.
+    ///
+    /// The plugin spells this `--grid-size`; `--bins` is its alias. Refused on
+    /// every other mark, because no other mark estimates a grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_size: Option<usize>,
+
+    /// Number of iso-levels for `contour`.
+    ///
+    /// The plugin spells this `--levels`; `--bins` is its alias. Refused on
+    /// every other mark, because no other mark draws iso-lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<usize>,
+
     /// Coordinate system. Omitted means Cartesian.
     ///
     /// `polar` turns the same rows into a rose chart (`x` is the angle) or,

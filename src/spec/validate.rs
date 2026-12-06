@@ -36,8 +36,8 @@ pub use data::validate_with_data;
 use channels::check_channels;
 use messages::structural;
 use structure::{
-    check_coordinate, check_data, check_extension_scalar, check_facet, check_mark_properties,
-    check_mark_source, check_mark_supported, check_structure, check_version,
+    check_coordinate, check_data, check_extension_parameters, check_extension_scalar, check_facet,
+    check_mark_properties, check_mark_source, check_mark_supported, check_structure, check_version,
 };
 use transforms::check_transforms;
 
@@ -99,6 +99,7 @@ pub fn validate(spec: &Spec) -> Vec<SpecError> {
     check_transforms(spec, &mut errors);
     check_facet(spec, &mut errors);
     check_coordinate(spec, &mut errors);
+    check_extension_parameters(spec, &mut errors);
 
     let coord = spec.charton.as_ref().and_then(|ext| ext.coord);
     for (leaf, encoding) in leaves(spec) {

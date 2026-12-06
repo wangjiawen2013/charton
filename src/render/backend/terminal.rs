@@ -792,31 +792,29 @@ impl TerminalBackend {
 
         if abs > 45.0 && abs < 135.0 {
             // A terminal cannot rotate a glyph, so a vertical label is stacked:
-            // one character per row, centred on the anchor. A bracket keeps its
-            // meaning in the direction it opens, which is now down rather than
-            // aside, so it becomes its vertical form.
-            let stacked: String = text
-                .chars()
-                .map(|ch| vertical_form(ch).unwrap_or(ch))
-                .collect();
-            let width = display_width(&stacked) as isize;
+            // one character per row, centred on the anchor. The characters stay
+            // upright and keep their own forms; only their order follows the
+            // rotation. A label rotated -90° reads bottom to top, so its first
+            // character sits at the bottom and its last at the top, exactly as
+            // it would in the image.
+            let width = display_width(&text) as isize;
             // A double-width label is two cells wide, twice the line the layout
             // reserved (a CJK axis title sits in one line's worth of margin), so
             // the stack borrows the margin to keep a blank column between itself
             // and the labels beside it.
-            let wide = stacked.chars().any(|ch| ch.width().unwrap_or(1) >= 2);
+            let wide = text.chars().any(|ch| ch.width().unwrap_or(1) >= 2);
+            let start = row - width / 2;
             let mut col = col;
             if wide {
-                let start = row - width / 2;
                 let mut borrowed = 0;
                 while col > 0 && borrowed < 2 && !self.free_column(start, col + 2, width) {
                     col -= 1;
                     borrowed += 1;
                 }
             }
-            let start = row - width / 2;
-            for (i, ch) in stacked.chars().enumerate() {
-                self.put_char(start + i as isize, col, ch, rgb, bold);
+            for (i, ch) in text.chars().enumerate() {
+                let line = start + width - 1 - i as isize;
+                self.put_char(line, col, ch, rgb, bold);
             }
             return;
         }
@@ -1229,33 +1227,6 @@ fn ramp(stops: &[(Precision, SingleColor)], t: Precision) -> Option<SingleColor>
     Some(previous.1)
 }
 
-/// The vertical form of a bracket, for a label that is drawn stacked.
-///
-/// A bracket opens toward the text it encloses. In a stacked label that text is
-/// below rather than beside it, so the bracket turns with the line — which is
-/// what vertical typesetting does, and why Unicode has a vertical form for every
-/// bracket (U+FE35…U+FE44). A label that stays horizontal keeps the bracket it
-/// was written with.
-const fn vertical_form(ch: char) -> Option<char> {
-    Some(match ch {
-        '(' | '（' => '︵',
-        ')' | '）' => '︶',
-        '[' | '［' => '﹇',
-        ']' | '］' => '﹈',
-        '{' | '｛' => '︷',
-        '}' | '｝' => '︸',
-        '〈' => '︿',
-        '〉' => '﹀',
-        '《' => '︽',
-        '》' => '︾',
-        '【' => '︻',
-        '】' => '︼',
-        '〖' => '︗',
-        '〗' => '︘',
-        _ => return None,
-    })
-}
-
 /// Drop characters that would let a data-file label drive the terminal.
 ///
 /// A category name is user data: an `ESC` inside it would end the frame and
@@ -1510,18 +1481,32 @@ mod tests {
     }
 
     #[test]
-    fn a_stacked_label_turns_its_brackets() {
+    fn a_vertical_label_reads_bottom_to_top() {
         let mut backend = backend();
-        // A y-axis title is rotated, so it is stacked; the brackets turn with
-        // the line and open toward the text below them.
+        // A y-axis title is rotated -90°, so its first character sits at the
+        // bottom and its last at the top. The characters themselves stay
+        // upright and keep their own forms.
+        let mut config = text(0.0, 60.0, "value");
+        config.angle = -90.0;
+        backend.draw_text(config).unwrap();
+        let rows: Vec<String> = plain(&backend)
+            .into_iter()
+            .filter(|row| !row.is_empty())
+            .collect();
+        assert_eq!(rows, ["e", "u", "l", "a", "v"]);
+    }
+
+    #[test]
+    fn a_vertical_label_keeps_its_brackets() {
+        let mut backend = backend();
         let mut config = text(0.0, 60.0, "a(b)");
         config.angle = -90.0;
         backend.draw_text(config).unwrap();
-        let rows = plain(&backend);
-        assert_eq!(rows[0], "a");
-        assert_eq!(rows[1], "︵");
-        assert_eq!(rows[2], "b");
-        assert_eq!(rows[3], "︶");
+        let rows: Vec<String> = plain(&backend)
+            .into_iter()
+            .filter(|row| !row.is_empty())
+            .collect();
+        assert_eq!(rows, [")", "b", "(", "a"]);
     }
 
     #[test]

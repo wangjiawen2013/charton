@@ -170,7 +170,7 @@ pub const FLAGS: &[Flag] = &[
         document: "/encoding/x/bin/maxbins",
         sample: Some("20"),
         marks: Some(BIN_MARKS),
-        note: "bin count (`hist`, `rect`); `density-2d` grid size is `grid-size` and `contour` levels is `levels`",
+        note: "bin count (`hist`, `rect`); an alias for `grid-size` on `density-2d` and `levels` on `contour`",
         ..Flag::BARE
     },
     Flag {
@@ -254,92 +254,125 @@ pub const FLAGS: &[Flag] = &[
     Flag {
         name: "x-label",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/x/title",
+        document: "/encoding/x/title",
+        sample: Some("Horizontal"),
         ..Flag::BARE
     },
     Flag {
         name: "y-label",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/y/title",
+        document: "/encoding/y/title",
+        sample: Some("Vertical"),
         ..Flag::BARE
     },
     Flag {
         name: "color-label",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/color/title",
+        document: "/encoding/color/title",
+        sample: Some("Series"),
+        needs: &["color", "g"],
         ..Flag::BARE
     },
     Flag {
         name: "size-label",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
+        document: "/encoding/size/title",
+        sample: Some("Magnitude"),
+        needs: &["size", "v"],
         marks: Some(POINT),
-        document_hint: "/encoding/size/title",
         ..Flag::BARE
     },
     Flag {
         name: "shape-label",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
+        document: "/encoding/shape/title",
+        sample: Some("Kind"),
+        needs: &["shape", "g"],
         marks: Some(POINT),
-        document_hint: "/encoding/shape/title",
         ..Flag::BARE
     },
     Flag {
         name: "x-min",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/x/scale/domain",
-        note: "pair with `x-max`",
+        document: "/encoding/x/scale/domain",
+        sample: Some("0"),
+        expected: Some("[0.0,10.0]"),
+        needs: &["x-max", "10"],
+        note: "pairs with `x-max`; the document holds both bounds as one array",
         ..Flag::BARE
     },
     Flag {
         name: "x-max",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/x/scale/domain",
-        note: "pair with `x-min`",
+        document: "/encoding/x/scale/domain",
+        sample: Some("10"),
+        expected: Some("[0.0,10.0]"),
+        needs: &["x-min", "0"],
+        note: "pairs with `x-min`; the document holds both bounds as one array",
         ..Flag::BARE
     },
     Flag {
         name: "y-min",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/y/scale/domain",
-        note: "pair with `y-max`",
+        document: "/encoding/y/scale/domain",
+        sample: Some("0"),
+        expected: Some("[0.0,10.0]"),
+        needs: &["y-max", "10"],
+        note: "pairs with `y-max`; the document holds both bounds as one array",
         ..Flag::BARE
     },
     Flag {
         name: "y-max",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/y/scale/domain",
-        note: "pair with `y-min`",
+        document: "/encoding/y/scale/domain",
+        sample: Some("10"),
+        expected: Some("[0.0,10.0]"),
+        needs: &["y-min", "0"],
+        note: "pairs with `y-min`; the document holds both bounds as one array",
         ..Flag::BARE
     },
     Flag {
         name: "x-scale",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/x/scale/type",
+        document: "/encoding/x/scale/type",
+        sample: Some("log"),
         ..Flag::BARE
     },
     Flag {
         name: "y-scale",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/encoding/y/scale/type",
+        document: "/encoding/y/scale/type",
+        sample: Some("linear"),
         ..Flag::BARE
     },
     Flag {
         name: "theme",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
-        document_hint: "/theme",
-        note: "`auto` is the plugin's default, not a document value",
+        note: "`auto` follows the destination; an explicit `light` or `dark` overrides a document's own `theme`, and a document keeps its theme when this is absent",
         ..Flag::BARE
     },
     Flag {
@@ -645,7 +678,10 @@ pub const FLAGS: &[Flag] = &[
     Flag {
         name: "grid-size",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
+        document: "/charton/gridSize",
+        sample: Some("40"),
         marks: Some(DENSITY_2D),
         note: "cells per axis; `bins` is accepted as an alias",
         ..Flag::BARE
@@ -660,7 +696,10 @@ pub const FLAGS: &[Flag] = &[
     Flag {
         name: "levels",
         kind: Kind::Value,
+        plot: true,
         plugin: true,
+        document: "/charton/levels",
+        sample: Some("12"),
         marks: Some(CONTOUR),
         note: "iso-lines; `bins` is accepted as an alias",
         ..Flag::BARE

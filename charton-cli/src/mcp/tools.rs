@@ -208,6 +208,10 @@ struct RenderArgs {
     /// Font and text-spacing multiplier. Default 1.5, the same as the CLI and the plugin.
     #[serde(default)]
     font_scale: Option<f64>,
+    /// Colour theme: `auto` (default), `light` or `dark`. The same flag and
+    /// precedence as the CLI and the Nushell plugin.
+    #[serde(default)]
+    theme: Option<String>,
 }
 
 fn render_schema() -> Value {
@@ -342,7 +346,20 @@ fn render_spec(call: Call<'_>) -> Outcome {
     if let Some(font_scale) = args.font_scale.filter(|scale| *scale > 0.0) {
         presentation.font_scale = font_scale;
     }
-    let chart = match crate::commands::build_chart(&spec, data, &presentation) {
+    if let Some(theme) = args.theme.as_deref().filter(|theme| *theme != "auto") {
+        match theme.parse::<charton::theme::ThemeMode>() {
+            Ok(theme) => presentation.theme = Some(theme),
+            Err(error) => {
+                return Outcome::failed(format!("{error}; expected auto, light, or dark"));
+            }
+        }
+    }
+    let chart = match crate::commands::build_chart(
+        &spec,
+        data,
+        &presentation,
+        charton::terminal::theme_mode_from_environment(),
+    ) {
         Ok(chart) => chart,
         Err(errors) => return report(errors, true),
     };

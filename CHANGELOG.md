@@ -24,15 +24,30 @@ predate this file.
   `--raw`/`--png` emit it on stdout — with the contradictions rejected in one
   place with one message.
 - `charton-cli` gains `--raw` and `--png`, matching the plugin.
+- **`charton plot` and `charton render` accept `--theme auto|light|dark`**, the
+  plugin's flag with the plugin's precedence: the flag wins, a document's own
+  `theme` is kept when the flag is absent, and `auto` follows the destination
+  (the terminal inline, `COLORFGBG` for a saved file). The same shared
+  `Presentation` applies it, so the default point size, palette and 800x600
+  canvas stay identical across the CLI, the plugin and the library.
+- **The CLI declares the plugin's axis flags.** `--x-label`, `--y-label`,
+  `--color-label`, `--size-label`, `--shape-label`, `--x-min`/`--x-max`,
+  `--y-min`/`--y-max`, `--x-scale` and `--y-scale` fill the document's
+  `encoding.<channel>.title` and `encoding.<channel>.scale`, so a command line
+  moves between the two front-ends without renaming an axis control.
+- **`--bins` means the same thing on every mark that takes it.** It is the bin
+  count for `hist`/`rect`, the grid size for `density_2d` and the iso-level
+  count for `contour`; `--grid-size` and `--levels` are the explicit spellings
+  the plugin also declares. The two document fields live in `charton` as
+  `gridSize` and `levels`, so an emitted document replays through `render`.
 - `LayeredChart::to_terminal(cols, rows)` and `charton::terminal::frame_for_text`.
 - **One vocabulary, two shells, checked in CI.** `charton_cli::vocabulary` holds
   the table: every flag `charton plot` and the Nushell mark commands declare,
   what kind of value it takes, the document field `plot` fills, and how a
   concept that cannot be a flag on one side is spelled on the other. `plot`'s
   clap surface and every plugin mark signature are compared against it, the
-  published table in *One Vocabulary Across Surfaces* is generated from it, and
-  `charton plot --theme` now answers with the Nushell spelling or with where the
-  flag lives — so a flag added to one shell without a row fails the build.
+  published table in *One Vocabulary Across Surfaces* is generated from it, so
+  a flag added to one shell without a row fails the build.
 - **`charton plot` covers the flags that change the chart type, not its
   styling**: `--stack`, `--aggregate`, `--bins` and `--facet-wrap` /
   `--facet-columns`. Each writes the document field the plugin's equivalent
@@ -63,6 +78,12 @@ predate this file.
 
 ### Fixed
 
+- **A terminal y-axis title reads bottom to top, as a rotated title does.**
+  The text renderer cannot rotate a glyph, so it stacks the characters; it used
+  to put the first character at the top in vertical forms. The first character
+  now sits at the bottom, the last at the top, and the glyphs keep their own
+  forms, matching the `rotate(-90°)` title drawn by the SVG, PNG and PDF
+  backends.
 - **A terminal chart is readable on a light and a dark background.** The text
   renderer now draws the theme's ink — labels, axes and a mark left at its
   default colour — with the terminal's own foreground instead of the preset's

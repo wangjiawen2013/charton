@@ -128,6 +128,16 @@ pub struct OutputArgs {
     /// Scale chart text and its surrounding spacing; default 1.5.
     #[arg(long, value_name = "FACTOR")]
     pub font_scale: Option<f64>,
+
+    /// Colour theme: auto | light | dark (default auto).
+    ///
+    /// `auto` follows the destination: a chart drawn in the terminal uses the
+    /// terminal's background, and a saved file uses `COLORFGBG` (light when it
+    /// says nothing). `dark` is the explicit choice when the background is not
+    /// detectable. This is the same flag and precedence as the Nushell plugin;
+    /// a document's own `theme` still wins unless this flag is given.
+    #[arg(long, value_name = "THEME")]
+    pub theme: Option<String>,
 }
 
 /// `charton plot`
@@ -188,13 +198,18 @@ pub struct PlotArgs {
     #[arg(long, value_name = "OP")]
     pub aggregate: Option<String>,
 
-    /// Bin count for a mark that bins (`hist`, `rect`).
-    ///
-    /// `density-2d`'s grid size and `contour`'s iso-levels have no document
-    /// field in this build: draw those with the Nushell plugin, or write a
-    /// document.
+    /// Bin count for a mark that bins (`hist`, `rect`); an alias for
+    /// --grid-size on `density_2d` and --levels on `contour`.
     #[arg(long, value_name = "N")]
     pub bins: Option<usize>,
+
+    /// Grid size per axis for `--mark density_2d`; --bins is an alias.
+    #[arg(long, value_name = "N")]
+    pub grid_size: Option<usize>,
+
+    /// Number of iso-levels for `--mark contour`; --bins is an alias.
+    #[arg(long, value_name = "N")]
+    pub levels: Option<usize>,
 
     /// Split the chart into panels, wrapping by this column.
     #[arg(long, value_name = "COLUMN")]
@@ -205,12 +220,56 @@ pub struct PlotArgs {
     pub facet_columns: Option<usize>,
 
     /// Coordinate system: cartesian (default), polar (rose, or pie when --x is omitted), or geo for GeoJSON polygons.
-    #[arg(long, value_name = "COORD", value_parser = ["cartesian", "polar", "geo"])]
+    #[arg(long, value_name = "COORD")]
     pub coord: Option<String>,
 
     /// Polar inner radius ratio 0.0-1.0 (turns a pie into a donut).
     #[arg(long, value_name = "RATIO")]
     pub inner_radius: Option<f64>,
+
+    /// X axis title, when it differs from the column name.
+    #[arg(long, value_name = "TEXT")]
+    pub x_label: Option<String>,
+
+    /// Y axis title, when it differs from the column name.
+    #[arg(long, value_name = "TEXT")]
+    pub y_label: Option<String>,
+
+    /// Colour legend title.
+    #[arg(long, value_name = "TEXT")]
+    pub color_label: Option<String>,
+
+    /// Size legend title.
+    #[arg(long, value_name = "TEXT")]
+    pub size_label: Option<String>,
+
+    /// Shape legend title.
+    #[arg(long, value_name = "TEXT")]
+    pub shape_label: Option<String>,
+
+    /// X axis minimum; pair it with --x-max.
+    #[arg(long, value_name = "VALUE", requires = "x_max")]
+    pub x_min: Option<f64>,
+
+    /// X axis maximum; pair it with --x-min.
+    #[arg(long, value_name = "VALUE", requires = "x_min")]
+    pub x_max: Option<f64>,
+
+    /// Y axis minimum; pair it with --y-max.
+    #[arg(long, value_name = "VALUE", requires = "y_max")]
+    pub y_min: Option<f64>,
+
+    /// Y axis maximum; pair it with --y-min.
+    #[arg(long, value_name = "VALUE", requires = "y_min")]
+    pub y_max: Option<f64>,
+
+    /// X scale type: linear | log | band | point | ordinal | time | utc.
+    #[arg(long, value_name = "SCALE")]
+    pub x_scale: Option<String>,
+
+    /// Y scale type: linear | log | band | point | ordinal | time | utc.
+    #[arg(long, value_name = "SCALE")]
+    pub y_scale: Option<String>,
 
     /// Chart title.
     #[arg(short = 't', long)]

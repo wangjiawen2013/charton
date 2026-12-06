@@ -5,8 +5,9 @@
 //! path, and `--emit-spec` is exactly what was drawn.
 
 use charton::spec::{
-    AggregateSpec, BinParams, BinSpec, ChartonExt, CoordSpec, Encoding, ExtensionMark, FacetDef,
-    FieldDef, Mark, MarkType, SPEC_SCHEMA_URL, Spec, SpecMark, StackKind, StackSpec,
+    AggregateSpec, BinParams, BinSpec, ChartonExt, CoordSpec, DomainSpec, Encoding, ExtensionMark,
+    FacetDef, FieldDef, Mark, MarkType, SPEC_SCHEMA_URL, ScaleDef, ScaleTypeSpec, Spec, SpecMark,
+    StackKind, StackSpec,
 };
 use std::path::Path;
 
@@ -38,19 +39,30 @@ pub fn run(args: PlotArgs) -> Result<(), CliError> {
         output::write_text(&text, Some(path), args.output.force)?;
     }
 
-    let chart = commands::build_chart(&spec, loaded.dataset, delivery.presentation())
-        .map_err(|errors| CliError::spec(errors, false))?;
+    let chart = commands::build_chart(
+        &spec,
+        loaded.dataset,
+        delivery.presentation(),
+        delivery.fallback_theme(),
+    )
+    .map_err(|errors| CliError::spec(errors, false))?;
     delivery.send(&chart)
 }
 
 /// The spec these flags describe.
 fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
     let mark = resolve_mark(&args.mark)?;
-    let coord = match args.coord.as_deref() {
+    let coord = match args
+        .coord
+        .as_deref()
+        .map(|coord| coord.to_ascii_lowercase())
+    {
         None => None,
-        Some("cartesian") => Some(CoordSpec::Cartesian),
-        Some("polar") => Some(CoordSpec::Polar),
-        Some("geo") => Some(CoordSpec::Geo),
+        Some(coord) if matches!(coord.as_str(), "cartesian" | "cartesian2d" | "xy") => {
+            Some(CoordSpec::Cartesian)
+        }
+        Some(coord) if coord == "polar" => Some(CoordSpec::Polar),
+        Some(coord) if coord == "geo" => Some(CoordSpec::Geo),
         Some(other) => {
             return Err(CliError::usage(format!(
                 "unknown coordinate system `{other}`; expected cartesian, polar, or geo"
@@ -69,13 +81,38 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
         ));
     }
 
+    let x_scale = parse_scale(args.x_scale.as_deref())?;
+    let y_scale = parse_scale(args.y_scale.as_deref())?;
+    let x_domain = domain_pair(args.x_min, args.x_max);
+    let y_domain = domain_pair(args.y_min, args.y_max);
+
     let mut encoding = Encoding {
-        x: args.x.as_deref().map(FieldDef::new),
-        y: args.y.as_deref().map(FieldDef::new),
+        x: channel(
+            args.x.as_deref(),
+            args.x_label.as_deref(),
+            x_scale,
+            x_domain,
+        ),
+        y: channel(
+            args.y.as_deref(),
+            args.y_label.as_deref(),
+            y_scale,
+            y_domain,
+        ),
         y2: args.y2.as_deref().map(FieldDef::new),
-        color: args.color.as_deref().map(FieldDef::new),
-        size: args.size.as_deref().map(FieldDef::new),
-        shape: args.shape.as_deref().map(FieldDef::new),
+        color: channel(
+            args.color.as_deref(),
+            args.color_label.as_deref(),
+            None,
+            None,
+        ),
+        size: channel(args.size.as_deref(), args.size_label.as_deref(), None, None),
+        shape: channel(
+            args.shape.as_deref(),
+            args.shape_label.as_deref(),
+            None,
+            None,
+        ),
         text: args.text.as_deref().map(FieldDef::new),
         path_group: args.path_group.as_deref().map(FieldDef::new),
     };
@@ -135,16 +172,32 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
             y.aggregate = Some(op);
         }
     }
+    // `--bins` is the one alias the plugin keeps across the marks that bin or
+    // estimate a grid. It means the same thing there as here: the count for
+    // `hist`/`rect`, the grid size for `density_2d`, and the iso-levels for
+    // `contour`. The document spells each in its own field.
+    let mut grid_size = args.grid_size;
+    let mut levels = args.levels;
     if let Some(bins) = args.bins {
-        let Some(x) = encoding.x.as_mut() else {
-            return Err(CliError::usage(
-                "`--bins` bins the x channel; add `--x <COLUMN>`",
-            ));
-        };
-        x.bin = Some(BinSpec::Params(BinParams {
-            maxbins: Some(bins),
-            step: None,
-        }));
+        match mark {
+            SpecMark::Extension(ExtensionMark::Density2d) => {
+                grid_size.get_or_insert(bins);
+            }
+            SpecMark::Extension(ExtensionMark::Contour) => {
+                levels.get_or_insert(bins);
+            }
+            _ => {
+                let Some(x) = encoding.x.as_mut() else {
+                    return Err(CliError::usage(
+                        "`--bins` bins the x channel; add `--x <COLUMN>`",
+                    ));
+                };
+                x.bin = Some(BinSpec::Params(BinParams {
+                    maxbins: Some(bins),
+                    step: None,
+                }));
+            }
+        }
     }
 
     let facet = args.facet_wrap.as_deref().map(|field| FacetDef {
@@ -163,10 +216,14 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
         || args.z.is_some()
         || coord.is_some()
         || args.inner_radius.is_some()
+        || grid_size.is_some()
+        || levels.is_some()
     {
         Some(ChartonExt {
             mark: extension,
             z: args.z.clone(),
+            grid_size,
+            levels,
             coord,
             inner_radius: args.inner_radius,
         })
@@ -187,6 +244,68 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
         description: args.description.clone(),
         theme: None,
     })
+}
+
+/// One channel definition: the column, its title and its scale settings.
+///
+/// A channel with no column stays absent; titles and scales only decorate a
+/// channel that exists, so `--x-scale log` without `--x` is left to the
+/// validator to reject rather than inventing a field called "".
+fn channel(
+    field: Option<&str>,
+    title: Option<&str>,
+    scale_type: Option<ScaleTypeSpec>,
+    domain: Option<[f64; 2]>,
+) -> Option<FieldDef> {
+    let mut def = FieldDef::new(field?);
+    def.title = title.map(str::to_owned);
+    if scale_type.is_some() || domain.is_some() {
+        def.scale = Some(ScaleDef {
+            scale_type,
+            domain: domain.map(DomainSpec::Continuous),
+            zero: None,
+            reverse: None,
+        });
+    }
+    Some(def)
+}
+
+/// Parse an axis scale name, accepting the document's names and the Nushell
+/// plugin's aliases for the same families.
+///
+/// The CLI writes the document's spelling, so a command line moved into a
+/// document does not carry a shell-only word.
+fn parse_scale(name: Option<&str>) -> Result<Option<ScaleTypeSpec>, CliError> {
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    let canonical = name.trim().to_ascii_lowercase();
+    let scale = match canonical.as_str() {
+        "linear" | "lin" => ScaleTypeSpec::Linear,
+        "log" | "log10" | "logarithmic" => ScaleTypeSpec::Log,
+        "discrete" | "category" | "categorical" | "band" => ScaleTypeSpec::Band,
+        "point" => ScaleTypeSpec::Point,
+        "ordinal" => ScaleTypeSpec::Ordinal,
+        "temporal" | "time" | "date" | "datetime" => ScaleTypeSpec::Time,
+        "utc" => ScaleTypeSpec::Utc,
+        _ => {
+            return Err(CliError::usage(format!(
+                "unknown scale `{name}`; expected one of {}",
+                words(ScaleTypeSpec::ALL.iter().map(|scale| scale.as_str()))
+            )));
+        }
+    };
+    Ok(Some(scale))
+}
+
+/// A min/max pair. The flags are declared with `requires`, so this is only a
+/// shape conversion; a caller that builds the spec directly gets the same
+/// "both or neither" rule as the plugin.
+fn domain_pair(min: Option<f64>, max: Option<f64>) -> Option<[f64; 2]> {
+    match (min, max) {
+        (Some(min), Some(max)) => Some([min, max]),
+        _ => None,
+    }
 }
 
 /// Map a mark name to the namespace it belongs to.

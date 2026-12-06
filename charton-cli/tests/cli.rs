@@ -498,6 +498,112 @@ fn plot_uses_the_shared_terminal_presentation_by_default() {
     );
 }
 
+/// `--theme` is the CLI's spelling of the plugin flag, with the same values and
+/// the same precedence: an explicit preset wins, a document's own theme is kept
+/// when the flag is absent, and `auto` follows the destination.
+#[test]
+fn theme_is_a_presentation_flag_on_both_commands() {
+    let scratch = Scratch::new("theme");
+    let input = sales(&scratch);
+
+    let dark = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--theme",
+            "dark",
+            "-o",
+            "dark.svg",
+        ],
+    );
+    assert_eq!(code(&dark), 0, "stderr: {}", stderr(&dark));
+    let dark_svg = std::fs::read_to_string(scratch.join("dark.svg")).unwrap();
+    assert!(
+        dark_svg.contains("fill=\"rgba(30,30,46,1.000)\""),
+        "dark must use the shared dark preset"
+    );
+
+    // The flag and the document's `theme` reach the same chart.
+    let spec = run(
+        &scratch,
+        &[
+            "plot",
+            input.to_str().unwrap(),
+            "--mark",
+            "line",
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+            "--theme",
+            "dark",
+            "--emit-spec",
+            "dark.json",
+            "-o",
+            "ignored.svg",
+        ],
+    );
+    assert_eq!(code(&spec), 0, "stderr: {}", stderr(&spec));
+    let document = scratch.join("dark.json");
+    let text = std::fs::read_to_string(&document).unwrap();
+    // The theme is presentation, not grammar, so the document does not record
+    // it. Give the document the theme explicitly and it draws the same file.
+    let mut document: serde_json::Value = serde_json::from_str(&text).unwrap();
+    document["theme"] = serde_json::json!("dark");
+    scratch.write(
+        "dark.json",
+        &serde_json::to_string_pretty(&document).unwrap(),
+    );
+    let rendered = run(&scratch, &["render", "dark.json", "-o", "rendered.svg"]);
+    assert_eq!(code(&rendered), 0, "stderr: {}", stderr(&rendered));
+    assert_eq!(
+        dark_svg,
+        std::fs::read_to_string(scratch.join("rendered.svg")).unwrap(),
+        "the flag and the document theme must draw the same chart"
+    );
+
+    // An explicit flag beats a document that names another theme.
+    scratch.write(
+        "light.json",
+        r#"{
+  "data": { "url": "sales.csv" },
+  "mark": "line",
+  "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } },
+  "theme": "light"
+}
+"#,
+    );
+    let override_dark = run(
+        &scratch,
+        &[
+            "render",
+            "light.json",
+            "--theme",
+            "dark",
+            "-o",
+            "override.svg",
+        ],
+    );
+    assert_eq!(
+        code(&override_dark),
+        0,
+        "stderr: {}",
+        stderr(&override_dark)
+    );
+    assert!(
+        std::fs::read_to_string(scratch.join("override.svg"))
+            .unwrap()
+            .contains("rgba(30,30,46,1.000)")
+    );
+}
+
 #[test]
 fn plot_refuses_to_overwrite_without_force() {
     let scratch = Scratch::new("force");
@@ -1190,6 +1296,67 @@ fn aggregate_overrides_the_default_bar_sum() {
     }
 }
 
+/// `--bins` is one name for the count every binning mark understands: the
+/// bin count for `hist`/`rect`, the grid size for `density_2d`, the iso-levels
+/// for `contour`. The document writes each to the field the plugin's explicit
+/// flag writes, so the two shells cannot disagree about what it means.
+#[test]
+fn bins_is_the_count_for_every_mark_that_takes_one() {
+    let scratch = Scratch::new("bins-alias");
+    let points = scratch.write("points.csv", POINTS);
+    let heat = scratch.write("heat.csv", HEAT);
+
+    let density = run(
+        &scratch,
+        &[
+            "plot",
+            points.to_str().unwrap(),
+            "--mark",
+            "density_2d",
+            "-x",
+            "x",
+            "-y",
+            "y",
+            "--bins",
+            "20",
+            "--emit-spec",
+            "-",
+            "-o",
+            "density.svg",
+        ],
+    );
+    assert_eq!(code(&density), 0, "stderr: {}", stderr(&density));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&density)).unwrap();
+    assert_eq!(document["charton"]["gridSize"], 20);
+    assert_eq!(document["encoding"]["x"].get("bin"), None);
+
+    let contour = run(
+        &scratch,
+        &[
+            "plot",
+            heat.to_str().unwrap(),
+            "--mark",
+            "contour",
+            "-x",
+            "x",
+            "-y",
+            "y",
+            "--z",
+            "z",
+            "--bins",
+            "12",
+            "--emit-spec",
+            "-",
+            "-o",
+            "contour.svg",
+        ],
+    );
+    assert_eq!(code(&contour), 0, "stderr: {}", stderr(&contour));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&contour)).unwrap();
+    assert_eq!(document["charton"]["levels"], 12);
+    assert_eq!(document["encoding"]["x"].get("bin"), None);
+}
+
 /// `--bins` bins the x channel, and the chart it describes renders.
 #[test]
 fn bins_round_trips_through_the_document() {
@@ -1312,14 +1479,14 @@ fn a_plugin_only_flag_gets_a_hint() {
             "month",
             "-y",
             "revenue",
-            "--theme",
-            "dark",
+            "--layout",
+            "beeswarm",
         ],
     );
     assert_eq!(code(&output), 2);
     let message = stderr(&output);
     assert!(
-        message.contains("`--theme` is a Nushell plugin flag"),
+        message.contains("`--layout` is a Nushell plugin flag"),
         "stderr: {message}"
     );
 

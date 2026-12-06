@@ -219,7 +219,7 @@ nearest thing a grid can show.
 
 | Vector feature | What the terminal does |
 |---|---|
-| rotation | ≥ 15° becomes a staircase, one column per character; > 45° stacks the characters vertically, with brackets mapped to their vertical forms (`(` → `︵`) |
+| rotation | ≥ 15° becomes a staircase, one column per character; > 45° stacks the characters vertically. A −90° label reads bottom to top — first character at the bottom, last at the top — and the characters keep their own forms, matching the rotated title in the image backends |
 | font family, weight, style | one terminal face; weight ≥ 600 maps to SGR bold, everything else to normal |
 | anti-aliasing, sub-cell geometry | none — but also no resampling blur, because the geometry is rasterised *at* cell resolution instead of being downscaled into it |
 | alpha and opacity | composited over the chart's own background before reaching a cell, so a 50% mark looks as it does in the SVG |

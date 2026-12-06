@@ -20,7 +20,12 @@ pub fn run(args: RenderArgs) -> Result<(), CliError> {
     let spec = from_json(&text).map_err(|errors| CliError::spec(errors, false))?;
     let data = input::dataset_for(&spec, &args.spec)?;
 
-    let chart = commands::build_chart(&spec, data, delivery.presentation())
-        .map_err(|errors| CliError::spec(errors, false))?;
+    let chart = commands::build_chart(
+        &spec,
+        data,
+        delivery.presentation(),
+        delivery.fallback_theme(),
+    )
+    .map_err(|errors| CliError::spec(errors, false))?;
     delivery.send(&chart)
 }

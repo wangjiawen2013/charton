@@ -210,11 +210,15 @@ fn build_tree(
             .paint(color.as_deref())
             .encode(Whole(encoding))?
             .into(),
-        SpecMark::Extension(ExtensionMark::Density2d) => base
-            .mark_density_2d()?
-            .paint(color.as_deref())
-            .encode(Whole(encoding))?
-            .into(),
+        SpecMark::Extension(ExtensionMark::Density2d) => {
+            let grid = spec.charton.as_ref().and_then(|ext| ext.grid_size);
+            let chart = base.mark_density_2d()?.paint(color.as_deref());
+            let chart = match grid {
+                Some(grid) => chart.configure_density_2d(|mark| mark.with_grid_size(grid)),
+                None => chart,
+            };
+            chart.encode(Whole(encoding))?.into()
+        }
         SpecMark::Extension(ExtensionMark::Hist) => base
             .mark_hist()?
             .paint(color.as_deref())
@@ -253,10 +257,13 @@ fn build_tree(
             let scalar = spec
                 .scalar_field()
                 .ok_or_else(|| ChartonError::Mark("contour needs a scalar field".into()))?;
-            base.mark_contour(scalar)?
-                .paint(color.as_deref())
-                .encode(Whole(encoding))?
-                .into()
+            let levels = spec.charton.as_ref().and_then(|ext| ext.levels);
+            let chart = base.mark_contour(scalar)?.paint(color.as_deref());
+            let chart = match levels {
+                Some(levels) => chart.configure_contour(|mark| mark.with_levels(levels)),
+                None => chart,
+            };
+            chart.encode(Whole(encoding))?.into()
         }
         SpecMark::Extension(mark) => {
             return Err(ChartonError::Unimplemented(format!(

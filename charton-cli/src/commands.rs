@@ -22,6 +22,7 @@ use charton::core::data::Dataset;
 use charton::delivery::{Plan, Request};
 use charton::spec::{Spec, lower, validate_with_data};
 use charton::terminal::{self, Presentation};
+use charton::theme::ThemeMode;
 
 use crate::cli::OutputArgs;
 use crate::errors::CliError;
@@ -30,13 +31,22 @@ use crate::output;
 
 /// Apply the entry point's canvas, typography and light/dark preset.
 ///
-/// A document that names a theme keeps it; otherwise the terminal's background
-/// decides the preset. This is the single presentation step shared by the CLI
-/// and the MCP renderer, so a document looks the same wherever it is drawn.
-fn present(spec: &Spec, chart: LayeredChart, presentation: &Presentation) -> LayeredChart {
+/// Precedence is `--theme` > the document's own `theme` > the destination:
+/// the terminal's background for an inline chart, `COLORFGBG` for a saved file.
+/// This is the single presentation step shared by the CLI and the MCP renderer,
+/// so a document looks the same wherever it is drawn.
+fn present(
+    spec: &Spec,
+    chart: LayeredChart,
+    presentation: &Presentation,
+    fallback: ThemeMode,
+) -> LayeredChart {
     let mut presentation = *presentation;
+    // An explicit `--theme` wins over the document; otherwise a document with
+    // its own `theme` keeps it, and only a document that names none gets the
+    // destination's automatic preset.
     if spec.theme.is_none() && presentation.theme.is_none() {
-        presentation.theme = Some(terminal::theme_mode_from_environment());
+        presentation.theme = Some(fallback);
     }
     presentation.apply(chart)
 }
@@ -47,8 +57,8 @@ fn present(spec: &Spec, chart: LayeredChart, presentation: &Presentation) -> Lay
 /// `render`, and the MCP `render_spec` tool. Presentation (canvas size, density,
 /// typography, light/dark preset) is the entry point's decision, not the
 /// document's, so it is applied here — after lowering but before anything is
-/// written — with the same defaults as the Nushell plugin. A document that names
-/// a theme keeps it.
+/// written — with the same defaults as the Nushell plugin. An explicit theme
+/// wins over a document; otherwise a document that names one keeps it.
 ///
 /// # Errors
 ///
@@ -58,6 +68,7 @@ pub fn build_chart(
     spec: &Spec,
     data: Dataset,
     presentation: &Presentation,
+    fallback_theme: ThemeMode,
 ) -> Result<LayeredChart, Vec<charton::spec::SpecError>> {
     let errors = validate_with_data(spec, &data);
     if !errors.is_empty() {
@@ -65,7 +76,7 @@ pub fn build_chart(
     }
 
     let chart = lower(spec, data)?;
-    Ok(present(spec, chart, presentation))
+    Ok(present(spec, chart, presentation, fallback_theme))
 }
 
 /// The canonical text of a spec: pretty JSON, field order fixed, defaults
@@ -95,6 +106,10 @@ pub struct Delivery {
     plan: Plan,
     force: bool,
     presentation: Presentation,
+    /// The preset a document that names no theme gets when the command names
+    /// none either: the terminal's for an inline chart, `COLORFGBG`'s for a
+    /// saved file. The same rule the Nushell plugin applies.
+    fallback_theme: ThemeMode,
 }
 
 impl Delivery {
@@ -118,6 +133,15 @@ impl Delivery {
         if let Some(font_scale) = args.font_scale {
             presentation.font_scale = font_scale;
         }
+        // `auto` leaves the preset to the destination; an explicit name is
+        // stored on the presentation and overrides a document's own theme.
+        if let Some(theme) = args.theme.as_deref().filter(|theme| *theme != "auto") {
+            presentation.theme = Some(
+                theme
+                    .parse::<ThemeMode>()
+                    .map_err(|error| CliError::usage(format!("{error} (from --theme)")))?,
+            );
+        }
 
         let plan = Request {
             output: args.output.clone(),
@@ -132,15 +156,19 @@ impl Delivery {
         .map_err(CliError::usage)?;
 
         // A chart drawn in a terminal is read on that terminal's background, so
-        // the silent case is the terminal's preset rather than the file's.
-        if plan.terminal.is_some() {
-            presentation.theme = Some(terminal::theme_mode_for_terminal());
-        }
+        // a document with no theme of its own gets the terminal's preset; a
+        // file is looked at on its own, so it follows `COLORFGBG`.
+        let fallback_theme = if plan.terminal.is_some() {
+            terminal::theme_mode_for_terminal()
+        } else {
+            terminal::theme_mode_from_environment()
+        };
 
         Ok(Self {
             plan,
             force: args.force,
             presentation,
+            fallback_theme,
         })
     }
 
@@ -148,6 +176,12 @@ impl Delivery {
     #[must_use]
     pub fn presentation(&self) -> &Presentation {
         &self.presentation
+    }
+
+    /// The preset a document that names no theme gets.
+    #[must_use]
+    pub const fn fallback_theme(&self) -> ThemeMode {
+        self.fallback_theme
     }
 
     /// Send the chart wherever the flags asked for.
