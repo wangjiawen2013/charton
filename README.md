@@ -22,10 +22,11 @@ and AI agents. Built around a unified declarative chart model, it brings
 visualization to Rust, the command line, notebooks, WebAssembly, and AI-powered
 workflows.
 
-Charton is an independent project, not a Rust port of
-[Altair](https://altair-viz.github.io/): its API takes inspiration from Altair,
-and it can read [Polars](https://github.com/pola-rs/polars) DataFrames directly. It
-also runs on the GPU through wgpu.
+Charton's declarative API takes inspiration from
+[Altair](https://altair-viz.github.io/), but Charton is an independent Rust
+implementation — not a port — with its own `Dataset` table type; it also
+accepts [Polars](https://github.com/pola-rs/polars) DataFrames. It renders on the
+CPU, or on the GPU through wgpu.
 
 <table>
     <tr>

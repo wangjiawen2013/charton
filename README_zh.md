@@ -21,9 +21,10 @@ Charton 是一个高性能的绘图引擎，面向开发者、数据科学家与
 声明式图表模型，把可视化带入 Rust、命令行、Notebook、WebAssembly 与 AI 驱动的
 工作流。
 
-Charton 是一个独立项目，并非 [Altair](https://altair-viz.github.io/) 的 Rust
-移植版：它的 API 灵感来自 Altair，并可直接读取 [Polars](https://github.com/pola-rs/polars)
-的 DataFrame。它还可通过 wgpu 在 GPU 上渲染。
+Charton 的声明式 API 灵感来自 [Altair](https://altair-viz.github.io/)，但 Charton 是
+独立的 Rust 实现，并非移植版，拥有自己的 `Dataset` 表格结构，同时也支持
+[Polars](https://github.com/pola-rs/polars) 的 DataFrame。它既可在 CPU 上渲染，
+也可通过 wgpu 在 GPU 上运行。
 
 <table>
     <tr>
