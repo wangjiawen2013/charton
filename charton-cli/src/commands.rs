@@ -57,8 +57,8 @@ fn present(
 /// `render`, and the MCP `render_spec` tool. Presentation (canvas size, density,
 /// typography, light/dark preset) is the entry point's decision, not the
 /// document's, so it is applied here — after lowering but before anything is
-/// written — with the same defaults as the Nushell plugin. An explicit theme
-/// wins over a document; otherwise a document that names one keeps it.
+/// written — with the shared `Presentation` defaults. An explicit theme wins
+/// over a document; otherwise a document that names one keeps it.
 ///
 /// # Errors
 ///
@@ -90,9 +90,9 @@ pub fn canonical(spec: &Spec) -> Result<String, CliError> {
 
 /// Where a finished chart goes.
 ///
-/// `plot` and `render` share this resolution, and it is the same resolution the
-/// Nushell plugin runs (`charton::delivery`), so a chart cannot be saved by one
-/// front-end and drawn by the other under different rules:
+/// `plot` and `render` share this resolution, taken from `charton::delivery`, so
+/// a chart cannot be saved by one command and drawn by another under different
+/// rules:
 ///
 /// - `-o` saves a copy, and nothing else;
 /// - `--inline` draws the chart in the terminal, as well if `-o` was given;
@@ -108,7 +108,7 @@ pub struct Delivery {
     presentation: Presentation,
     /// The preset a document that names no theme gets when the command names
     /// none either: the terminal's for an inline chart, `COLORFGBG`'s for a
-    /// saved file. The same rule the Nushell plugin applies.
+    /// saved file. Every entry point applies the same rule.
     fallback_theme: ThemeMode,
 }
 

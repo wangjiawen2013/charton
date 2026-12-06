@@ -19,47 +19,55 @@ predate this file.
   mask a mark, and a double-width (CJK) label reserves its second column.
   Colour is 24-bit ANSI foreground, re-emitted only when it changes.
   It needs no protocol, font or image codec: only UTF-8 and colour.
-- **`charton::delivery`**, the delivery policy both front-ends run: three
+- **JSON tables**, an array of row objects, next to NDJSON: `.json` files and
+  stdin accept `[{"name":"a","size":1}, …]`, and `.json`/`.jsonl`/`.ndjson`
+  all read either shape from the first character. Numbers stay numbers and
+  `null` stays a missing cell, so another program can hand `charton` its own
+  table without a CSV round-trip that would turn a `filesize` into `118.2 kB`.
+  This is how a Nushell pipeline feeds `plot`.
+- **`charton::spec::InlineTable`**, the columnar table a `Dataset` is built
+  from. Rows are pushed one cell at a time, so a reader never materializes a
+  map per row; the spec's inline rows are converted into one. It also
+  deserializes a JSON array of objects — and one object at a time, which is how
+  NDJSON is read — so both shapes share one typing rule: all numbers →
+  continuous, all booleans → categorical, anything else → text.
+- **`charton::delivery`**, the delivery policy the CLI runs: three
   destinations, one flag each — `-o` saves a file, `--inline` draws the chart,
   `--raw`/`--png` emit it on stdout — with the contradictions rejected in one
   place with one message.
-- `charton-cli` gains `--raw` and `--png`, matching the plugin.
-- **`charton plot` and `charton render` accept `--theme auto|light|dark`**, the
-  plugin's flag with the plugin's precedence: the flag wins, a document's own
-  `theme` is kept when the flag is absent, and `auto` follows the destination
-  (the terminal inline, `COLORFGBG` for a saved file). The same shared
-  `Presentation` applies it, so the default point size, palette and 800x600
-  canvas stay identical across the CLI, the plugin and the library.
-- **The CLI declares the plugin's axis flags.** `--x-label`, `--y-label`,
+- `charton-cli` gains `--raw` and `--png`.
+- **`charton plot` and `charton render` accept `--theme auto|light|dark`**:
+  the flag wins, a document's own `theme` is kept when the flag is absent, and
+  `auto` follows the destination (the terminal inline, `COLORFGBG` for a saved
+  file). The shared `Presentation` applies it, so the default point size, palette
+  and 800x600 canvas stay identical across the CLI and the library.
+- **The CLI declares axis flags.** `--x-label`, `--y-label`,
   `--color-label`, `--size-label`, `--shape-label`, `--x-min`/`--x-max`,
   `--y-min`/`--y-max`, `--x-scale` and `--y-scale` fill the document's
-  `encoding.<channel>.title` and `encoding.<channel>.scale`, so a command line
-  moves between the two front-ends without renaming an axis control.
+  `encoding.<channel>.title` and `encoding.<channel>.scale`.
 - **`--bins` means the same thing on every mark that takes it.** It is the bin
   count for `hist`/`rect`, the grid size for `density_2d` and the iso-level
-  count for `contour`; `--grid-size` and `--levels` are the explicit spellings
-  the plugin also declares. The two document fields live in `charton` as
-  `gridSize` and `levels`, so an emitted document replays through `render`.
+  count for `contour`; `--grid-size` and `--levels` are the explicit spellings.
+  The two document fields live in `charton` as `gridSize` and `levels`, so an
+  emitted document replays through `render`.
 - `LayeredChart::to_terminal(cols, rows)` and `charton::terminal::frame_for_text`.
-- **One vocabulary, two shells, checked in CI.** `charton_cli::vocabulary` holds
-  the table: every flag `charton plot` and the Nushell mark commands declare,
-  what kind of value it takes, the document field `plot` fills, and how a
-  concept that cannot be a flag on one side is spelled on the other. `plot`'s
-  clap surface and every plugin mark signature are compared against it, the
-  published table in *One Vocabulary Across Surfaces* is generated from it, so
-  a flag added to one shell without a row fails the build.
+- **One vocabulary, one table, checked in CI.** `charton_cli::vocabulary` holds
+  the table: every flag `charton plot` declares, what kind of value it takes, and
+  the document field it fills. `plot`'s clap surface is compared against it, the
+  published table in *One Vocabulary Across Surfaces* is generated from it, and
+  an integration test drives every row to its document pointer, so a flag added
+  without a row fails the build.
 - **`charton plot` covers the flags that change the chart type, not its
   styling**: `--stack`, `--aggregate`, `--bins` and `--facet-wrap` /
-  `--facet-columns`. Each writes the document field the plugin's equivalent
-  writes (`encoding.y.stack`, `encoding.y.aggregate`,
-  `encoding.x.bin.maxbins`, `facet.field`/`facet.columns`), and each replays
-  through `charton render`.
+  `--facet-columns`. Each writes its document field (`encoding.y.stack`,
+  `encoding.y.aggregate`, `encoding.x.bin.maxbins`, `facet.field`/
+  `facet.columns`), and each replays through `charton render`.
 - **One parser for the shared values.** `StackKind::from_wire` and
-  `AggregateSpec::from_wire` accept every spelling either shell has taken —
+  `AggregateSpec::from_wire` accept every spelling a command line has taken —
   `stacked`/`zero`, `avg`/`average`/`mean` — and return the document's own
   value. `StackKind::stack_mode` is the single place the document's `zero`
-  becomes the encoder's `Stacked`, so `spec::lower` and a front-end that builds
-  a chart directly cannot disagree.
+  becomes the encoder's `Stacked`, so the flag path and the document path cannot
+  disagree.
 - **`render` and `validate` read a document from stdin** (`charton render -`),
   so `-` means stdin in all three commands that take input. A document from a
   pipe resolves its `data.url` against the working directory.
@@ -73,8 +81,7 @@ predate this file.
   `.geojson` input and `--coord cartesian|polar|geo`, plus `--inner-radius` for
   pie/donut/rose charts. A map is spelled the same way as the document:
   `--mark polygon --coord geo`. `charton render` loads a GeoJSON `data.url`;
-  MCP `render_spec` does the same through the shared build path. A geo-coordinate
-  document read from a path works in the Nushell plugin too.
+  MCP `render_spec` does the same through the shared build path.
 
 ### Fixed
 
@@ -106,25 +113,22 @@ predate this file.
   `E_DATA_TYPE /encoding/x` with the fix, instead of failing inside the builder
   as `E_INTERNAL`. With `y2` the interval is per row, so a continuous `x` stays
   valid there.
-- **`--mark` accepts the hyphenated spelling** the Nushell plugin uses as a
-  subcommand: `--mark density-2d` is `density_2d`. A GeoJSON input drawn without
+- **`--mark` accepts the hyphenated spelling:** `--mark density-2d` is
+  `density_2d`. A GeoJSON input drawn without
   `--coord geo` is refused with the spelling it needs, not "polygon needs an
   x channel".
-- **The Nushell plugin's `violin` is the core mark, not a private recipe.** It
-  used to compose density → band → polygon itself, which made `-x` mandatory and
-  drew differently from `--mark violin`. It now calls `mark_violin`, so `-x` is
-  optional and the two front-ends draw the same violin. `path` and `polygon`
+- **`violin` is the core mark, not a recipe.** `-x` stays optional, so a
+  single distribution and a grouped one are the same mark. `path` and `polygon`
   ask for `--path-group`, as the document dialect does.
 
 ### Changed
 
-- **`--inline` can name its renderer for one command, in both front-ends.**
+- **`--inline` can name its renderer for one command.**
   `--inline kitty`, `--inline halfblock`, `--inline iterm2`, `--inline sixel`
   and `--inline text` choose the protocol without setting an environment
   variable. The style follows a space; `--inline=style` is not accepted. Bare
-  `--inline` still uses `CHARTON_INLINE_STYLE`, then `text` (the plugin also
-  reads `inline_style` from its config). The environment/config value is only
-  the default for commands that name no style.
+  `--inline` still uses `CHARTON_INLINE_STYLE`, then `text`. The environment
+  value is only the default for commands that name no style.
 - **The default terminal renderer is `text`, not `halfblock`.** Half-block art
   was the default because it always worked, but it downsamples a whole chart
   into one sample per cell: at 75×28 cells a 19.5px tick label ends up 0.65 of a
@@ -134,45 +138,50 @@ predate this file.
   heatmap, a colour bar), where one cell carrying two colours beats one
   character.
 - **Three flags instead of five.** `--inline-style`, `--no-inline` and
-  `--force-inline` are gone from both front-ends: `-o` saves a file and draws
-  nothing, `--inline` draws the chart (and composes with `-o`), and the renderer
-  is a per-machine setting — `CHARTON_INLINE_STYLE`, or `inline_style` in the
-  plugin's config — because which protocol a terminal implements is a property
-  of the terminal, not of a command.
+  `--force-inline` are gone: `-o` saves a file and draws nothing, `--inline`
+  draws the chart (and composes with `-o`), and the renderer is a per-machine
+  setting, `CHARTON_INLINE_STYLE`, because which protocol a terminal implements
+  is a property of the terminal, not of a command.
 - `charton-cli` drops `-o -`: stdout belongs to `--raw`.
 - **`--stack stacked` is the document's `zero`.** The Rust API's spelling and the
   document's were two names for one mode; the document's wins, and `stacked`
   is accepted as before. An unknown mode now lists the whole vocabulary instead
   of naming one word.
 - **`contour`'s iso-levels and `density-2d`'s grid size have their own flag
-  names in the Nushell plugin** (`--levels`, `--grid-size`). `--bins` used to
-  mean all three things, which made it the one flag whose meaning depended on
-  the mark; it still works on both marks as an alias.
-- **The plugin no longer has a `geo` mark command.** The mark vocabulary is now
-  exactly Charton's public mark list. A map is the ordinary `polygon` mark:
-  `open ... | charton polygon --geojson world.geojson --coord geo -c POP_EST`.
-  This matches the document (`charton.mark: "polygon"` + `charton.coord: "geo"`)
-  and `charton plot --mark polygon --coord geo`, so the three surfaces cannot
-  drift on a name the core does not have.
-- **The CLI and the Nushell plugin now share one terminal presentation policy.**
-  `charton plot` and `charton render` use the plugin's canvas (800x600), font
-  scale (1.5) and terminal cell assumption (9x20), gained `--width`, `--height`,
-  `--scale`, `--font-scale` and `--no-inline`, and draw inline by default when
-  stdout is a terminal (a pipe still writes `chart.svg`). The constants, the
-  light/dark `COLORFGBG` detection, the cell budget and the bitmap-density fit
-  moved into `charton::terminal` as `Presentation`, so the two front-ends cannot
-  drift; the MCP renderer uses the same policy. `charton render` also applies
-  the terminal's light/dark preset when the document names no theme.
+  names** (`--levels`, `--grid-size`). `--bins` used to mean all three things,
+  which made it the one flag whose meaning depended on the mark; it still works
+  on both marks as an alias.
+- **The mark vocabulary is exactly Charton's public mark list.** A map is the
+  ordinary `polygon` mark: `charton plot world.geojson --mark polygon --coord
+  geo -c POP_EST`, which matches the document (`charton.mark: "polygon"` +
+  `charton.coord: "geo"`), so the two cannot drift on a name the core does not
+  have.
+- **The CLI has one terminal presentation policy.** `charton plot` and
+  `charton render` use an 800x600 canvas, font scale 1.5 and a 9x20 terminal cell,
+  take `--width`, `--height`, `--scale` and `--font-scale`, and draw inline by
+  default when stdout is a terminal (a pipe still writes `chart.svg`). The
+  constants, the light/dark `COLORFGBG` detection, the cell budget and the
+  bitmap-density fit live in `charton::terminal` as `Presentation`, and the MCP
+  renderer uses the same policy. `charton render` also applies the terminal's
+  light/dark preset when the document names no theme.
 - **MCP `render_spec` uses the same build path and presentation defaults.**
   It now accepts `width`, `height`, `scale` and `font_scale`, takes the CLI's
   light/dark default when the document names no theme, and calls the shared
   `commands::build_chart` instead of lowering the document itself.
-- **`charton plot --mark bar` / `--mark area` now draw what the Nushell plugin
-  draws.** Charton's bar/area marks sum rows sharing an `(x, colour)` cell; the
-  document dialect remains strict about implicit aggregation (a Vega-Lite
-  reader would draw one mark per row), so `plot` records `"aggregate": "sum"`
-  explicitly in the emitted document. Ranged bars/areas (`--y2`) are per-row in
+- **`charton plot --mark bar` / `--mark area` now sum repeated `(x, colour)`
+  cells.** The document dialect stays strict about implicit aggregation (a
+  Vega-Lite reader would draw one mark per row), so `plot` records
+  `"aggregate": "sum"` explicitly in the emitted document. Ranged bars/areas (`--y2`) are per-row in
   both dialects and are no longer rejected by the document validator.
+
+### Removed
+
+- **`nu_plugin_charton`.** The CLI is the only shell front end: a Nushell
+  table reaches it through `to json` (`ls | to json | charton plot -x name -y
+  size --mark bar`), which keeps the number a filesize holds and the ISO string
+  a date holds. Two front ends meant two flag tables, two chart-building paths
+  and a hard pin on `nu-protocol` for every Nushell minor; the plugin is gone,
+  and *Nushell* in the docs is now a recipe for the CLI.
 
 ### Documentation
 
@@ -183,9 +192,8 @@ predate this file.
   cannot follow (rotation, weight, wide characters, alpha) and what is
   substituted, and the `text`-versus-`halfblock` trade with the note that
   halfblock is a transport for the raster backend rather than a backend of its
-  own. The Nushell plugin internals keep only the plugin-specific part — the
-  `inline_style` transport table, the setting's precedence and the frame
-  contract — and link to the chapter instead of restating it.
+  own. The Nushell chapter is the pipeline recipe (`to json`, documents) and
+  links to the CLI chapter instead of restating it.
 - `RenderBackend`'s "identical output on every backend" principle is scoped to
   mean semantics, with the terminal's re-layout at cell resolution named as the
   one deliberate exception.

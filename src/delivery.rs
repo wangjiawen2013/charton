@@ -9,8 +9,8 @@
 //! | stdout / the pipeline | `--raw`, `--png` | emit the bytes instead |
 //!
 //! With no flag at all, a terminal is shown the chart and a pipe produces
-//! nothing here; each front-end then falls back to its own product — the CLI
-//! writes `chart.svg`, the plugin returns the SVG on the pipeline.
+//! nothing here; the caller then falls back to its own product — the CLI writes
+//! `chart.svg`.
 //!
 //! `-o` and `--inline` are the one pair that composes, because keeping a chart
 //! and looking at it are different wishes: `-o chart.svg --inline` does both.

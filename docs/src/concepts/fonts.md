@@ -133,11 +133,11 @@ padding, legend spacing, and facet strip padding. Scaling the glyphs alone would
 make an enlarged axis title crowd its tick labels, because the text grows but
 the space around it does not.
 
-The default is `1.0`, so a chart that never calls it is unchanged. The Nushell
-plugin uses `1.5` so charts remain readable in a terminal; its axis titles keep
-the same visual distance from the tick labels as a `1.0` chart does. Individual
-gaps can still be overridden after the scale is applied, for example with
-`Theme::with_label_padding`.
+The default is `1.0`, so a chart that never calls it is unchanged. The shared
+terminal presentation uses `1.5` so charts remain readable in a terminal, and its
+axis titles keep the same visual distance from the tick labels as a `1.0` chart
+does. Individual gaps can still be overridden after the scale is applied, for
+example with `Theme::with_label_padding`.
 
 ## CJK and other large scripts
 

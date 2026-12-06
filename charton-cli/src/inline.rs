@@ -4,8 +4,8 @@
 //! [`crate::commands::Delivery`]); this module only renders into a terminal it
 //! has been told to use. It resolves which renderer to use — `--inline STYLE`,
 //! else `CHARTON_INLINE_STYLE`, else the text renderer — and hands the chart to
-//! [`charton::terminal::frame_for_chart`], which is shared with the Nushell
-//! plugin so the two front-ends cannot draw the same chart differently.
+//! [`charton::terminal::frame_for_chart`], which every entry point shares, so the
+//! CLI and the MCP server cannot draw the same chart differently.
 //!
 //! A style named on the command line is for that one command; the environment is
 //! the per-machine default. The text renderer is the fallback because it needs

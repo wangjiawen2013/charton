@@ -43,15 +43,15 @@ pub mod stats;
 /// Inline terminal rendering: the character-grid renderer, plus the Kitty /
 /// iTerm2 / Sixel / half-block renderers that hand the terminal a bitmap.
 ///
-/// The CLI and the Nushell plugin share these renderers, so a chart looks the
-/// same however it reaches the terminal. Enabled by the `terminal` feature.
+/// Every entry point shares these renderers, so a chart looks the same however
+/// it reaches the terminal. Enabled by the `terminal` feature.
 #[cfg(feature = "terminal")]
 pub mod terminal;
 
 /// Where a finished chart goes: a file, the terminal, or stdout.
 ///
-/// The decision lives in the library so the CLI and the Nushell plugin cannot
-/// drift apart about what `-o`, `--raw` and `--inline` mean.
+/// The decision lives in the library so no entry point can drift about what
+/// `-o`, `--raw` and `--inline` mean.
 #[cfg(feature = "terminal")]
 pub mod delivery;
 pub mod theme;

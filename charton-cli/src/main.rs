@@ -1,5 +1,4 @@
-//! The `charton` binary: argument parsing, exit codes, and the one hint a
-//! command line owes a user who typed a flag from the other front-end.
+//! The `charton` binary: argument parsing and exit codes.
 
 mod cli;
 mod commands;
@@ -15,9 +14,6 @@ use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 
 use clap::Parser;
-use clap::error::{ContextKind, ContextValue, ErrorKind};
-
-use charton_cli::vocabulary;
 
 use crate::cli::{Cli, Command};
 use crate::errors::CliError;
@@ -32,9 +28,9 @@ fn main() -> ExitCode {
         eprintln!("  please report it at https://github.com/wangjiawen2013/charton/issues");
     }));
 
-    // `--inline STYLE` takes its value after a space, in this binary and in the
-    // Nushell plugin. Clap would also accept `--inline=STYLE`; that second
-    // spelling is deliberately refused so the two front-ends stay one command.
+    // `--inline STYLE` takes its value after a space, and only there. Clap would
+    // also accept `--inline=STYLE`; refusing it keeps the flag to one spelling,
+    // which is what completions and the documentation promise.
     if let Some(arg) =
         std::env::args_os().find(|arg| arg.to_string_lossy().starts_with("--inline="))
     {
@@ -60,32 +56,11 @@ fn main() -> ExitCode {
     }
 }
 
-/// Print a command-line error, adding the answer when the flag exists on the
-/// other front-end.
-///
-/// `charton plot` is deliberately narrower than the Nushell plugin, so a flag
-/// from the plugin's documentation is a question, not a typo: the vocabulary
-/// knows the other spelling, or where the flag lives. Everything else is
-/// clap's message, unchanged.
+/// Print a command-line error and leave with clap's exit code.
 fn usage(error: clap::Error) -> ExitCode {
-    let hint = unknown_flag(&error).and_then(vocabulary::hint_for_flag);
     let code = error.exit_code();
     let _ = error.print();
-    if let Some(hint) = hint {
-        eprintln!("\n  hint: {hint}");
-    }
     ExitCode::from(u8::try_from(code).unwrap_or(2))
-}
-
-/// The argument clap rejected, when the rejection was "unknown flag".
-fn unknown_flag(error: &clap::Error) -> Option<&str> {
-    if error.kind() != ErrorKind::UnknownArgument {
-        return None;
-    }
-    match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(argument)) => Some(argument),
-        _ => None,
-    }
 }
 
 fn run(cli: Cli) -> Result<(), CliError> {

@@ -17,8 +17,8 @@ its data, the mark to draw and which column goes where:
 }
 ```
 
-Render it with `charton render chart.json -o report.pdf`. The CLI, the Nushell
-plugin, and the MCP server all use this document format.
+Render it with `charton render chart.json -o report.pdf`. The CLI (and so a
+Nushell pipeline), the library and the MCP server all use this document format.
 
 Documents exist for three reasons: they can be **saved** next to the data they
 describe, **reviewed** like any other source file, and **generated** — by a
@@ -139,5 +139,5 @@ derived value, compute it upstream and put the column in the data.
 - [The command line](../getting_started/cli.md) — `plot`, `render`, `validate`,
   `schema`, and `--emit-spec`.
 - [Agents (MCP)](../getting_started/mcp.md) — the same checks, served as tools.
-- [The Nushell plugin](../ecosystem/nushell.md#chart-documents) — `charton render`
+- [Nushell](../ecosystem/nushell.md#chart-documents) — `charton render`
   draws the same document inside a pipeline.

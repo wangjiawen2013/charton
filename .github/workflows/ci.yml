@@ -114,36 +114,6 @@ jobs:
         # "emitted spec renders to the same image" invariant.
         run: cargo test -p charton-cli
 
-  # The Nushell plugin is intentionally outside `default-members`, so none of
-  # the jobs above compile it. A Nushell minor release can change `nu-protocol`
-  # types, and only a build of the plugin reveals that, so the plugin is built
-  # and tested on its own here.
-  plugin:
-    name: Nushell plugin
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: nu-plugin
-
-      - name: Lint with Clippy
-        # `probe` is a dev-only feature (the `charton-probe` diagnostic), so it
-        # is linted here as well; it is not part of a normal build.
-        run: cargo clippy -p nu_plugin_charton --all-targets --features probe -- -D warnings
-
-      - name: Run tests
-        run: cargo test -p nu_plugin_charton
-
   # `release.yml` is generated from `dist-workspace.toml`, and nothing else
   # would notice if the two drifted: the release workflow reads the config, not
   # the script it was generated into. Regenerating here keeps the committed file

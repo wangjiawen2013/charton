@@ -1,10 +1,10 @@
-# Release pipeline for the three crates, driven by cargo-dist.
+# Release pipeline for the crates, driven by cargo-dist.
 # `.github/workflows/release.yml` is generated from this file: edit here, then
 # run `cargo dist generate`. `cargo dist plan` prints what a tag would ship.
 #
 # Versioning is unified: one `vX.Y.Z` tag announces every dist-able package, so
-# `charton-cli` and `nu_plugin_charton` share the workspace version and land in
-# the same GitHub Release. Tag `vX.Y.Z`, never `charton-vX.Y.Z`: dist reads a
+# `charton-cli` shares the workspace version and lands in the same GitHub
+# Release. Tag `vX.Y.Z`, never `charton-vX.Y.Z`: dist reads a
 # `<package>-v<version>` tag as "release only that package", and `charton` has
 # no binaries.
 

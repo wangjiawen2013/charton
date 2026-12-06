@@ -53,7 +53,7 @@ The repository already runs the checks a downstream project would write:
 | Accept / reject corpus | `tests/spec_corpus.rs` vs `tests/spec/{accept,reject}/` |
 | Document == typed API bytes | `tests/spec_lower.rs` |
 | CLI and MCP behaviour | `charton-cli/tests/{cli,mcp}.rs` |
-| One flag vocabulary, two shells | `charton-cli/src/vocabulary.rs`, checked from `cli.rs`, `tests/cli.rs` and the plugin's tests |
+| One flag vocabulary, one table | `charton-cli/src/vocabulary.rs`, checked from `cli.rs` and `tests/cli.rs` |
 
 Adopting the same idea in your own repository is enough: render a reference SVG
 per report, compare bytes, and run `charton validate` on every document before it

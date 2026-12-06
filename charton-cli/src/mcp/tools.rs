@@ -163,7 +163,7 @@ fn empty_schema() -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ProfileArgs {
-    /// Path to a CSV, TSV or NDJSON file inside the root directory.
+    /// Path to a CSV, TSV or JSON file inside the root directory.
     path: String,
     /// How many sample rows to include. Defaults to 5.
     #[serde(default)]
@@ -196,20 +196,20 @@ struct RenderArgs {
     /// `svg` (default) or `png`.
     #[serde(default)]
     format: Option<String>,
-    /// Canvas width in pixels. Default 800, the same as the CLI and the plugin.
+    /// Canvas width in pixels. Default 800, the same as the CLI.
     #[serde(default)]
     width: Option<u32>,
-    /// Canvas height in pixels. Default 600, the same as the CLI and the plugin.
+    /// Canvas height in pixels. Default 600, the same as the CLI.
     #[serde(default)]
     height: Option<u32>,
     /// Raster pixel scale factor; >1 gives a higher-density asset.
     #[serde(default)]
     scale: Option<f32>,
-    /// Font and text-spacing multiplier. Default 1.5, the same as the CLI and the plugin.
+    /// Font and text-spacing multiplier. Default 1.5, the same as the CLI.
     #[serde(default)]
     font_scale: Option<f64>,
     /// Colour theme: `auto` (default), `light` or `dark`. The same flag and
-    /// precedence as the CLI and the Nushell plugin.
+    /// precedence as the CLI.
     #[serde(default)]
     theme: Option<String>,
 }

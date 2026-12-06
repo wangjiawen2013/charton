@@ -736,14 +736,23 @@ src/scale/mapper.rs	pub fn map_to_size(&self, norm: f64) -> f64 {
 src/scale/mapper.rs	pub fn new_color_default(scale_type: &Scale, theme: &Theme) -> Self {
 src/scale/temporal.rs	pub const fn new(domain: (i64, i64), mapper: Option<VisualMapper>) -> Self {
 src/scale/temporal.rs	pub struct TemporalScale {
-src/spec.rs	pub use data::{inline_dataset, inline_dataset_of};
+src/spec.rs	pub use data::{InlineTable, inline_dataset, inline_dataset_of};
 src/spec.rs	pub use error::{ErrorReport, SpecError, codes};
 src/spec.rs	pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
 src/spec.rs	pub use schema::{schema, schema_json};
 src/spec.rs	pub use types::{
 src/spec.rs	pub use validate::{
+src/spec/data.rs	pub const fn is_empty(&self) -> bool {
+src/spec/data.rs	pub const fn len(&self) -> usize {
+src/spec/data.rs	pub fn column_names(&self) -> &[String] {
 src/spec/data.rs	pub fn inline_dataset(data: &Data) -> Result<Option<Dataset>, ChartonError> {
 src/spec/data.rs	pub fn inline_dataset_of(spec: &Spec) -> Result<Option<Dataset>, ChartonError> {
+src/spec/data.rs	pub fn into_dataset(self) -> Result<Dataset, ChartonError> {
+src/spec/data.rs	pub fn new() -> Self {
+src/spec/data.rs	pub fn push_map(&mut self, row: &InlineRow) {
+src/spec/data.rs	pub fn set(&mut self, name: &str, value: InlineValue) {
+src/spec/data.rs	pub fn start_row(&mut self) {
+src/spec/data.rs	pub struct InlineTable {
 src/spec/error.rs	pub const fn failed(errors: Vec<SpecError>) -> Self {
 src/spec/error.rs	pub const fn ok() -> Self {
 src/spec/error.rs	pub fn at(mut self, segment: impl AsRef<str>) -> Self {

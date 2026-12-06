@@ -27,9 +27,9 @@ those flags names a *column* — the flag is the channel, the value is the field
 exactly as in a document — and a chart that outgrows them becomes a document.
 
 Five flags carry a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`),
-`-t` (`--title`) — and they are the same five letters in the Nushell plugin, so a
-short flag means one thing everywhere. The rest are long-only. The rules behind
-the names are in [One Vocabulary Across Surfaces](../concepts/vocabulary.md).
+`-t` (`--title`) — and no other flag has a short letter, so a short flag means
+one thing. The rest are long-only. The rules behind the names are in
+[One Vocabulary Across Surfaces](../concepts/vocabulary.md).
 
 When a chart outgrows the flags, it becomes a document. `render` takes that
 document — a path, or `-` for stdin, the same way `plot` takes a table — and
@@ -54,9 +54,9 @@ styling, because those are the ones a document cannot be discovered from:
 | Axis bounds and scale types | `--x-min`/`--x-max`, `--y-min`/`--y-max`, `--x-scale`, `--y-scale` |
 
 Per-mark tuning — bandwidth, kernel, layout, mark width, interpolation, … — is
-deliberately document territory, and the plugin is where those have flags.
-[The surface, flag by flag](../concepts/vocabulary.md#the-surface-flag-by-flag) is
-the full, generated table of which shell declares what.
+deliberately document territory: write it in the document and `render` it.
+[The flags, one by one](../concepts/vocabulary.md#the-flags-one-by-one) is the
+full, generated table of every flag and the document field it fills.
 
 ## One build path
 
@@ -88,9 +88,8 @@ cat sales.csv | charton render chart.json -o b.svg
 ```
 
 One semantic consequence is worth spelling out: `plot` is Charton's flag
-front-end, so its `bar` and `area` sum repeated x cells, exactly like the Nushell
-plugin. The document dialect is a Vega-Lite subset and never infers that sum on
-its own — Vega-Lite would draw one mark per row. `plot --emit-spec` therefore
+front-end, so its `bar` and `area` sum repeated x cells. The document dialect is
+a Vega-Lite subset and never infers that sum on its own — Vega-Lite would draw one mark per row. `plot --emit-spec` therefore
 writes `"aggregate": "sum"` explicitly, which keeps the document honest and
 makes `render(emit-spec(plot))` equal to `plot`. A ranged bar (`--y2`) is
 per-row in both dialects and is not aggregated.
@@ -102,7 +101,7 @@ semantics system beside the library.
 
 The short version:
 
-- Input is CSV, TSV, NDJSON, GeoJSON or stdin. Column typing is per column, not
+- Input is CSV, TSV, JSON (an array of rows or NDJSON), GeoJSON or stdin. Column typing is per column, not
   per cell; date strings stay categorical. A GeoJSON FeatureCollection is the
   geometry source for a `polygon` mark under `--coord geo`.
 - A document's `data.url` is a local path, resolved against the document's

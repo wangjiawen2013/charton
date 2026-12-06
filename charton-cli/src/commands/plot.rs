@@ -120,8 +120,8 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
     // The flag front-end speaks Charton's mark semantics: bar and area sum the
     // rows of each `(x, colour)` cell. The document dialect keeps aggregation
     // explicit because a Vega-Lite reader would draw one mark per row. Writing
-    // the sum here keeps `plot` aligned with the Nushell plugin while the
-    // emitted document stays self-describing.
+    // the sum here keeps `plot`'s behaviour explicit while the emitted document
+    // stays self-describing.
     //
     // A ranged bar/area (`--y2`) is per-row in both dialects: y and y2 already
     // name the two ends of one rectangle, so it is never aggregated.
@@ -132,8 +132,8 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
     }
 
     // The explicit flags speak the document's vocabulary, through the parsers
-    // the plugin uses: `--stack stacked` and `--stack zero` are the same
-    // request, and the document always says `zero`.
+    // the document lowering uses: `--stack stacked` and `--stack zero` are the
+    // same request, and the document always says `zero`.
     let stack = args
         .stack
         .as_deref()
@@ -172,10 +172,9 @@ fn spec_from(args: &PlotArgs, loaded: &Loaded) -> Result<Spec, CliError> {
             y.aggregate = Some(op);
         }
     }
-    // `--bins` is the one alias the plugin keeps across the marks that bin or
-    // estimate a grid. It means the same thing there as here: the count for
-    // `hist`/`rect`, the grid size for `density_2d`, and the iso-levels for
-    // `contour`. The document spells each in its own field.
+    // `--bins` is the one alias across the marks that bin or estimate a grid:
+    // the count for `hist`/`rect`, the grid size for `density_2d`, and the
+    // iso-levels for `contour`. The document spells each in its own field.
     let mut grid_size = args.grid_size;
     let mut levels = args.levels;
     if let Some(bins) = args.bins {
@@ -270,8 +269,8 @@ fn channel(
     Some(def)
 }
 
-/// Parse an axis scale name, accepting the document's names and the Nushell
-/// plugin's aliases for the same families.
+/// Parse an axis scale name, accepting the document's names and the aliases a
+/// command line usually spells for the same families.
 ///
 /// The CLI writes the document's spelling, so a command line moved into a
 /// document does not carry a shell-only word.
@@ -300,7 +299,7 @@ fn parse_scale(name: Option<&str>) -> Result<Option<ScaleTypeSpec>, CliError> {
 
 /// A min/max pair. The flags are declared with `requires`, so this is only a
 /// shape conversion; a caller that builds the spec directly gets the same
-/// "both or neither" rule as the plugin.
+/// "both or neither" rule.
 fn domain_pair(min: Option<f64>, max: Option<f64>) -> Option<[f64; 2]> {
     match (min, max) {
         (Some(min), Some(max)) => Some([min, max]),
@@ -312,8 +311,8 @@ fn domain_pair(min: Option<f64>, max: Option<f64>) -> Option<[f64; 2]> {
 ///
 /// The two namespaces stay separate even here: a Charton-only name never becomes
 /// a Vega-Lite mark, it becomes `charton.mark`. `--mark` also accepts the
-/// hyphenated spelling (`density-2d`, `quantile-box`), because that is how the
-/// Nushell plugin spells the same mark as a subcommand.
+/// hyphenated spelling (`density-2d`, `quantile-box`), because a shell's
+/// spelling is hyphenated while the document's is snake_case.
 fn resolve_mark(name: &str) -> Result<SpecMark, CliError> {
     let canonical = name.to_ascii_lowercase().replace('-', "_");
     if let Some(mark) = MarkType::from_wire(&canonical) {

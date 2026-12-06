@@ -26,8 +26,7 @@
 //! [`crate::delivery`]. What it does own is the part both front-ends must agree
 //! on — a [`Presentation`](crate::terminal::Presentation) (canvas size, raster
 //! density, typography and terminal cell size), the cell budget, the renderers
-//! and the frame — so a chart looks the same whether the CLI or the plugin drew
-//! it.
+//! and the frame — so a chart looks the same whatever drew it.
 //!
 //! Enabled by the `terminal` feature. The bitmap renderers start from a PNG, so
 //! they also need `png`.
@@ -53,8 +52,8 @@ pub const DEFAULT_CELL_H: usize = 20;
 
 /// The logical canvas a terminal-oriented front-end draws on by default.
 ///
-/// 800x600 is shared by the CLI and the Nushell plugin, so `charton plot` and
-/// the plugin's mark commands draw the same document.
+/// 800x600 is what every entry point starts from, so the CLI, `--inline` and the
+/// MCP server draw the same document.
 pub const DEFAULT_WIDTH: u32 = 800;
 
 /// The default logical canvas height; see [`DEFAULT_WIDTH`].
@@ -64,8 +63,7 @@ pub const DEFAULT_HEIGHT: u32 = 600;
 ///
 /// Charton's base sizes target a standalone figure; fitted into a terminal they
 /// look small, so the front-ends enlarge the glyphs and the gaps between them
-/// together. Override with `--font-scale` (the plugin also reads `font_scale`
-/// from its config).
+/// together. Override with `--font-scale` on the command line.
 pub const DEFAULT_FONT_SCALE: f64 = 1.5;
 
 /// Terminal size assumed when the host does not report one: a typical 80-120
@@ -281,8 +279,8 @@ pub enum InlineStyle {
 }
 
 impl InlineStyle {
-    /// Parse a renderer name, as `CHARTON_INLINE_STYLE` or the plugin's
-    /// `inline_style` config spells it.
+    /// Parse a renderer name, as `--inline STYLE` or `CHARTON_INLINE_STYLE`
+    /// spells it.
     ///
     /// `text` is the default and the portable choice; the others name a
     /// terminal feature. Hyphens and underscores are ignored, so `half-block`

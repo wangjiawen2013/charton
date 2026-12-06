@@ -31,10 +31,9 @@ charton = { version = "0.9", features = ["png", "pdf"] }
 
 ## Binaries
 
-The command line, the MCP server and the Nushell plugin are separate entry
-points, not features of the library. `charton` covers the first two and
-`nu_plugin_charton` the third; both ship as prebuilt binaries for Linux x64
-(static musl), Windows x64 and Apple Silicon, so neither needs a Rust toolchain:
+The command line and the MCP server are entry points, not features of the
+library. One `charton` binary covers both. It ships prebuilt for Linux x64
+(static musl), Windows x64 and Apple Silicon, so it needs no Rust toolchain:
 
 ```sh
 # Linux / macOS
@@ -46,11 +45,10 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/
 irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.ps1 | iex
 ```
 
-Swap `charton-cli-installer` for `nu_plugin_charton-installer` for the plugin; it
-still needs `plugin add` afterwards. The same
-[release](https://github.com/wangjiawen2013/charton/releases) carries the raw
-archives with a `.sha256` for each, and `cargo install charton-cli` /
-`cargo install nu_plugin_charton` build the same binaries from source.
+The same [release](https://github.com/wangjiawen2013/charton/releases) carries
+the raw archives with a `.sha256` for each, and `cargo install charton-cli`
+builds the same binary from source.
 
-What the binary does is [The command line](cli.md); the plugin has [its own
-chapter](../ecosystem/nushell.md).
+What the binary does is [The Command Line](cli.md). In a Nushell pipeline it is
+the same command — [Nushell](../ecosystem/nushell.md) shows the two words that
+turn a table into its input.

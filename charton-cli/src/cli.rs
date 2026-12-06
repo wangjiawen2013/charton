@@ -10,18 +10,16 @@
 //!
 //! A channel flag names a *column*: `--x`, `--y`, `--color`, `--size`, `--shape`
 //! and their siblings take a column name and become `encoding.<channel>.field` in
-//! the emitted document. A fixed value is never spelled with a channel's name: it
-//! either takes a `--mark-` name (`--mark-size 8`) or lives in the document.
+//! the emitted document. A fixed value is never spelled with a channel's name: it lives in the
+//! document's `mark` object, one level above the channels.
 //!
-//! Only the five flags a person types most take a short form, and the Nushell
-//! plugin gives the same five letters to the same five concepts: `-x`, `-y`,
-//! `-c` (= `--color`), `-o` (= `--output`), `-t` (= `--title`). Everything else is
-//! long-only, so a short flag always means one thing in either front-end.
+//! Only the five flags a person types most take a short form: `-x`, `-y`, `-c`
+//! (= `--color`), `-o` (= `--output`), `-t` (= `--title`). Everything else is
+//! long-only, so a short flag always means one thing.
 //!
 //! # Delivery
 //!
-//! Three destinations, one flag each, the same rules as the Nushell plugin (see
-//! `charton::delivery`):
+//! Three destinations, one flag each, with the rules `charton::delivery` states:
 //!
 //! - `-o FILE` saves a copy, and nothing else;
 //! - `--inline [STYLE]` draws the chart in the terminal (the default when
@@ -45,7 +43,7 @@ use clap::{Args, Parser, Subcommand};
 #[command(
     name = "charton",
     version,
-    about = "Render charts from CSV, NDJSON or stdin — no Rust toolchain needed",
+    about = "Render charts from CSV, TSV, JSON or stdin — no Rust toolchain needed",
     long_about = "Charton speaks a subset of Vega-Lite v5. `plot` is the short path \
                   from a table to a chart; `render` takes a chart document; \
                   `validate` checks a document and explains what is wrong; \
@@ -76,16 +74,16 @@ pub enum Command {
 /// Where the rows come from.
 #[derive(Debug, Args)]
 pub struct InputArg {
-    /// CSV or NDJSON file. Omit to read stdin.
+    /// CSV, TSV, JSON or GeoJSON file. Omit to read stdin.
     #[arg(value_name = "INPUT")]
     pub input: Option<PathBuf>,
 }
 
 /// Where the image goes, and how the terminal should show it.
 ///
-/// These are host concerns, not grammar: the same names and rules are used by
-/// the Nushell plugin (`charton::delivery`), so moving a command between the two
-/// front-ends keeps the canvas, density, typography and destination.
+/// These are host concerns, not grammar: `charton::delivery` resolves them, so
+/// the same command keeps its canvas, density, typography and destination
+/// whatever the entry point.
 #[derive(Debug, Args)]
 pub struct OutputArgs {
     /// Output file: .svg, .png or .pdf.
@@ -134,8 +132,8 @@ pub struct OutputArgs {
     /// `auto` follows the destination: a chart drawn in the terminal uses the
     /// terminal's background, and a saved file uses `COLORFGBG` (light when it
     /// says nothing). `dark` is the explicit choice when the background is not
-    /// detectable. This is the same flag and precedence as the Nushell plugin;
-    /// a document's own `theme` still wins unless this flag is given.
+    /// detectable. A document's own `theme` still wins unless this flag is
+    /// given.
     #[arg(long, value_name = "THEME")]
     pub theme: Option<String>,
 }
@@ -344,9 +342,9 @@ pub struct SchemaArgs {
 /// Every mark name `--mark` accepts: Vega-Lite's, then Charton's own.
 ///
 /// The canonical spelling is the document's, which is snake_case
-/// (`density_2d`); the hyphenated form Nushell spells as a subcommand
-/// (`charton density-2d`) is accepted as a hidden alias, so a person moving
-/// between the two front-ends does not have to remember which one renames.
+/// (`density_2d`); the hyphenated form (`density-2d`) is accepted as a hidden
+/// alias, so a person who has seen both spellings is never trapped by the
+/// difference.
 fn mark_names() -> clap::builder::PossibleValuesParser {
     let names = MarkType::ALL
         .iter()
@@ -371,10 +369,9 @@ mod tests {
 
     use super::Cli;
 
-    /// Exactly five flags take a short form, and they are the five the Nushell
-    /// plugin declares with the same letters. A sixth would make `-o` the
-    /// arbitrary exception again, and a letter that means something else in the
-    /// plugin is worse than no short flag at all.
+    /// Exactly five flags take a short form. A sixth would make `-o` the
+    /// arbitrary exception again, and a short letter that means two things is
+    /// worse than no short flag at all.
     #[test]
     fn only_five_flags_have_a_short_form() {
         let command = Cli::command();
@@ -408,13 +405,9 @@ mod tests {
             ]
         );
     }
-    /// `plot`'s surface is the coverage table's `plot` column, exactly: no flag
-    /// without a row, and no row without a flag.
-    ///
-    /// The table (`charton_cli::vocabulary`) is also checked against the
-    /// Nushell plugin's signatures in that crate, so this test is what keeps the
-    /// two shells honest about one vocabulary. Adding a flag here fails until it
-    /// is given a row — and saying how the plugin spells it.
+    /// `plot`'s surface is the vocabulary table, exactly: no flag without a
+    /// row, and no row without a flag. Adding a flag here fails until it is
+    /// given a row — and a document field, if it has one.
     #[test]
     fn the_plot_surface_matches_the_coverage_table() {
         let command = Cli::command();
@@ -433,7 +426,7 @@ mod tests {
             })
             .collect();
 
-        let in_table: BTreeMap<String, Option<char>> = charton_cli::vocabulary::plot_flags()
+        let in_table: BTreeMap<String, Option<char>> = charton_cli::vocabulary::flags()
             .map(|flag| (flag.name.to_owned(), flag.short))
             .collect();
 

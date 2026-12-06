@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 # `spec` turns JSON chart documents on; PNG and PDF make `-o report.pdf` work;
-# `terminal` supplies the inline encoders shared with the Nushell plugin; `geo`
+# `terminal` supplies the inline encoders and the terminal frame; `geo`
 # lets a GeoJSON input feed the geo mark.
 # The CLI is a separate crate so these never reach a library user's build.
 #

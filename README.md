@@ -84,7 +84,7 @@ Choose how you want to use Charton:
 | --- | --- | --- |
 | Rust library | Rust developers | `cargo add charton` |
 | Command line | Shell and automation | [Charton CLI](charton-cli/README.md) |
-| Nushell plugin | Nushell pipeline charts | [Nushell plugin](nu_plugin_charton/README.md) |
+| Nushell | Pipeline charts in a Nushell session | [Charton CLI](charton-cli/README.md#nushell) |
 | MCP server | AI agents | [Charton CLI](charton-cli/README.md#the-mcp-server) |
 
 The examples below draw a simple scatter plot to show each interface in use.
@@ -113,7 +113,8 @@ charton plot points.csv --mark point --x x --y y      # drawn where you are look
 ```
 
 A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
-It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. A
+It reads CSV, TSV, or JSON (an array of rows, or NDJSON) from a file or stdin —
+no Rust toolchain, Node, or Python. A
 terminal is shown the chart, using a renderer that needs nothing from the
 terminal: labels are real characters, marks are blocks and braille. `-o` writes a
 file, `--inline` draws the chart, and `--raw` writes it to stdout. `--inline STYLE`
@@ -125,20 +126,18 @@ How to install it (a prebuilt binary for Linux x64, Windows x64 and Apple Silico
 or `cargo install charton-cli`) and the full flag reference are in the
 [CLI README](charton-cli/README.md).
 
-### Nushell plugin
+### Nushell
 
 ```nu
-open points.csv | charton point -x x -y y -o scatter.svg
-open points.csv | charton point -x x -y y
+open points.csv | to json | charton plot - --mark point -x x -y y -o scatter.svg
+open points.csv | to json | charton plot - --mark point -x x -y y
 ```
 
-The first command saves an image; the second draws it in the terminal.
-
-How to install it (a prebuilt binary, or `cargo install nu_plugin_charton`), the
-`plugin add` step and the command reference are in the [plugin
-README](nu_plugin_charton/README.md); it is built against Nushell 0.117, and its
-[compatibility table](nu_plugin_charton/README.md#compatibility) says which
-release to use.
+The same binary as above; `to json` is the one step that turns a Nushell table
+into the table `charton` reads. It keeps the shell's own types — a filesize
+becomes bytes, a duration nanoseconds, a date ISO-8601 — where `to csv` writes
+their display strings. The first command saves an image, the second draws it in
+the terminal. More in [Nushell in the docs](https://wangjiawen2013.github.io/charton/ecosystem/nushell.html).
 
 ### MCP server
 

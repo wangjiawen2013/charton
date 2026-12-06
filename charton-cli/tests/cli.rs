@@ -1189,7 +1189,7 @@ fn plot_fills_the_document_field_the_coverage_table_names() {
     let input = input.to_str().expect("a utf-8 path");
 
     let mut checked = 0;
-    for flag in charton_cli::vocabulary::plot_flags() {
+    for flag in charton_cli::vocabulary::flags() {
         let (Some(sample), false) = (flag.sample, flag.document.is_empty()) else {
             continue;
         };
@@ -1495,71 +1495,39 @@ fn facet_columns_without_a_facet_is_a_usage_error() {
     assert!(stderr(&output).contains("--facet-wrap"));
 }
 
-/// A flag that exists on the other front-end is answered, not just rejected:
-/// the hint names the shell spelling, or says where the flag lives.
+/// A flag this command does not declare is refused by name, with the exit code
+/// a script branches on. There is one front end, so there is no other spelling
+/// to point at: clap's message, and `charton plot --help`, are the answer.
 #[test]
-fn a_plugin_only_flag_gets_a_hint() {
-    let scratch = Scratch::new("hint");
+fn an_undeclared_flag_is_refused_without_a_hint() {
+    let scratch = Scratch::new("undeclared");
     let input = sales(&scratch);
 
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "-x",
-            "month",
-            "-y",
-            "revenue",
-            "--layout",
-            "beeswarm",
-        ],
-    );
-    assert_eq!(code(&output), 2);
-    let message = stderr(&output);
-    assert!(
-        message.contains("`--layout` is a Nushell plugin flag"),
-        "stderr: {message}"
-    );
-
-    // A concept the shell spells differently gets the shell's spelling.
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "--mark",
-            "polygon",
-            "--geojson",
-            "world.geojson",
-        ],
-    );
-    assert_eq!(code(&output), 2);
-    assert!(
-        stderr(&output).contains("`INPUT`"),
-        "stderr: {}",
-        stderr(&output)
-    );
-
-    // A typo is not a front-end gap: clap's message is the whole answer.
-    let output = run(
-        &scratch,
-        &[
-            "plot",
-            input.to_str().unwrap(),
-            "-x",
-            "month",
-            "-y",
-            "revenue",
-            "--stak",
-        ],
-    );
-    assert_eq!(code(&output), 2);
-    assert!(
-        !stderr(&output).contains("hint:"),
-        "a typo must not get a front-end hint: {}",
-        stderr(&output)
-    );
+    for flag in ["--layout", "--geojson", "--transform", "--mark-color"] {
+        let output = run(
+            &scratch,
+            &[
+                "plot",
+                input.to_str().unwrap(),
+                "-x",
+                "month",
+                "-y",
+                "revenue",
+                flag,
+                "x",
+            ],
+        );
+        assert_eq!(code(&output), 2, "{flag} must be a usage error");
+        let message = stderr(&output);
+        assert!(
+            message.contains(flag),
+            "{flag} must be named in the error: {message}"
+        );
+        assert!(
+            !message.contains("hint:"),
+            "{flag} must not pretend another front end spells it: {message}"
+        );
+    }
 }
 
 /// A mode the vocabulary does not have is named, with the set that does.

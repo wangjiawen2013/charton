@@ -1,14 +1,14 @@
 [workspace]
-members = [".", "nu_plugin_charton", "charton-cli"]
-# Only build the core charton crate by default. The CLI and the Nushell plugin
-# are built and tested explicitly with `-p`, so a library change never waits on
-# their heavier dependency trees.
+members = [".", "charton-cli"]
+# Only build the core charton crate by default. The CLI is built and tested
+# explicitly with `-p`, so a library change never waits on its heavier dependency
+# tree.
 default-members = ["."]
 
-# Everything the three crates release together lives here, so a release bumps
-# one line instead of three. `name`, `description`, `keywords`, `categories`
-# and `documentation` stay in each crate's own `[package]` table because they
-# differ per crate.
+# Everything the two crates release together lives here, so a release bumps one
+# line instead of two. `name`, `description`, `keywords`, `categories` and
+# `documentation` stay in each crate's own `[package]` table because they differ
+# per crate.
 [workspace.package]
 version = "0.9.2"
 edition = "2024"
@@ -25,7 +25,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
-description = "A declarative plotting engine for Rust, the shell, and AI agents. Polars-friendly, with SVG/PNG/PDF export, Wasm, a CLI, a Nushell plugin, and an MCP server."
+description = "A declarative plotting engine for Rust, the shell, and AI agents. Polars-friendly, with SVG/PNG/PDF export, Wasm, a CLI, and an MCP server."
 documentation = "https://docs.rs/charton"
 readme = "README.md"
 keywords = ["plotting", "charts", "visualization", "polars", "grammar-of-graphics"]
@@ -61,8 +61,9 @@ spec = ["dep:serde", "dep:serde_json", "dep:schemars", "dep:serde_path_to_error"
 
 # Enables `charton::terminal`: PNG bytes → Kitty / iTerm2 / Sixel / truecolor
 # half-blocks. The feature is transport-only, so pair it with `png` when the
-# PNG comes from `LayeredChart::to_png`. The CLI and the Nushell plugin share
-# these encoders, so a chart looks the same however it reaches the terminal.
+# PNG comes from `LayeredChart::to_png`. The CLI, the MCP server and the inline
+# renderers all share these encoders, so a chart looks the same however it
+# reaches the terminal.
 terminal = ["dep:base64", "dep:png", "dep:icy_sixel", "dep:unicode-width"]
 
 # Enables lightweight GPU-accelerated rendering for large datasets via wgpu.
@@ -127,9 +128,9 @@ required-features = ["geo"]
 serde_json = "1.0"
 schemars = "1.2"
 
-# The CLI and the plugin are shipped as prebuilt archives attached to a GitHub
-# Release (see `dist-workspace.toml`), so the shipped build is tuned for a
-# smaller download rather than for the shortest link step.
+# The CLI is shipped as prebuilt archives attached to a GitHub Release (see
+# `dist-workspace.toml`), so the shipped build is tuned for a smaller download
+# rather than for the shortest link step.
 [profile.release]
 lto = "thin"
 codegen-units = 1

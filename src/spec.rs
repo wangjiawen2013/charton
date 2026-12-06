@@ -48,7 +48,7 @@ mod transforms;
 mod types;
 mod validate;
 
-pub use data::{inline_dataset, inline_dataset_of};
+pub use data::{InlineTable, inline_dataset, inline_dataset_of};
 pub use error::{ErrorReport, SpecError, codes};
 pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
 pub use schema::{schema, schema_json};

@@ -5,8 +5,11 @@
 //!
 //! Every struct denies unknown fields: a misspelled key is an error rather than
 //! an ignored property, which is what makes a document reviewable.
+use std::fmt;
+
 use crate::core::data::SemanticType;
 use schemars::JsonSchema;
+use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
 
 /// The schema URL this build writes into newly emitted specs.
@@ -247,7 +250,11 @@ pub struct Data {
 pub type InlineRow = std::collections::BTreeMap<String, InlineValue>;
 
 /// A scalar cell of inline data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+///
+/// The three scalars JSON has, plus null. Anything structured is rejected with a
+/// message that says so, rather than the "data did not match any variant" an
+/// untagged enum produces.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum InlineValue {
     /// JSON `null`, i.e. a missing value.
@@ -258,6 +265,82 @@ pub enum InlineValue {
     Number(f64),
     /// A string, including ISO dates.
     Text(String),
+}
+
+impl<'de> Deserialize<'de> for InlineValue {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct Cell;
+
+        impl<'de> Visitor<'de> for Cell {
+            type Value = InlineValue;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a number, a string, a boolean or null")
+            }
+
+            fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E> {
+                Ok(InlineValue::Bool(value))
+            }
+
+            fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E> {
+                Ok(InlineValue::Number(value as f64))
+            }
+
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+                Ok(InlineValue::Number(value as f64))
+            }
+
+            fn visit_f64<E>(self, value: f64) -> Result<Self::Value, E> {
+                Ok(InlineValue::Number(value))
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+                Ok(InlineValue::Text(value.to_owned()))
+            }
+
+            fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+                Ok(InlineValue::Text(value))
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(InlineValue::Null(()))
+            }
+
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(InlineValue::Null(()))
+            }
+
+            fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+            where
+                D: Deserializer<'de>,
+            {
+                InlineValue::deserialize(deserializer)
+            }
+
+            fn visit_seq<A>(self, _values: A) -> Result<Self::Value, A::Error>
+            where
+                A: de::SeqAccess<'de>,
+            {
+                Err(de::Error::custom(
+                    "a chart cell is a number, a string, a boolean or null, not a list",
+                ))
+            }
+
+            fn visit_map<A>(self, _values: A) -> Result<Self::Value, A::Error>
+            where
+                A: de::MapAccess<'de>,
+            {
+                Err(de::Error::custom(
+                    "a chart cell is a number, a string, a boolean or null, not an object",
+                ))
+            }
+        }
+
+        deserializer.deserialize_any(Cell)
+    }
 }
 
 /// How a mark is written.
@@ -433,15 +516,15 @@ pub struct ChartonExt {
 
     /// Grid size per axis for `density_2d`, in cells.
     ///
-    /// The plugin spells this `--grid-size`; `--bins` is its alias. Refused on
-    /// every other mark, because no other mark estimates a grid.
+    /// The command line spells this `--grid-size`; `--bins` is its alias.
+    /// Refused on every other mark, because no other mark estimates a grid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid_size: Option<usize>,
 
     /// Number of iso-levels for `contour`.
     ///
-    /// The plugin spells this `--levels`; `--bins` is its alias. Refused on
-    /// every other mark, because no other mark draws iso-lines.
+    /// The command line spells this `--levels`; `--bins` is its alias. Refused
+    /// on every other mark, because no other mark draws iso-lines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levels: Option<usize>,
 

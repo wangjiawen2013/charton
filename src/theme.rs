@@ -37,8 +37,8 @@ pub enum TitleFrame {
 /// never changes the structure of a chart.
 ///
 /// There is no automatic mode: a library cannot know what background it will be
-/// shown on. Callers that do know (a CLI, a GUI, the Nushell plugin) detect the
-/// environment and pick [`Light`] or [`Dark`].
+/// shown on. Callers that do know (a CLI, a GUI) detect the environment and pick
+/// [`Light`] or [`Dark`].
 ///
 /// [`Light`]: ThemeMode::Light
 /// [`Dark`]: ThemeMode::Dark
