@@ -7,8 +7,7 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "Command-line interface for charton: turn a table into a chart in one command"
-readme = "README.md"
-keywords = ["charts", "plotting", "cli", "visualization", "csv"]
+keywords = ["charts", "plotting", "cli", "terminal", "mcp"]
 categories = ["command-line-utilities", "visualization"]
 
 [[bin]]
@@ -16,30 +15,16 @@ name = "charton"
 path = "src/main.rs"
 
 [dependencies]
-# `spec` turns JSON chart documents on; PNG and PDF make `-o report.pdf` work;
-# `terminal` supplies the inline encoders and the terminal frame; `geo`
-# lets a GeoJSON input feed the geo mark.
-# The CLI is a separate crate so these never reach a library user's build.
-#
-# The requirement is the `0.9` line, not an exact patch: the workspace builds
-# this dependency from the path anyway, and a range lets a released CLI keep
-# working against a later `0.9.x` of the library instead of forcing a republish
-# for every library patch.
+# The charton library, with spec, PNG, PDF, terminal and geo support.
 charton = { path = "..", version = "0.9", features = ["spec", "png", "pdf", "terminal", "geo"] }
-# `render_spec` returns a PNG as a base64 `image` content block over MCP.
+# Base64 for MCP image responses.
 base64 = "0.22"
-# `string` lets a mark subcommand carry a runtime-built alias: `density-2d`
-# parses next to the document's `density_2d`, built by replacing the separator
-# at command-construction time.
-clap = { version = "4", features = ["derive", "string"] }
+# Command-line parsing.
+clap = { version = "4", features = ["string"] }
 csv = "1"
 schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-# Read the interactive terminal dimensions for fitting inline charts.
+# Terminal dimensions for inline charts.
 terminal_size = "0.4"
-
-[dev-dependencies]
-# Integration tests drive the real binary through CARGO_BIN_EXE_charton; no
-# extra harness is needed.

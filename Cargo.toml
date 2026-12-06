@@ -1,14 +1,9 @@
 [workspace]
 members = [".", "charton-cli"]
-# Only build the core charton crate by default. The CLI is built and tested
-# explicitly with `-p`, so a library change never waits on its heavier dependency
-# tree.
+# Build only the library unless a package is named explicitly.
 default-members = ["."]
 
-# Everything the two crates release together lives here, so a release bumps one
-# line instead of two. `name`, `description`, `keywords`, `categories` and
-# `documentation` stay in each crate's own `[package]` table because they differ
-# per crate.
+# Shared by both crates; name, description, keywords and categories stay per crate.
 [workspace.package]
 version = "0.9.2"
 edition = "2024"
@@ -28,58 +23,45 @@ authors.workspace = true
 description = "A declarative plotting engine for Rust, the shell, and AI agents. Polars-friendly, with SVG/PNG/PDF export, Wasm, a CLI, and an MCP server."
 documentation = "https://docs.rs/charton"
 readme = "README.md"
-keywords = ["plotting", "charts", "visualization", "polars", "grammar-of-graphics"]
+keywords = ["plotting", "visualization", "grammar-of-graphics", "ai", "mcp"]
 categories = ["visualization", "science", "graphics", "wasm"]
 
-# Build docs.rs with the optional-feature APIs visible (PNG/PDF/Geo/Arrow/parallel).
-# NOTE: `wgpu` is intentionally omitted — its heavy dependency tree can time out
-# the docs.rs builder, which would break the whole docs build. Add it here only
-# after a local `cargo doc --all-features` proves it builds in time.
+# Features documented on docs.rs (wgpu is omitted).
 [package.metadata.docs.rs]
 features = ["png", "pdf", "geo", "arrow", "parallel", "spec", "terminal"]
 
 [features]
 default = []
 
-# Enables multi-threaded data processing via Rayon for massive datasets.
-# NOTE: Disable this feature when targeting WebAssembly (Wasm) unless
-# using a specialized thread-pool adapter like wasm-bindgen-rayon.
+# Multi-threaded data processing (Rayon).
 parallel = ["dep:rayon"]
 
-# Enables exporting charts to PDF.
+# PDF export.
 pdf = ["dep:krilla", "dep:ab_glyph", "dep:fontdb"]
 
-# Enables high-performance raster rendering (PNG, etc.)
-raster = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
-png = ["raster"] # png is an alias of raster
+# PNG export (CPU raster).
+png = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
 
-# Enables the JSON chart spec (`charton::spec`): the Vega-Lite v5 *subset* that
-# the CLI, MCP and the playground speak. Off by default on purpose — Rust users
-# who build charts with types never pay for serde/schemars, exactly like the
-# `load_polars_df!` macro keeps polars out of the dependency graph.
+# JSON chart documents (`charton::spec`).
 spec = ["dep:serde", "dep:serde_json", "dep:schemars", "dep:serde_path_to_error"]
 
-# Enables `charton::terminal`: PNG bytes → Kitty / iTerm2 / Sixel / truecolor
-# half-blocks. The feature is transport-only, so pair it with `png` when the
-# PNG comes from `LayeredChart::to_png`. The CLI, the MCP server and the inline
-# renderers all share these encoders, so a chart looks the same however it
-# reaches the terminal.
+# Terminal renderers: Kitty, iTerm2, Sixel and truecolor half-blocks.
 terminal = ["dep:base64", "dep:png", "dep:icy_sixel", "dep:unicode-width"]
 
-# Enables lightweight GPU-accelerated rendering for large datasets via wgpu.
-wgpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster"]
+# GPU rendering (wgpu).
+wgpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster", "dep:wasm-bindgen", "dep:web-sys"]
 
-# Enable support for geographic data parsing (GeoJSON)
+# GeoJSON ingestion.
 geo = ["dep:geojson", "dep:serde_json"]
 
-# Enables universal columnar data ingestion via the Apache Arrow standard.
+# Apache Arrow ingestion.
 arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
 
 [dependencies]
 # --- Core Dependencies ---
 thiserror = "2.0"
 time = { version = "0.3", features = ["macros", "formatting"] }
-ahash = "0.8"
+ahash = { version = "0.8", default-features = false, features = ["std"] }
 csscolorparser = { version = "0.8", default-features = false, features = ["std"] }
 
 # --- Optional Dependencies ---
@@ -99,44 +81,39 @@ serde_path_to_error = { version = "0.1", optional = true }
 wgpu = { version = "29", optional = true }
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
 pollster = { version = "0.4", optional = true }
-# Terminal inline rendering. `png` is referenced with `dep:` so it does not
-# collide with the `png` *feature* above (which enables the raster backend).
+# PNG encode/decode for the terminal renderers.
 png = { version = "0.18", optional = true }
 base64 = { version = "0.22", optional = true }
 icy_sixel = { version = "0.7.0", optional = true }
-# The text renderer measures a label in character cells, so a CJK ideograph
-# occupies two of them. This is the only dependency it needs: no font, no
-# rasteriser, no image codec.
+# Terminal display width (CJK-aware).
 unicode-width = { version = "0.2", optional = true }
 
 # --- WASM32 Target Specific Dependencies ---
-# Leveraged only when targeting WebAssembly; provides full access to browser DOM and Canvas APIs without impacting desktop builds.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["CssStyleDeclaration", "HtmlCanvasElement", "CanvasRenderingContext2d"] }
+ahash = { version = "0.8", default-features = false, features = ["std", "compile-time-rng"] }
+# Browser DOM/canvas bindings for the `wgpu` path.
+wasm-bindgen = { version = "0.2", optional = true }
+web-sys = { version = "0.3", optional = true, features = ["CssStyleDeclaration", "HtmlCanvasElement", "CanvasRenderingContext2d"] }
+
+# --- Native Target Specific Dependencies ---
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ahash = { version = "0.8", default-features = false, features = ["std", "runtime-rng"] }
 
 # --- Examples ---
-# The world map reads GeoJSON through the `geo` feature, so it is built only
-# when that feature is enabled. Other examples are auto-discovered.
 [[example]]
 name = "world_map"
 required-features = ["geo"]
 
 [dev-dependencies]
-# The spec's schema test compares the generated JSON Schema against the committed
-# file, so both halves have to be callable from an integration test.
+# Used directly by the spec tests.
 serde_json = "1.0"
-schemars = "1.2"
 
-# The CLI is shipped as prebuilt archives attached to a GitHub Release (see
-# `dist-workspace.toml`), so the shipped build is tuned for a smaller download
-# rather than for the shortest link step.
+# Release profile for shipped binaries.
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = true
 
-# The profile that 'dist' will build with
+# cargo-dist build profile.
 [profile.dist]
 inherits = "release"
-lto = "thin"
