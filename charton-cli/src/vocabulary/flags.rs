@@ -313,7 +313,7 @@ pub const FLAGS: &[Flag] = &[
     Flag {
         name: "inline",
         kind: Kind::Switch,
-        note: "draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` / `inline_style` decides",
+        note: "draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` decides",
         ..Flag::BARE
     },
     Flag {

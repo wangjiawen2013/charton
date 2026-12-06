@@ -139,5 +139,5 @@ derived value, compute it upstream and put the column in the data.
 - [The command line](../getting_started/cli.md) — `plot`, `render`, `validate`,
   `schema`, and `--emit-spec`.
 - [Agents (MCP)](../getting_started/mcp.md) — the same checks, served as tools.
-- [Nushell](../ecosystem/nushell.md#chart-documents) — `charton render`
+- [The command line](../getting_started/cli.md#nushell) — `charton render`, and a Nushell pipeline
   draws the same document inside a pipeline.

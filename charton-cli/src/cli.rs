@@ -409,7 +409,7 @@ mod tests {
     /// row, and no row without a flag. Adding a flag here fails until it is
     /// given a row — and a document field, if it has one.
     #[test]
-    fn the_plot_surface_matches_the_coverage_table() {
+    fn the_plot_surface_matches_the_vocabulary_table() {
         let command = Cli::command();
         let plot = command
             .get_subcommands()

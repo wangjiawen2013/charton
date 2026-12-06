@@ -22,8 +22,8 @@
 //! front-end needs: the frame, its renderer, and the fitting helpers.
 //!
 //! The module does not decide whether the terminal *should* be drawn into: that
-//! is a delivery decision, shared by the front-ends through
-//! [`crate::delivery`]. What it does own is the part both front-ends must agree
+//! is a delivery decision, shared by every entry point through
+//! [`crate::delivery`]. What it does own is the part they must agree
 //! on — a [`Presentation`](crate::terminal::Presentation) (canvas size, raster
 //! density, typography and terminal cell size), the cell budget, the renderers
 //! and the frame — so a chart looks the same whatever drew it.

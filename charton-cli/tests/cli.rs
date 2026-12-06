@@ -194,9 +194,9 @@ fn plot_bar_uses_charton_sum_semantics_and_writes_it_down() {
     let scratch = Scratch::new("bar-sum");
     let input = scratch.write("groups.csv", GROUPS);
 
-    // The Nushell plugin's `charton bar` sums repeated x cells. The document
-    // dialect refuses to infer that, so `plot` must say it explicitly; then the
-    // emitted document renders the same chart it just drew.
+    // Charton's bar/area marks sum repeated x cells. The document dialect
+    // refuses to infer that, so `plot` must say it explicitly; then the emitted
+    // document renders the same chart it just drew.
     for mark in ["bar", "area"] {
         let spec = format!("{mark}.json");
         let plot = run(
@@ -421,8 +421,8 @@ fn plot_and_render_polar_documents_roundtrip() {
     assert!(stderr(&cartesian).contains("/encoding"));
 }
 
-/// The CLI uses the same terminal canvas and typography as the Nushell plugin:
-/// 800x600 at font scale 1.5. A pipe keeps the stable `chart.svg` default.
+/// The default canvas and typography every entry point starts from: 800x600 at
+/// font scale 1.5. A pipe keeps the stable `chart.svg` default.
 #[test]
 fn plot_uses_the_shared_terminal_presentation_by_default() {
     let scratch = Scratch::new("presentation");
@@ -498,9 +498,9 @@ fn plot_uses_the_shared_terminal_presentation_by_default() {
     );
 }
 
-/// `--theme` is the CLI's spelling of the plugin flag, with the same values and
-/// the same precedence: an explicit preset wins, a document's own theme is kept
-/// when the flag is absent, and `auto` follows the destination.
+/// `--theme` has three values and one precedence: an explicit preset wins, a
+/// document's own theme is kept when the flag is absent, and `auto` follows the
+/// destination.
 #[test]
 fn theme_is_a_presentation_flag_on_both_commands() {
     let scratch = Scratch::new("theme");
@@ -1035,8 +1035,8 @@ fn every_mark_draws_with_the_channels_the_readme_lists() {
     }
 }
 
-/// `--mark` takes the hyphenated spelling the Nushell plugin uses as a
-/// subcommand: `charton density-2d` is `--mark density-2d` here.
+/// `--mark` takes the hyphenated spelling a shell usually writes:
+/// `--mark density-2d` is `--mark density_2d`.
 #[test]
 fn mark_names_accept_the_hyphenated_spelling() {
     let scratch = Scratch::new("mark-alias");
@@ -1172,18 +1172,17 @@ fn render_and_validate_read_a_document_from_stdin() {
 }
 
 // ---------------------------------------------------------------------------
-// The vocabulary: one name, one meaning, both front-ends
+// The vocabulary: one name, one meaning, one surface
 // ---------------------------------------------------------------------------
 
-/// Every flag the shared coverage table says `plot` lowers into the document
-/// must, when given its sample value, put that value where the table says.
+/// Every flag the vocabulary table says `plot` lowers into the document must,
+/// when given its sample value, put that value where the table says.
 ///
-/// The table lives in `charton_cli::vocabulary`; the Nushell plugin checks its
-/// own signatures against the same rows. This is the half of the contract a
-/// shell can prove on its own: the flag is not decorative, and the document
-/// field it claims is the one it writes.
+/// The table lives in `charton_cli::vocabulary`. This is the half of the
+/// contract a shell can prove on its own: the flag is not decorative, and the
+/// document field it claims is the one it writes.
 #[test]
-fn plot_fills_the_document_field_the_coverage_table_names() {
+fn plot_fills_the_document_field_the_vocabulary_table_names() {
     let scratch = Scratch::new("coverage");
     let input = scratch.write("groups.csv", GROUPS);
     let input = input.to_str().expect("a utf-8 path");
@@ -1288,8 +1287,8 @@ fn stacked_and_zero_are_the_same_document() {
     assert_eq!(documents[0], documents[1], "one request, one document");
 }
 
-/// `--aggregate` takes the words the plugin takes, and overrides the sum that
-/// `bar` writes down by default.
+/// `--aggregate` takes the document's words, and overrides the sum that `bar`
+/// writes down by default.
 #[test]
 fn aggregate_overrides_the_default_bar_sum() {
     let scratch = Scratch::new("aggregate");
@@ -1330,8 +1329,8 @@ fn aggregate_overrides_the_default_bar_sum() {
 
 /// `--bins` is one name for the count every binning mark understands: the
 /// bin count for `hist`/`rect`, the grid size for `density_2d`, the iso-levels
-/// for `contour`. The document writes each to the field the plugin's explicit
-/// flag writes, so the two shells cannot disagree about what it means.
+/// for `contour`. The document writes each to its own field, so the alias and
+/// the explicit spellings cannot disagree about what it means.
 #[test]
 fn bins_is_the_count_for_every_mark_that_takes_one() {
     let scratch = Scratch::new("bins-alias");
@@ -1525,7 +1524,7 @@ fn an_undeclared_flag_is_refused_without_a_hint() {
         );
         assert!(
             !message.contains("hint:"),
-            "{flag} must not pretend another front end spells it: {message}"
+            "{flag} must not come with a hint: {message}"
         );
     }
 }

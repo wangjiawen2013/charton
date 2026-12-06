@@ -2,8 +2,8 @@
 
 > Not writing Rust? `charton plot` turns a CSV or JSON table into a chart from
 > the command line, `charton render` draws one from a
-> [chart document](../spec/index.md), and in [Nushell](../ecosystem/nushell.md)
-> the same command reads a pipeline table. Both are covered in
+> [chart document](../spec/index.md); in Nushell the same command reads a
+> pipeline table through `to json`. Both are covered in
 > [The Command Line](cli.md).
 
 Charton’s API design mirrors the declarative philosophy of the Grammar of Graphics. To balance rapid prototyping flexibility with production-grade engineering rigor, Charton offers a dual-API paradigm: a fluid, concise `chart!` macro syntax and a deterministic, explicitly managed `Chart::build` Builder API.

@@ -14,7 +14,7 @@
 //!   table — no flag without a row, no row without a flag.
 //! - `charton-cli/tests/cli.rs` drives every row that names a document field and
 //!   asserts the value lands at that pointer.
-//! - [`coverage_section`] generates the published section of
+//! - [`coverage_section`] generates the published table in
 //!   `docs/src/concepts/vocabulary.md`, and a test in this module keeps the two
 //!   equal.
 

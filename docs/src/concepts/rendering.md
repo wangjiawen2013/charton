@@ -246,7 +246,7 @@ explicit RGB values.
 
 Only one renderer puts *two* colours in a cell, and it is not this backend:
 
-| `inline_style` | Mechanism | Resolution |
+| Renderer | Mechanism | Resolution |
 |---|---|---|
 | `text` | draws the chart on the character grid | one cell for fills, 2×4 dots per cell for line art; labels are real characters |
 | `halfblock` | rasterises a PNG, then averages it down to 1×2 colours per cell behind `▀` | two colours per cell, no text |

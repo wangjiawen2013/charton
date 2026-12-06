@@ -49,6 +49,5 @@ The same [release](https://github.com/wangjiawen2013/charton/releases) carries
 the raw archives with a `.sha256` for each, and `cargo install charton-cli`
 builds the same binary from source.
 
-What the binary does is [The Command Line](cli.md). In a Nushell pipeline it is
-the same command — [Nushell](../ecosystem/nushell.md) shows the two words that
-turn a table into its input.
+What the binary does is [The Command Line](cli.md), including the one step that
+feeds it a Nushell pipeline.

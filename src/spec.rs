@@ -19,7 +19,7 @@
 //! 3. **`E_INTERNAL` is never normal.** It means a check is missing. Every
 //!    occurrence gets that check and a negative test.
 //! 4. **Transforms are pure `Dataset → Dataset` functions, and validation runs
-//!    them too** ([`transforms::apply`]). The schema after a transform is the
+//!    them too** (`transforms::apply`). The schema after a transform is the
 //!    columns of the dataset it returns; do not model it a second time.
 //! 5. **A reused Vega-Lite field keeps Vega-Lite's meaning.** A difference is
 //!    either reported or listed in `docs/src/spec/lowering-map.md`.

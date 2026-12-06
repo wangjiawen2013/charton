@@ -101,9 +101,10 @@ semantics system beside the library.
 
 The short version:
 
-- Input is CSV, TSV, JSON (an array of rows or NDJSON), GeoJSON or stdin. Column typing is per column, not
-  per cell; date strings stay categorical. A GeoJSON FeatureCollection is the
-  geometry source for a `polygon` mark under `--coord geo`.
+- Input is CSV, TSV, JSON (an array of rows, or NDJSON), GeoJSON or stdin.
+  Column typing is per column, not per cell; date strings stay categorical. A
+  GeoJSON FeatureCollection is the geometry source for a `polygon` mark under
+  `--coord geo`.
 - A document's `data.url` is a local path, resolved against the document's
   directory. Remote URLs are refused. A `.geojson` path (or a `.json`
   FeatureCollection) is loaded for a `polygon` mark under `charton.coord: geo`.
@@ -133,6 +134,30 @@ document's `theme` > `auto`. `-o` saves a file and draws nothing; `--inline`
 draws the chart, and composes with `-o`.
 
 The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
+
+## Nushell
+
+A Nushell pipeline is a table, and `charton` reads one table shape from stdin, so
+the only step is to serialize it: `to json` writes the rows as an array of
+objects, and `plot -` reads them.
+
+```nu
+ls | select name size | to json | charton plot - --mark bar -x name -y size
+open sales.csv | to json | charton plot - --mark line -x month -y revenue -o revenue.svg
+```
+
+Use `to json`, not `to csv`: `to csv` writes each cell's *display* form, so a
+filesize becomes `118.2 kB` and a date `Tue, 24 Nov 2026 22:24:51 +0800 (2 weeks
+ago)`. `118.2 kB` is text, so the column is categorical and `-y size` refuses to
+sum it; `to json` keeps the number. A date stays text either way, because JSON
+has no date type, so it sorts as ISO labels rather than as a continuous time
+axis.
+
+Output follows the CLI's rules unchanged: a terminal gets the chart inline,
+`-o` saves it, and `--raw` hands the SVG back to the pipeline
+(`… | charton plot - … --raw | save chart.svg`). A document emitted from a
+pipeline records `"url": "-"`, so it replays through one too:
+`open next.csv | to json | charton render chart.json -o next.svg`.
 
 ## Exit codes
 

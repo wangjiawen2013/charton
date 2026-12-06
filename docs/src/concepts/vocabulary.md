@@ -50,12 +50,10 @@ sixth.
 
 ### 4. A value is spelled the way the schema spells it
 
-Command names are hyphenated because that is the shell's spelling
-(`charton density-2d`). A *value* is spelled the way the document spells it —
-`"mark": "density_2d"`, `"pathGroup"`, `"log"` — because a value is data, and
-the schema is the only description of data that is checked. `--mark` also accepts
-the hyphenated form as a hidden alias, so a person who has seen both spellings is
-never trapped by the difference.
+A *value* is data, and the schema is the only description of data that is
+checked: `"mark": "density_2d"`, `"pathGroup"`, `"log"`. `--mark` also accepts the
+hyphenated form a shell usually writes (`--mark density-2d`) as a hidden alias,
+so a person who has seen both spellings is never trapped by the difference.
 
 ### 5. A value is parsed once
 
@@ -147,7 +145,7 @@ describes the medium and fills no field.
 | `--height` | value | — |  |
 | `--scale` | value | — | Raster density |
 | `--font-scale` | value | — |  |
-| `--inline` | switch | — | Draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` / `inline_style` decides |
+| `--inline` | switch | — | Draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` decides |
 | `--raw` | switch | — | The chart is written to stdout instead of drawn |
 | `--png` | switch | — | When writing to stdout, PNG bytes instead of SVG text |
 | `--force` | switch | — | Overwrite an existing output file |

@@ -137,7 +137,7 @@ The same binary as above; `to json` is the one step that turns a Nushell table
 into the table `charton` reads. It keeps the shell's own types — a filesize
 becomes bytes, a duration nanoseconds, a date ISO-8601 — where `to csv` writes
 their display strings. The first command saves an image, the second draws it in
-the terminal. More in [Nushell in the docs](https://wangjiawen2013.github.io/charton/ecosystem/nushell.html).
+the terminal. More in [Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
 
 ### MCP server
 

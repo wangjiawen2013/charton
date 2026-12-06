@@ -1,4 +1,4 @@
-//! Where a finished chart goes, decided once for both front-ends.
+//! Where a finished chart goes, decided once for every entry point.
 //!
 //! A chart has three destinations, and exactly one flag each:
 //!
@@ -15,12 +15,12 @@
 //! `-o` and `--inline` are the one pair that composes, because keeping a chart
 //! and looking at it are different wishes: `-o chart.svg --inline` does both.
 //! Everything else is a contradiction, rejected here rather than in each
-//! front-end, so the two cannot disagree about which combinations are legal or
-//! which message explains them.
+//! command, so `plot`, `render` and the MCP tool cannot disagree about which
+//! combinations are legal or which message explains them.
 //!
 //! The *renderer* is not part of this decision. It arrives here already
-//! resolved — from a front-end's `--inline STYLE`, `CHARTON_INLINE_STYLE`, or a
-//! config default — so `--inline` only says whether to use it.
+//! resolved — from `--inline STYLE` or `CHARTON_INLINE_STYLE` — so `--inline`
+//! only says whether to use it.
 //!
 //! Enabled by the same feature as [`crate::terminal`].
 
@@ -37,7 +37,7 @@ pub enum Format {
     Png,
 }
 
-/// What the command line asked for, in the front-end's own terms.
+/// What the command line asked for, in its own terms.
 #[derive(Debug, Clone, Default)]
 pub struct Request {
     /// `-o`: save a copy here.

@@ -765,60 +765,15 @@ A per-command flag still wins: `chart … --width 800` uses 800.
 
 ## Nushell
 
-Nushell treats every pipeline as a table. `charton` is the same binary there;
-one step turns a Nushell table into the table it reads:
+A Nushell pipeline is a table, and `to json` turns it into the JSON array `plot -`
+reads — one step, then the same binary and the same flags as any other shell. Use
+`to json` rather than `to csv`, which writes display strings (`118.2 kB`) that
+read as text and plot as categories.
 
 ```nu
-ls assets | select name size | to json | charton plot - --mark bar -x name -y size
-```
-
-`to json` writes the rows as an array of objects on stdout, and `plot -` reads
-them from stdin — the same path as `cat data.json | charton plot -` in bash. The
-chart is drawn in the terminal when the command's stdout is the terminal, so
-this one line is a chart; `-o chart.svg` saves it instead.
-
-Use `to json`, not `to csv`: `to csv` writes each cell's *display* form, so a
-filesize becomes `118.2 kB`, a duration `2ms`, and a date
-`Tue, 24 Nov 2026 22:24:51 +0800 (2 weeks ago)`. `118.2 kB` is text, and a text
-column is categorical, so `--mark bar -y size` would refuse to sum it. `to json`
-keeps the number, so sizes plot as sizes and durations as durations.
-
-```nu
-# A directory listing, largest file first.
-ls | select name size | sort-by size --reverse | to json
-   | charton plot - --mark bar -x name -y size
-
-# A CSV is already a table in Nushell, and `to json` re-types it.
+ls | select name size | to json | charton plot - --mark bar -x name -y size
 open sales.csv | to json | charton plot - --mark line -x month -y revenue -o revenue.svg
-
-# Colour and facets are flags, exactly as in the CLI.
-open sales.csv | to json
-   | charton plot - --mark bar -x region -y revenue -c product --facet-wrap year
-
-# Save the document the flags describe, then replay it against another table.
-# The emitted document records `"url": "-"`, so `render` reads the table from
-# stdin: the pipeline supplies the rows, the file supplies the document.
-open sales.csv | to json | charton plot - --mark bar -x region -y revenue --emit-spec chart.json
-open next-quarter.csv | to json | charton render chart.json -o next.svg
 ```
-
-A date stays text, because JSON has no date type: it becomes a categorical axis
-with ISO labels, which sort correctly even though it is not a continuous time
-axis. That is the same thing a CSV with a date column does in any shell; format
-the column first if the labels are too long:
-
-```nu
-ls | update modified { format date '%Y-%m-%d' } | to json | charton plot - …
-```
-
-`--raw` hands the SVG back to the pipeline:
-
-```nu
-ls | select name size | to json | charton plot - -x name -y size --raw | save chart.svg
-```
-
-The whole [flag vocabulary](#flags) is the CLI's — there is nothing to learn
-twice. More in [Nushell](../docs/src/ecosystem/nushell.md).
 
 ## Scripting and CI
 
@@ -912,7 +867,7 @@ no config file, no cache, no data directory. If an MCP client still points at
 
 - [The command line](../docs/src/getting_started/cli.md) — why the CLI is five commands and how a chart is built.
 - [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md) — the rule behind every flag name, and the generated table.
-- [Nushell](../docs/src/ecosystem/nushell.md) — pipelines, `to json`, documents.
+- [The command line § Nushell](../docs/src/getting_started/cli.md#nushell) — `to json`, and what it keeps.
 - [Agents (MCP)](../docs/src/getting_started/mcp.md) — the agent loop, error handling, and the sandbox.
 - [Writing a chart document](../docs/src/spec/index.md) — the document format.
 - [Field reference](../docs/src/spec/lowering-map.md) — every field.

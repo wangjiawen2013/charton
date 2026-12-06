@@ -11,9 +11,6 @@
 - [Writing a chart document](spec/index.md)
 - [Field reference: the lowering map](spec/lowering-map.md)
 
-# Shell Integration
-- [Nushell](ecosystem/nushell.md)
-
 # Concepts & Philosophy
 - [One Vocabulary Across Surfaces](concepts/vocabulary.md)
 - [The Charton Mental Model](concepts/mental_model.md)

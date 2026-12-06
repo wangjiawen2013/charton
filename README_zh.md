@@ -133,7 +133,7 @@ open points.csv | to json | charton plot - --mark point -x x -y y
 和上面是同一个二进制；`to json` 是把 Nushell 表变成 `charton` 能读的表的那一步。
 它保留 shell 自己的类型——filesize 变成字节数、duration 变成纳秒、date 变成
 ISO-8601——而 `to csv` 写的是它们的显示字符串。第一条命令保存图片，第二条直接在
-终端中显示。详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/ecosystem/nushell.html)。
+终端中显示。详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
 
 ### MCP 服务
 

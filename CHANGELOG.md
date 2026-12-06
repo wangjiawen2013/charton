@@ -192,8 +192,9 @@ predate this file.
   cannot follow (rotation, weight, wide characters, alpha) and what is
   substituted, and the `text`-versus-`halfblock` trade with the note that
   halfblock is a transport for the raster backend rather than a backend of its
-  own. The Nushell chapter is the pipeline recipe (`to json`, documents) and
-  links to the CLI chapter instead of restating it.
+  own. The Nushell section of *The Command Line* is the pipeline recipe
+  (`to json`, documents) and links to the flag reference instead of restating
+  it.
 - `RenderBackend`'s "identical output on every backend" principle is scoped to
   mean semantics, with the terminal's re-layout at cell resolution named as the
   one deliberate exception.
