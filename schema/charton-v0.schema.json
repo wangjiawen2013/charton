@@ -90,6 +90,191 @@
         }
       ]
     },
+    "AxisDef": {
+      "additionalProperties": false,
+      "description": "How one axis looks.\n\nVega-Lite's per-channel `axis` object, reduced to what this build draws. The\ntitle lives here rather than next to `field`, because that is where Vega-Lite\nputs it and an axis title is a property of the axis.",
+      "properties": {
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FormatSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tick label format."
+        },
+        "title": {
+          "description": "Axis title, when it differs from the field name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "values": {
+          "description": "Explicit tick positions, instead of the automatic fit.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BandEntry": {
+      "additionalProperties": false,
+      "description": "`{\"op\": \"band\", \"value\": \"value\", \"width\": \"density\"}`\n\nHalf a violin, a ridge, a confidence ribbon: a curve plus a width becomes a\nclosed outline. `center` names the category the band sits on, which is what\nlets a hand-written violin share a discrete axis with raw points.",
+      "properties": {
+        "as": {
+          "description": "Names for the three output columns: `[x, y, path_group]`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "band-width": {
+          "description": "Width of the band as a fraction of its slot.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "center": {
+          "description": "The categorical column the band is centred on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Draw one band per value of this column.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "$ref": "#/$defs/ChartonOp",
+          "description": "The tag. Always `band`."
+        },
+        "overlap": {
+          "description": "How far neighbouring bands may overlap.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PositionSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Offset groups side by side instead of overprinting them."
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BandScaleSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether widths are comparable across groups."
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BandSideSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which half to draw."
+        },
+        "span": {
+          "description": "Fraction of the slot the band occupies.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "split": {
+          "description": "Split the band into two halves, one per colour group.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "The column holding the position along the curve.",
+          "type": "string"
+        },
+        "width": {
+          "description": "The column holding the half-width.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "value",
+        "width"
+      ],
+      "type": "object"
+    },
+    "BandScaleSpec": {
+      "description": "How a symmetric mark's width is scaled across groups.",
+      "oneOf": [
+        {
+          "const": "global",
+          "description": "One scale for every group, so widths compare.",
+          "type": "string"
+        },
+        {
+          "const": "per-group",
+          "description": "Each group fills its own slot.",
+          "type": "string"
+        }
+      ]
+    },
+    "BandSideSpec": {
+      "description": "Which half of a symmetric mark to draw.",
+      "oneOf": [
+        {
+          "const": "both",
+          "description": "Both halves, mirrored.",
+          "type": "string"
+        },
+        {
+          "const": "left",
+          "description": "The left half only.",
+          "type": "string"
+        },
+        {
+          "const": "right",
+          "description": "The right half only.",
+          "type": "string"
+        }
+      ]
+    },
     "BinEntry": {
       "additionalProperties": false,
       "description": "`{\"bin\": true, \"field\": \"x\", \"as\": [\"bin_x\", \"bin_x_end\"]}`",
@@ -158,6 +343,20 @@
       ],
       "description": "`bin: true` or `bin: {\"maxbins\": 20}`."
     },
+    "ChannelExt": {
+      "additionalProperties": false,
+      "description": "Channel behaviour Vega-Lite has no field for.",
+      "properties": {
+        "categoryField": {
+          "description": "Draw a continuous position on a categorical axis.\n\nA violin's outline, a quantile box and a ridge all place a *continuous*\ncoordinate (a lane inside a band) on an axis whose ticks are categories.\nNaming the category column here keeps the axis discrete, labels it with\nthe real categories, and lets such a layer share the axis with raw points.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "ChartonExt": {
       "additionalProperties": false,
       "description": "Charton-only capabilities, in their own namespace.\n\nA document with a `charton` key is deliberately **not** valid Vega-Lite, so\nno other tool will silently misread it.",
@@ -173,12 +372,29 @@
           ],
           "description": "Coordinate system. Omitted means Cartesian.\n\n`polar` turns the same rows into a rose chart (`x` is the angle) or,\nwith `x` omitted and a `bar` mark, a pie/donut (`y` is the slice size).\n`geo` projects a `polygon` mark whose data came from a GeoJSON source."
         },
-        "gridSize": {
-          "description": "Grid size per axis for `density_2d`, in cells.\n\nThe plugin spells this `--grid-size`; `--bins` is its alias. Refused on\nevery other mark, because no other mark estimates a grid.",
-          "format": "uint",
-          "minimum": 0,
+        "endAngle": {
+          "description": "Angle the polar sweep ends at, in degrees.",
+          "format": "double",
           "type": [
-            "integer",
+            "number",
+            "null"
+          ]
+        },
+        "facetStrategy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FacetStrategySpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How facet panels share their scales.\n\nOmitted means every panel shares one scale per axis (`fixed`). A free\nstrategy is refused without a `facet`, because it would describe\nnothing."
+        },
+        "flip": {
+          "description": "Swap the horizontal and vertical axes.\n\nA flip is a property of the whole chart, not of one layer: every layer,\naxis and domain turns with it. A horizontal bar chart, a dumbbell or a\nhorizontal violin is the same document with `flip: true`.",
+          "type": [
+            "boolean",
             "null"
           ]
         },
@@ -190,25 +406,35 @@
             "null"
           ]
         },
-        "levels": {
-          "description": "Number of iso-levels for `contour`.\n\nThe plugin spells this `--levels`; `--bins` is its alias. Refused on\nevery other mark, because no other mark draws iso-lines.",
-          "format": "uint",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
         "mark": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ExtensionMark"
+              "$ref": "#/$defs/ExtensionMarkSpec"
             },
             {
               "type": "null"
             }
           ],
-          "description": "A mark that Vega-Lite has no name for."
+          "description": "A mark that Vega-Lite has no name for, in either spelling.\n\n`\"density\"` names the mark; `{\"type\": \"density\", \"color\": ...}` carries\nits style, exactly like the Vega-Lite `mark` object. Two namespaces, one\nshape, so a style question has one answer whichever mark it is about."
+        },
+        "params": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MarkParams"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Mark-level knobs Vega-Lite has no name for.\n\nOne typed record rather than a dozen top-level keys, so the document says\n\"this is a Charton-only parameter\" once. A parameter the chosen mark does\nnot use is refused, exactly like `z`."
+        },
+        "startAngle": {
+          "description": "Angle the first polar slice starts at, in degrees.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "z": {
           "description": "The scalar field a mark needs but no encoding channel carries.\n\nOnly `contour` uses it: iso-lines need a height, and `x`/`y` are already\nthe two grid axes. Required for `contour`, refused everywhere else.",
@@ -218,6 +444,319 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "ChartonOp": {
+      "description": "The `op` tag a Charton transform carries.",
+      "oneOf": [
+        {
+          "const": "density",
+          "description": "A one-dimensional kernel density.",
+          "type": "string"
+        },
+        {
+          "const": "density-2d",
+          "description": "A two-dimensional kernel density.",
+          "type": "string"
+        },
+        {
+          "const": "contour",
+          "description": "Iso-lines of a gridded surface.",
+          "type": "string"
+        },
+        {
+          "const": "band",
+          "description": "A ribbon of a given width around a curve.",
+          "type": "string"
+        },
+        {
+          "const": "quantile-box",
+          "description": "The inter-quartile box of a distribution.",
+          "type": "string"
+        }
+      ]
+    },
+    "ColorMapSpec": {
+      "description": "A continuous colour map.",
+      "oneOf": [
+        {
+          "const": "viridis",
+          "description": "Perceptually uniform, colour-blind safe.",
+          "type": "string"
+        },
+        {
+          "const": "inferno",
+          "description": "Perceptually uniform, dark to bright.",
+          "type": "string"
+        },
+        {
+          "const": "magma",
+          "description": "Perceptually uniform, black through purple.",
+          "type": "string"
+        },
+        {
+          "const": "plasma",
+          "description": "Perceptually uniform, purple to yellow.",
+          "type": "string"
+        },
+        {
+          "const": "cividis",
+          "description": "Perceptually uniform, colour-blind friendly.",
+          "type": "string"
+        },
+        {
+          "const": "blues",
+          "description": "Sequential blue.",
+          "type": "string"
+        },
+        {
+          "const": "greens",
+          "description": "Sequential green.",
+          "type": "string"
+        },
+        {
+          "const": "greys",
+          "description": "Sequential grey.",
+          "type": "string"
+        },
+        {
+          "const": "oranges",
+          "description": "Sequential orange.",
+          "type": "string"
+        },
+        {
+          "const": "purples",
+          "description": "Sequential purple.",
+          "type": "string"
+        },
+        {
+          "const": "reds",
+          "description": "Sequential red.",
+          "type": "string"
+        },
+        {
+          "const": "bugn",
+          "description": "Blue to green.",
+          "type": "string"
+        },
+        {
+          "const": "bupu",
+          "description": "Blue to purple.",
+          "type": "string"
+        },
+        {
+          "const": "gnbu",
+          "description": "Green to blue.",
+          "type": "string"
+        },
+        {
+          "const": "orrd",
+          "description": "Orange to red.",
+          "type": "string"
+        },
+        {
+          "const": "pubugn",
+          "description": "Purple through blue to green.",
+          "type": "string"
+        },
+        {
+          "const": "pubu",
+          "description": "Purple to blue.",
+          "type": "string"
+        },
+        {
+          "const": "pured",
+          "description": "Purple to red.",
+          "type": "string"
+        },
+        {
+          "const": "rdpu",
+          "description": "Red to purple.",
+          "type": "string"
+        },
+        {
+          "const": "ylgnbu",
+          "description": "Yellow through green to blue.",
+          "type": "string"
+        },
+        {
+          "const": "ylgn",
+          "description": "Yellow to green.",
+          "type": "string"
+        },
+        {
+          "const": "ylorbr",
+          "description": "Yellow through orange to brown.",
+          "type": "string"
+        },
+        {
+          "const": "ylorrd",
+          "description": "Yellow through orange to red.",
+          "type": "string"
+        },
+        {
+          "const": "rainbow",
+          "description": "A full-spectrum map.",
+          "type": "string"
+        },
+        {
+          "const": "jet",
+          "description": "The classic jet map.",
+          "type": "string"
+        },
+        {
+          "const": "hot",
+          "description": "Black through red to yellow.",
+          "type": "string"
+        },
+        {
+          "const": "cool",
+          "description": "Cyan to magenta.",
+          "type": "string"
+        }
+      ]
+    },
+    "Config": {
+      "additionalProperties": false,
+      "description": "Chart-wide appearance.\n\nVega-Lite's `config` object, reduced to the settings this build draws. Every\nfield is optional; a document that omits `config` keeps Charton's defaults.",
+      "properties": {
+        "background": {
+          "description": "Canvas background colour. Overrides the theme's background.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "colorMap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorMapSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Continuous colour map, for a quantitative colour channel."
+        },
+        "grid": {
+          "description": "Draw grid lines.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "labelAngle": {
+          "description": "Rotate x tick labels by this many degrees.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LegendSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the legend goes, or `\"none\"` to hide it."
+        },
+        "margins": {
+          "description": "Canvas margins as `[top, right, bottom, left]`, in pixels.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaletteSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Discrete colour palette, by name or as an explicit list."
+        },
+        "tickCount": {
+          "description": "Aim for about this many ticks on each axis.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ContourEntry": {
+      "additionalProperties": false,
+      "description": "`{\"op\": \"contour\", \"x\": \"x\", \"y\": \"y\", \"z\": \"z\"}`",
+      "properties": {
+        "as": {
+          "description": "Names for the three output columns: `[x, y, path_group]`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "level-as": {
+          "description": "Name for the level column, when the mark colours by level.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "levels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LevelsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many iso-lines, or which ones."
+        },
+        "op": {
+          "$ref": "#/$defs/ChartonOp",
+          "description": "The tag. Always `contour`."
+        },
+        "x": {
+          "description": "The horizontal column.",
+          "type": "string"
+        },
+        "y": {
+          "description": "The vertical column.",
+          "type": "string"
+        },
+        "z": {
+          "description": "The height column.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "x",
+        "y",
+        "z"
+      ],
       "type": "object"
     },
     "CoordSpec": {
@@ -291,6 +830,145 @@
           "type": "string"
         }
       ]
+    },
+    "Density2dEntry": {
+      "additionalProperties": false,
+      "description": "`{\"op\": \"density-2d\", \"x\": \"a\", \"y\": \"b\"}`",
+      "properties": {
+        "as": {
+          "description": "Names for the three output columns: `[x, y, density]`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "bandwidth": {
+          "description": "Kernel bandwidth in data units.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "grid-size": {
+          "description": "Cells per axis.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "op": {
+          "$ref": "#/$defs/ChartonOp",
+          "description": "The tag. Always `density-2d`."
+        },
+        "padding": {
+          "description": "Room added around the data range, as a fraction of it.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "x": {
+          "description": "The horizontal column.",
+          "type": "string"
+        },
+        "y": {
+          "description": "The vertical column.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "DensityEntry": {
+      "additionalProperties": false,
+      "description": "`{\"op\": \"density\", \"field\": \"score\"}`\n\nReads one continuous column and writes `<field>` and `density`. `group-by`\nestimates one curve per group, which is what makes a ridgeline or a violin a\nsingle transform rather than a loop.",
+      "properties": {
+        "as": {
+          "description": "Names for the two output columns. Defaults to `[field, \"density\"]`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "bandwidth": {
+          "description": "Kernel bandwidth in data units.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "counts": {
+          "description": "Write smoothed counts instead of a density.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cumulative": {
+          "description": "Write the cumulative density instead.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "field": {
+          "description": "The continuous column to estimate.",
+          "type": "string"
+        },
+        "group-by": {
+          "description": "Estimate one curve per combination of these columns.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kernel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KernelSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kernel."
+        },
+        "op": {
+          "$ref": "#/$defs/ChartonOp",
+          "description": "The tag. Always `density`."
+        },
+        "trim": {
+          "description": "Trim the curve to the observed range.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "field"
+      ],
+      "type": "object"
     },
     "DomainSpec": {
       "anyOf": [
@@ -409,8 +1087,28 @@
       },
       "type": "object"
     },
+    "ExpandSpec": {
+      "anyOf": [
+        {
+          "description": "A fraction of the data range, applied to both ends.",
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "description": "Explicit room in data units, `[low, high]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      ],
+      "description": "Extra room around a scale's data range."
+    },
     "ExtensionMark": {
-      "description": "Marks that exist only in Charton.",
+      "description": "Marks that exist only in Charton.\n\nA mark is a *visual primitive*, not a chart recipe: `beeswarm` is\n`point` under a placement strategy ([`MarkParams::layout`]) and a quantile box\nis a `polygon` under the `quantile-box` transform, so neither is a mark.\nEverything a reader would call a chart type is a composition of these.",
       "oneOf": [
         {
           "const": "polygon",
@@ -443,21 +1141,109 @@
           "type": "string"
         },
         {
-          "const": "beeswarm",
-          "description": "Points displaced to avoid overlap.",
-          "type": "string"
-        },
-        {
           "const": "hist",
           "description": "A histogram on a continuous position.",
           "type": "string"
-        },
-        {
-          "const": "quantile_box",
-          "description": "The quantile box used by the composite `boxplot` mark, on its own.",
-          "type": "string"
         }
       ]
+    },
+    "ExtensionMarkDef": {
+      "additionalProperties": false,
+      "description": "The object form of a Charton-only mark.\n\nThe same properties as [`MarkDef`], because a fixed colour is a fixed colour\nwhichever namespace the mark lives in.",
+      "properties": {
+        "color": {
+          "description": "Fixed fill/stroke colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interpolate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InterpolateSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a line joins its points."
+        },
+        "opacity": {
+          "description": "Fixed opacity in `0.0..=1.0`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShapeSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Fixed symbol shape."
+        },
+        "size": {
+          "description": "Fixed mark size.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stroke": {
+          "description": "Outline colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strokeDash": {
+          "description": "Outline dash pattern.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "strokeWidth": {
+          "description": "Outline width in device pixels.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "type": {
+          "$ref": "#/$defs/ExtensionMark",
+          "description": "Which mark to draw."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "ExtensionMarkSpec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExtensionMark",
+          "description": "`\"charton\": {\"mark\": \"density\"}`"
+        },
+        {
+          "$ref": "#/$defs/ExtensionMarkDef",
+          "description": "`\"charton\": {\"mark\": {\"type\": \"density\", \"opacity\": 0.5}}`"
+        }
+      ],
+      "description": "How a Charton-only mark is written."
     },
     "FacetDef": {
       "additionalProperties": false,
@@ -496,6 +1282,31 @@
       },
       "type": "object"
     },
+    "FacetStrategySpec": {
+      "description": "How facet panels share their scales.\n\nVega-Lite expresses this with `resolve.scale`; Charton keeps the one knob a\nchart needs and writes it under `charton`, where its own fields live.",
+      "oneOf": [
+        {
+          "const": "fixed",
+          "description": "Every panel uses the same scales.",
+          "type": "string"
+        },
+        {
+          "const": "free",
+          "description": "Each panel fits its own data on both axes.",
+          "type": "string"
+        },
+        {
+          "const": "free-x",
+          "description": "Each panel fits its own x range; y is shared.",
+          "type": "string"
+        },
+        {
+          "const": "free-y",
+          "description": "Each panel fits its own y range; x is shared.",
+          "type": "string"
+        }
+      ]
+    },
     "FieldDef": {
       "additionalProperties": false,
       "description": "One channel's field reference.",
@@ -511,6 +1322,17 @@
           ],
           "description": "Summarise the field before encoding it."
         },
+        "axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AxisDef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Axis appearance, for a channel that has an axis."
+        },
         "bin": {
           "anyOf": [
             {
@@ -521,6 +1343,17 @@
             }
           ],
           "description": "Bin the field before encoding it."
+        },
+        "charton": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelExt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Charton-only channel behaviour."
         },
         "field": {
           "description": "Column name in the dataset.",
@@ -547,13 +1380,6 @@
             }
           ],
           "description": "Stack this channel across the colour dimension."
-        },
-        "title": {
-          "description": "Axis or legend title, when it differs from the field name.",
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "type": {
           "anyOf": [
@@ -676,6 +1502,58 @@
       ],
       "type": "object"
     },
+    "FormatSpec": {
+      "additionalProperties": false,
+      "description": "A tick label format.\n\nA plain value, not a closure: a document describes a chart, and a formatter is\na function. The three shorthands (`compact`, `percent`, `thousands`) cover the\ncommon requests; the fields cover the rest.",
+      "properties": {
+        "compact": {
+          "description": "Shorten large magnitudes (`2M`, `3k`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "multiplier": {
+          "description": "Multiply before formatting, converting a data unit into a display unit.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "precision": {
+          "description": "Fixed number of decimal places.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "prefix": {
+          "description": "Text before the number, e.g. `\"$\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "suffix": {
+          "description": "Text after the number, e.g. `\"%\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thousands": {
+          "description": "Insert this character every three digits, e.g. `\",\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "InlineValue": {
       "anyOf": [
         {
@@ -696,7 +1574,138 @@
           "type": "string"
         }
       ],
-      "description": "A scalar cell of inline data."
+      "description": "A scalar cell of inline data.\n\nThe three scalars JSON has, plus null. Anything structured is rejected with a\nmessage that says so, rather than the \"data did not match any variant\" an\nuntagged enum produces."
+    },
+    "InterpolateSpec": {
+      "description": "How a line joins its points.",
+      "oneOf": [
+        {
+          "const": "linear",
+          "description": "Straight segments, the default.",
+          "type": "string"
+        },
+        {
+          "const": "step",
+          "description": "Hold each value until the next point (an ECDF).",
+          "type": "string"
+        },
+        {
+          "const": "step-before",
+          "description": "Jump to the next value before it is reached.",
+          "type": "string"
+        }
+      ]
+    },
+    "KernelSpec": {
+      "description": "A kernel for kernel-density estimation.",
+      "oneOf": [
+        {
+          "const": "normal",
+          "description": "The Gaussian kernel.",
+          "type": "string"
+        },
+        {
+          "const": "epanechnikov",
+          "description": "The Epanechnikov kernel.",
+          "type": "string"
+        },
+        {
+          "const": "uniform",
+          "description": "A box kernel.",
+          "type": "string"
+        }
+      ]
+    },
+    "LegendDef": {
+      "additionalProperties": false,
+      "description": "A legend with its own label format.",
+      "properties": {
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FormatSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the entries' values are written."
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LegendPositionSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where it goes; the default is `right`."
+        }
+      },
+      "type": "object"
+    },
+    "LegendPositionSpec": {
+      "description": "A legend position.",
+      "oneOf": [
+        {
+          "const": "top",
+          "description": "Above the panels.",
+          "type": "string"
+        },
+        {
+          "const": "bottom",
+          "description": "Below the panels.",
+          "type": "string"
+        },
+        {
+          "const": "left",
+          "description": "Left of the panels.",
+          "type": "string"
+        },
+        {
+          "const": "right",
+          "description": "Right of the panels, the default.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "No legend at all.",
+          "type": "string"
+        }
+      ]
+    },
+    "LegendSpec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LegendPositionSpec",
+          "description": "`\"left\" | \"right\" | \"top\" | \"bottom\" | \"none\"`."
+        },
+        {
+          "$ref": "#/$defs/LegendDef",
+          "description": "A record, when the legend's labels need their own format."
+        }
+      ],
+      "description": "Where the legend goes."
+    },
+    "LevelsSpec": {
+      "anyOf": [
+        {
+          "description": "A count; the levels are chosen from the data.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "Explicit level values.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "A contour's iso-lines: how many, or which ones."
     },
     "Mark": {
       "anyOf": [
@@ -713,7 +1722,7 @@
     },
     "MarkDef": {
       "additionalProperties": false,
-      "description": "The object form of a mark.",
+      "description": "The object form of a mark.\n\nThese are Vega-Lite v5's mark properties, with Vega-Lite's meaning. A knob\nVega-Lite has no name for is a Charton parameter and lives in\n[`ChartonExt::params`], so a document never invents a property next to a\nstandard one.",
       "properties": {
         "color": {
           "description": "Fixed fill/stroke colour, e.g. `\"#4c78a8\"` or `\"steelblue\"`.",
@@ -721,6 +1730,17 @@
             "string",
             "null"
           ]
+        },
+        "interpolate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InterpolateSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a line joins its points."
         },
         "opacity": {
           "description": "Fixed opacity in `0.0..=1.0`. A property here, not an encoding channel.",
@@ -730,8 +1750,45 @@
             "null"
           ]
         },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShapeSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Fixed symbol shape. A *fixed* shape is a property; which shape each row\ngets is the `shape` encoding channel."
+        },
         "size": {
           "description": "Fixed mark size: radius for points, width for bars, stroke width for lines.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stroke": {
+          "description": "Outline colour, for the marks that draw an outline.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strokeDash": {
+          "description": "Outline dash pattern: `[dash, gap]` in device pixels, `[]` for solid.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "strokeWidth": {
+          "description": "Outline width in device pixels.",
           "format": "double",
           "type": [
             "number",
@@ -746,6 +1803,248 @@
       "required": [
         "type"
       ],
+      "type": "object"
+    },
+    "MarkParams": {
+      "additionalProperties": false,
+      "description": "Mark-level knobs that Vega-Lite has no property for.\n\nEvery field is optional and every mark reads only the ones it draws with:\n`layout` places symbols, `bandwidth` smooths a density, `capLength` sizes an\nerror bar's caps. [`crate::spec::validate`] refuses a parameter on a mark\nthat would ignore it, so a typo in `params` can never be silently accepted.",
+      "properties": {
+        "anchor": {
+          "description": "Text anchor: `start`, `middle` or `end`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bandSize": {
+          "description": "Tick length in device pixels.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "bandwidth": {
+          "description": "Kernel bandwidth in data units, for `density` and `violin`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "capLength": {
+          "description": "Error bar cap length in device pixels.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cellPadding": {
+          "description": "Heatmap cell padding in device pixels; negative opens a gap.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "center": {
+          "description": "Draw the error bar's centre mark.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "counts": {
+          "description": "Smoothed counts instead of a density.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cumulative": {
+          "description": "Cumulative density instead of a density.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "gridSize": {
+          "description": "Cells per axis for `density_2d`.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "italic": {
+          "description": "Italic text.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kernel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KernelSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Kernel: `normal`, `epanechnikov` or `uniform`."
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PointLayoutSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where symbols go when they would overlap: `standard`, `jitter`,\n`beeswarm` or `quasirandom`."
+        },
+        "levels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LevelsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Iso-lines for `contour`: a count, or explicit values."
+        },
+        "loess": {
+          "description": "Smooth a line with LOESS.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "loessBandwidth": {
+          "description": "LOESS bandwidth, `0.0..=1.0`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "markWidth": {
+          "description": "Band width as a fraction of the available slot, `0.0..=1.0`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "normalize": {
+          "description": "Turn counts into proportions before drawing.\n\nRead by `bar` and `hist`: a histogram normalises its counts so the bars\nsum to one; a bar chart normalises each x cell across its colour series.\nStacking is a separate request (`encoding.y.stack`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "outlierColor": {
+          "description": "Outlier point colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outlierSize": {
+          "description": "Outlier point size.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "outliers": {
+          "description": "Draw a boxplot's outlier points.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "overlap": {
+          "description": "How far neighbouring violins may overlap.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "quasirandom": {
+          "description": "How a quasirandom layout pairs rows: `tukey` or `pseudorandom`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BandScaleSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a violin's width is scaled: `global` or `per-category`."
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BandSideSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which half of a violin to draw: `left`, `right` or `both`."
+        },
+        "spacing": {
+          "description": "Extra space between side-by-side marks, in device pixels.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "span": {
+          "description": "Fraction of the slot a violin occupies.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "split": {
+          "description": "Split a violin into two halves, one per colour group.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "trim": {
+          "description": "Trim the curve to the observed range.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "weight": {
+          "description": "Text weight: `normal`, `bold`, or `100`..`900`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "MarkType": {
@@ -803,6 +2102,187 @@
         }
       ]
     },
+    "PaletteName": {
+      "description": "The built-in categorical palettes.",
+      "oneOf": [
+        {
+          "const": "tab10",
+          "description": "Ten colour-blind-friendly hues.",
+          "type": "string"
+        },
+        {
+          "const": "tab20",
+          "description": "Twenty hues.",
+          "type": "string"
+        },
+        {
+          "const": "set1",
+          "description": "Strong qualitative colours.",
+          "type": "string"
+        },
+        {
+          "const": "set2",
+          "description": "Muted qualitative colours.",
+          "type": "string"
+        },
+        {
+          "const": "set3",
+          "description": "Pastel qualitative colours.",
+          "type": "string"
+        },
+        {
+          "const": "pastel1",
+          "description": "Light pastels.",
+          "type": "string"
+        },
+        {
+          "const": "pastel2",
+          "description": "Darker pastels.",
+          "type": "string"
+        },
+        {
+          "const": "dark2",
+          "description": "Dark qualitative colours.",
+          "type": "string"
+        },
+        {
+          "const": "accent",
+          "description": "Accent colours.",
+          "type": "string"
+        }
+      ]
+    },
+    "PaletteSpec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PaletteName",
+          "description": "A built-in palette name."
+        },
+        {
+          "description": "Explicit colours, in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Which palette a chart draws its categories with."
+    },
+    "PointLayoutSpec": {
+      "description": "Where overlapping symbols are placed.",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "No displacement: the rows sit where the data says.",
+          "type": "string"
+        },
+        {
+          "const": "jitter",
+          "description": "A small deterministic offset, so overlapping symbols stay countable.",
+          "type": "string"
+        },
+        {
+          "const": "beeswarm",
+          "description": "Displace along one axis until the symbol finds empty space.",
+          "type": "string"
+        },
+        {
+          "const": "quasirandom",
+          "description": "A space-filling arrangement for dense clouds.",
+          "type": "string"
+        }
+      ]
+    },
+    "PositionSpec": {
+      "description": "Group placement for overlapping marks.",
+      "oneOf": [
+        {
+          "const": "dodge",
+          "description": "Side by side, one slot per group.",
+          "type": "string"
+        }
+      ]
+    },
+    "QuantileBoxEntry": {
+      "additionalProperties": false,
+      "description": "`{\"op\": \"quantile-box\", \"value\": \"score\"}`",
+      "properties": {
+        "as": {
+          "description": "Names for the three output columns: `[x, y, path_group]`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "box-width": {
+          "description": "Width of the drawn box, before the slot is considered.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "category": {
+          "description": "The categorical column the box sits on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Draw one box per value of this column.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "$ref": "#/$defs/ChartonOp",
+          "description": "The tag. Always `quantile-box`."
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PositionSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Offset groups side by side instead of overprinting them."
+        },
+        "span": {
+          "description": "Fraction of the slot the box occupies.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "The continuous column whose quartiles are drawn.",
+          "type": "string"
+        },
+        "width": {
+          "description": "Box width as a fraction of its slot.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "value"
+      ],
+      "type": "object"
+    },
     "ScaleDef": {
       "additionalProperties": false,
       "description": "Scale configuration for one channel.",
@@ -817,6 +2297,17 @@
             }
           ],
           "description": "Explicit domain, as two numbers or a list of categories."
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpandSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Padding beyond the data range: a fraction of the range, or explicit\n`[low, high]` in data units."
         },
         "reverse": {
           "description": "Flip the axis direction.",
@@ -882,6 +2373,51 @@
         {
           "const": "utc",
           "description": "Time, in UTC.",
+          "type": "string"
+        }
+      ]
+    },
+    "ShapeSpec": {
+      "description": "A fixed symbol shape.",
+      "oneOf": [
+        {
+          "const": "circle",
+          "description": "A circle.",
+          "type": "string"
+        },
+        {
+          "const": "square",
+          "description": "A square.",
+          "type": "string"
+        },
+        {
+          "const": "triangle",
+          "description": "A triangle.",
+          "type": "string"
+        },
+        {
+          "const": "star",
+          "description": "A five-pointed star.",
+          "type": "string"
+        },
+        {
+          "const": "diamond",
+          "description": "A diamond.",
+          "type": "string"
+        },
+        {
+          "const": "pentagon",
+          "description": "A pentagon.",
+          "type": "string"
+        },
+        {
+          "const": "hexagon",
+          "description": "A hexagon.",
+          "type": "string"
+        },
+        {
+          "const": "octagon",
+          "description": "An octagon.",
           "type": "string"
         }
       ]
@@ -960,9 +2496,29 @@
         {
           "$ref": "#/$defs/WindowEntry",
           "description": "Add a column computed from each row's position in its group."
+        },
+        {
+          "$ref": "#/$defs/DensityEntry",
+          "description": "Estimate a one-dimensional density."
+        },
+        {
+          "$ref": "#/$defs/Density2dEntry",
+          "description": "Estimate a density on a two-dimensional grid."
+        },
+        {
+          "$ref": "#/$defs/ContourEntry",
+          "description": "Trace iso-lines of a gridded surface."
+        },
+        {
+          "$ref": "#/$defs/BandEntry",
+          "description": "Turn a curve into a ribbon of a given width."
+        },
+        {
+          "$ref": "#/$defs/QuantileBoxEntry",
+          "description": "Draw the inter-quartile box of a distribution."
         }
       ],
-      "description": "One entry of the `transform` array.\n\nA sum type, not a bag of optional fields: an entry is exactly one transform,\nand the type says so. Deserialisation is hand-written so that a transform\nCharton recognises but cannot run is reported as *unsupported* rather than as\nan unknown field — the two mean very different things to whoever is fixing\nthe document."
+      "description": "One entry of the `transform` array.\n\nTwo spellings, one array, one order:\n\n- the **Vega-Lite** five keep Vega-Lite's shape (`{\"filter\": {...}}`);\n- the **Charton** five carry an `op` tag (`{\"op\": \"density\", ...}`), because\n  Vega-Lite has no name for them and a document that uses one is deliberately\n  not a Vega-Lite document.\n\nOrder is meaning either way: a density before a band is a ridge, a band\nbefore a density renders nothing useful."
     },
     "WindowEntry": {
       "additionalProperties": false,
@@ -1083,6 +2639,17 @@
       ],
       "description": "Charton extensions, always explicit and always namespaced."
     },
+    "config": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Config"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Chart-wide appearance: palette, legend, grid, background, margins.\n\nEverything that changes how the *whole canvas* looks lives here, so a\ndocument is reproducible without the command line that wrote it. The\ncanvas itself (pixel size, raster density, font scale) stays with the\nentry point: a document describes a chart, not a screen."
+    },
     "data": {
       "anyOf": [
         {
@@ -1103,8 +2670,7 @@
     },
     "encoding": {
       "$ref": "#/$defs/Encoding",
-      "default": {},
-      "description": "Which field goes where. Defaulted so `--emit-spec` can omit it."
+      "description": "Which field goes where. Omitted when empty, so a layer that inherits\nevery channel stays one line."
     },
     "facet": {
       "anyOf": [

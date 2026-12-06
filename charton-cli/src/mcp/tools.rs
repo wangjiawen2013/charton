@@ -122,6 +122,14 @@ static TOOLS: &[Tool] = &[
         call: list_marks,
     },
     Tool {
+        name: "list_transforms",
+        description: "Every transform a document's `transform` array may hold: its name, its \
+                      namespace, the keys it requires and the keys it accepts. Vega-Lite's five \
+                      keep their Vega-Lite shape; Charton's five carry an `op` tag.",
+        schema: empty_schema,
+        call: list_transforms,
+    },
+    Tool {
         name: "list_themes",
         description: "The built-in themes a chart document may name in its `theme` field.",
         schema: empty_schema,
@@ -280,6 +288,22 @@ fn list_marks(_call: Call<'_>) -> Outcome {
     }
 
     Outcome::json(&json!({ "marks": marks }))
+}
+
+fn list_transforms(_call: Call<'_>) -> Outcome {
+    let transforms: Vec<Value> = charton::spec::TRANSFORM_CATALOGUE
+        .iter()
+        .map(|entry| {
+            json!({
+                "name": entry.name,
+                "namespace": entry.namespace,
+                "required": entry.required,
+                "optional": entry.optional,
+                "description": entry.description,
+            })
+        })
+        .collect();
+    Outcome::json(&json!({ "field": "transform", "transforms": transforms }))
 }
 
 fn list_themes(_call: Call<'_>) -> Outcome {

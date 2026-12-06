@@ -13,9 +13,7 @@ mod sandbox;
 use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 
-use clap::Parser;
-
-use crate::cli::{Cli, Command};
+use crate::cli::Invocation;
 use crate::errors::CliError;
 use crate::exit::Exit;
 
@@ -41,12 +39,12 @@ fn main() -> ExitCode {
         return Exit::Usage.code();
     }
 
-    let cli = match Cli::try_parse() {
-        Ok(cli) => cli,
+    let invocation = match cli::parse() {
+        Ok(invocation) => invocation,
         Err(error) => return usage(error),
     };
 
-    match std::panic::catch_unwind(AssertUnwindSafe(|| run(cli))) {
+    match std::panic::catch_unwind(AssertUnwindSafe(|| run(invocation))) {
         Ok(Ok(())) => Exit::Success.code(),
         Ok(Err(error)) => {
             error.print();
@@ -63,12 +61,14 @@ fn usage(error: clap::Error) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(2))
 }
 
-fn run(cli: Cli) -> Result<(), CliError> {
-    match cli.command {
-        Command::Plot(args) => commands::plot::run(*args),
-        Command::Render(args) => commands::render::run(args),
-        Command::Validate(args) => commands::validate::run(args),
-        Command::Schema(args) => commands::schema::run(args),
-        Command::Mcp(args) => commands::mcp::run(*args),
+fn run(invocation: Invocation) -> Result<(), CliError> {
+    match invocation {
+        Invocation::Mark(args) => commands::mark::run(*args),
+        Invocation::Recipe(args) => commands::recipe::run(*args),
+        Invocation::RecipeList => commands::recipe::list(),
+        Invocation::Render(args) => commands::render::run(args),
+        Invocation::Validate(args) => commands::validate::run(args),
+        Invocation::Schema(args) => commands::schema::run(args),
+        Invocation::Mcp(args) => commands::mcp::run(args),
     }
 }

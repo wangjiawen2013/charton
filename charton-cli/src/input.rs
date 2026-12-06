@@ -21,8 +21,8 @@
 //! - **GeoJSON** (`.geojson`): geometry, not a table, and loaded as polygons.
 //!
 //! The format comes from the extension, or from the first non-space character
-//! when reading stdin, so `cat sales.csv | charton plot -` and
-//! `ls | to json | charton plot -` both work without a file name.
+//! when reading stdin, so `cat sales.csv | charton bar -` and
+//! `ls | to json | charton bar -` both work without a file name.
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
@@ -118,7 +118,7 @@ pub fn read_text(path: &Path) -> Result<String, CliError> {
 /// Read a chart document from a path, or from stdin when the path is `-`.
 ///
 /// `-` means stdin everywhere in this command line, so `render` and `validate`
-/// take a document the same way `plot` takes a table. A document read from a
+/// take a document the same way a mark command takes a table. A document read from a
 /// pipe carries its own data or names it relative to the working directory.
 ///
 /// # Errors

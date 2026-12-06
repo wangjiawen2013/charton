@@ -70,6 +70,11 @@ pub(super) fn structural(err: &serde_path_to_error::Error<serde_json::Error>) ->
     }
 
     // Marks are hand-deserialised, so this message is ours and can be trusted.
+    if let Some(name) = quoted_after(&message, "unknown Charton mark ") {
+        let error = SpecError::new(codes::UNKNOWN_MARK, &at, format!("Unknown mark `{name}`"))
+            .with_expected(ExtensionMark::ALL.iter().map(|mark| mark.as_str()));
+        return with_suggestion(error, &name);
+    }
     if let Some(name) = quoted_after(&message, "unknown mark ") {
         let error = SpecError::new(codes::UNKNOWN_MARK, &at, format!("Unknown mark `{name}`"))
             .with_expected(MarkType::ALL.iter().map(|mark| mark.as_str()));

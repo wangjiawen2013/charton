@@ -13,8 +13,9 @@ use crate::error::ChartonError;
 use crate::spec::error::{SpecError, codes, preview_columns};
 use crate::spec::types::semantic_name;
 use crate::spec::types::{
-    AggregateEntry, BinEntry, BinSpec, FilterExpr, FilterValue, FoldEntry, Spec, Transform,
-    WindowEntry,
+    AggregateEntry, BandEntry, BandScaleSpec, BandSideSpec, BinEntry, BinSpec, ContourEntry,
+    Density2dEntry, DensityEntry, FilterExpr, FilterValue, FoldEntry, KernelSpec, LevelsSpec,
+    PositionSpec, QuantileBoxEntry, Transform, WindowEntry,
 };
 use crate::transform::aggregate_transform::{Aggregate, AggregateField};
 use crate::transform::bin_transform::Bin;
@@ -27,9 +28,9 @@ use crate::transform::window_transform::{WindowFieldDef, WindowTransform};
 /// Stops at the first failure: a later step reads what an earlier one produced,
 /// so continuing after a broken step would report consequences instead of
 /// causes.
-pub(crate) fn apply(spec: &Spec, data: &Dataset) -> Result<Dataset, Vec<SpecError>> {
+pub(crate) fn apply(transforms: &[Transform], data: &Dataset) -> Result<Dataset, Vec<SpecError>> {
     let mut current = data.clone();
-    for (index, transform) in spec.transform.iter().enumerate() {
+    for (index, transform) in transforms.iter().enumerate() {
         current = match step(transform, &current, index) {
             Ok(next) => next,
             Err(error) => return Err(vec![error]),
@@ -45,6 +46,11 @@ fn step(transform: &Transform, data: &Dataset, index: usize) -> Result<Dataset, 
         Transform::Aggregate(entry) => aggregate_step(entry, data, index),
         Transform::Bin(entry) => bin_step(entry, data, index),
         Transform::Window(entry) => window_step(entry, data, index),
+        Transform::Density(entry) => density_step(entry, data, index),
+        Transform::Density2d(entry) => density_2d_step(entry, data, index),
+        Transform::Contour(entry) => contour_step(entry, data, index),
+        Transform::Band(entry) => band_step(entry, data, index),
+        Transform::QuantileBox(entry) => quantile_box_step(entry, data, index),
     }
 }
 
@@ -371,6 +377,210 @@ fn window_step(entry: &WindowEntry, data: &Dataset, index: usize) -> Result<Data
 }
 
 // ---------------------------------------------------------------------------
+// Charton transforms
+// ---------------------------------------------------------------------------
+//
+// These five are the core's own statistics, exposed to a document. Each one is a
+// pure `Dataset -> Dataset` function, so a document's transform chain and the
+// core's builder do exactly the same arithmetic. A mark that runs the same
+// statistic (`violin`, `density`, `hist`) is a shortcut, not a second
+// implementation.
+
+/// The core chart a transform is applied to.
+///
+/// The core's transforms are methods on a chart because a Rust user chains them
+/// with marks. A document needs only the table they return, so the chart is built
+/// and immediately unwrapped.
+fn chart(data: &Dataset) -> Result<crate::chart::Chart<crate::mark::no_mark::NoMark>, SpecError> {
+    crate::chart::Chart::build(data.clone()).map_err(|error| internal_transform(0, error))
+}
+
+const fn bandwidth(value: f64) -> crate::transform::density_transform::BandwidthType {
+    crate::transform::density_transform::BandwidthType::Fixed(value)
+}
+
+const fn kernel(kernel: KernelSpec) -> crate::transform::density_transform::KernelType {
+    use crate::transform::density_transform::KernelType;
+
+    match kernel {
+        KernelSpec::Normal => KernelType::Normal,
+        KernelSpec::Epanechnikov => KernelType::Epanechnikov,
+        KernelSpec::Uniform => KernelType::Uniform,
+    }
+}
+
+fn density_step(entry: &DensityEntry, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
+    let params = density_params(entry, index)?;
+    let chart = chart(data)?;
+    let chart = chart
+        .transform_density(params)
+        .map_err(|error| internal(index, error))?;
+    Ok(chart.data)
+}
+
+fn density_params(
+    entry: &DensityEntry,
+    index: usize,
+) -> Result<crate::transform::density_transform::DensityTransform, SpecError> {
+    let mut params = crate::transform::density_transform::DensityTransform::new(&entry.field);
+    if let Some([value, density]) = entry.as_names.as_ref() {
+        params = params.with_as(value, density);
+    }
+    if !entry.groupby.is_empty() {
+        params = params.with_groupbys(entry.groupby.clone());
+    }
+    if let Some(width) = entry.bandwidth {
+        params = params.with_bandwidth(bandwidth(width));
+    }
+    if let Some(kernel_type) = entry.kernel {
+        params = params.with_kernel(kernel(kernel_type));
+    }
+    if let Some(cumulative) = entry.cumulative {
+        params = params.with_cumulative(cumulative);
+    }
+    if let Some(counts) = entry.counts {
+        params = params.with_counts(counts);
+    }
+    if let Some(trim) = entry.trim {
+        params = params.with_trim(trim);
+    }
+    let _ = index;
+    Ok(params)
+}
+
+fn density_2d_step(
+    entry: &Density2dEntry,
+    data: &Dataset,
+    index: usize,
+) -> Result<Dataset, SpecError> {
+    let mut params =
+        crate::transform::density_2d_transform::Density2DTransform::new(&entry.x, &entry.y);
+    if let Some([x, y, density]) = entry.as_names.as_ref() {
+        params = params.with_as(x, y, density);
+    }
+    if let Some(grid) = entry.grid_size {
+        params = params.with_grid_size(grid);
+    }
+    if let Some(width) = entry.bandwidth {
+        params = params.with_bandwidth(bandwidth(width));
+    }
+    if let Some(padding) = entry.padding {
+        params = params.with_padding(padding);
+    }
+
+    let chart = chart(data)?;
+    let chart = chart
+        .transform_density_2d(params)
+        .map_err(|error| internal(index, error))?;
+    Ok(chart.data)
+}
+
+fn contour_step(entry: &ContourEntry, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
+    let mut params =
+        crate::transform::contour_transform::ContourTransform::new(&entry.x, &entry.y, &entry.z);
+    if let Some([x, y, path_group]) = entry.as_names.as_ref() {
+        params = params.with_as(x, y, path_group);
+    }
+    if let Some(level_as) = entry.level_as.as_ref() {
+        params = params.with_level_as(level_as);
+    }
+    match entry.levels.as_ref() {
+        Some(LevelsSpec::Count(count)) => params = params.with_levels(*count),
+        Some(LevelsSpec::Values(values)) => params = params.with_levels_values(values.clone()),
+        None => {}
+    }
+
+    let chart = chart(data)?;
+    let chart = chart
+        .transform_contour(params)
+        .map_err(|error| internal(index, error))?;
+    Ok(chart.data)
+}
+
+fn band_step(entry: &BandEntry, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
+    let mut params =
+        crate::transform::band_transform::BandTransform::new(&entry.value, &entry.width);
+    if let Some([x, y, path_group]) = entry.as_names.as_ref() {
+        params = params.with_as(x, y, path_group);
+    }
+    if let Some(center) = entry.center.as_ref() {
+        params = params.with_center(center);
+    }
+    if let Some(group) = entry.group.as_ref() {
+        params = params.with_group(group);
+    }
+    if let Some(side) = entry.side {
+        params = params.with_side(match side {
+            BandSideSpec::Both => crate::transform::band_transform::BandSide::Both,
+            BandSideSpec::Left => crate::transform::band_transform::BandSide::Left,
+            BandSideSpec::Right => crate::transform::band_transform::BandSide::Right,
+        });
+    }
+    if let Some(scale) = entry.scale {
+        params = params.with_scale(match scale {
+            BandScaleSpec::Global => crate::transform::band_transform::BandScale::Global,
+            BandScaleSpec::PerGroup => crate::transform::band_transform::BandScale::PerGroup,
+        });
+    }
+    if let Some(width) = entry.band_width {
+        params = params.with_width(width);
+    }
+    if let Some(overlap) = entry.overlap {
+        params = params.with_overlap(overlap);
+    }
+    if let Some(span) = entry.span {
+        params = params.with_span(span);
+    }
+    if let Some(split) = entry.split {
+        params = params.with_split(split);
+    }
+    if let Some(PositionSpec::Dodge) = entry.position {
+        params = params.with_position(crate::position::Position::dodge());
+    }
+
+    let chart = chart(data)?;
+    let chart = chart
+        .transform_band(params)
+        .map_err(|error| internal(index, error))?;
+    Ok(chart.data)
+}
+
+fn quantile_box_step(
+    entry: &QuantileBoxEntry,
+    data: &Dataset,
+    index: usize,
+) -> Result<Dataset, SpecError> {
+    let mut params = crate::transform::box_transform::QuantileBoxTransform::new(&entry.value);
+    if let Some([x, y, path_group]) = entry.as_names.as_ref() {
+        params = params.with_as(x, y, path_group);
+    }
+    if let Some(category) = entry.category.as_ref() {
+        params = params.with_category(category);
+    }
+    if let Some(group) = entry.group.as_ref() {
+        params = params.with_group(group);
+    }
+    if let Some(width) = entry.width {
+        params = params.with_width(width);
+    }
+    if let Some(width) = entry.box_width {
+        params = params.with_box_width(width);
+    }
+    if let Some(span) = entry.span {
+        params = params.with_span(span);
+    }
+    if let Some(PositionSpec::Dodge) = entry.position {
+        params = params.with_position(crate::position::Position::dodge());
+    }
+
+    let chart = chart(data)?;
+    let chart = chart
+        .transform_quantile_box(params)
+        .map_err(|error| internal(index, error))?;
+    Ok(chart.data)
+}
+
+// ---------------------------------------------------------------------------
 // shared diagnostics
 // ---------------------------------------------------------------------------
 
@@ -396,4 +606,9 @@ fn internal(index: usize, error: ChartonError) -> SpecError {
         error.to_string(),
     )
     .with_hint("This is a bug: validation accepted a transform that cannot run.")
+}
+
+/// A failure from building the chart a transform runs on.
+fn internal_transform(index: usize, error: ChartonError) -> SpecError {
+    internal(index, error)
 }

@@ -1,6 +1,6 @@
 # Quick Start
 
-> Not writing Rust? `charton plot` turns a CSV or JSON table into a chart from
+> Not writing Rust? `charton <mark>` turns a CSV or JSON table into a chart from
 > the command line, `charton render` draws one from a
 > [chart document](../spec/index.md); in Nushell the same command reads a
 > pipeline table through `to json`. Both are covered in

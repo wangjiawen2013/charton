@@ -135,9 +135,10 @@ fn title_description_and_mark_colour_reach_the_output() {
 }
 
 #[test]
-fn a_mark_without_lowering_is_refused() {
-    // The dialect knows `quantile_box`; this build cannot draw it. It must say so
-    // here, not fail later, so that "validates" keeps meaning "renders".
+fn a_recipe_that_was_once_a_mark_is_a_transformation_now() {
+    // `quantile_box` is a transform, not a mark: the dialect says so, and the
+    // error points at the way to write it instead of pretending it is a mark
+    // this build happens not to draw.
     let errors = from_json(
         r#"{
             "data": { "url": "penguins.csv" },
@@ -147,7 +148,7 @@ fn a_mark_without_lowering_is_refused() {
     )
     .expect_err("must refuse");
 
-    assert_eq!(errors[0].code, codes::UNSUPPORTED_FIELD);
+    assert_eq!(errors[0].code, codes::UNKNOWN_MARK);
     assert_eq!(errors[0].at, "/charton/mark");
 }
 

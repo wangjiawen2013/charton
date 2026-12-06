@@ -30,6 +30,8 @@ pub struct MarkDensity2D {
     pub(crate) opacity: f64,
     pub(crate) stroke: SingleColor,
     pub(crate) stroke_width: f64,
+    /// Extra pixels per cell side; the shared rectangle renderer applies it.
+    pub(crate) cell_padding: f64,
 
     // --- Recipe parameters ---
     pub(crate) bandwidth: BandwidthType,
@@ -49,6 +51,7 @@ impl MarkDensity2D {
             opacity: 1.0,
             stroke: SingleColor::none(),
             stroke_width: 0.0,
+            cell_padding: 0.5,
 
             bandwidth: BandwidthType::Scott,
             grid: 50,
@@ -82,6 +85,15 @@ impl MarkDensity2D {
     /// Sets the cell outline thickness. `0.0` (the default) hides the grid.
     pub const fn with_stroke_width(mut self, width: f64) -> Self {
         self.stroke_width = width;
+        self
+    }
+
+    /// Sets how many device pixels each cell grows by on every side.
+    ///
+    /// A positive value closes the seam between neighbouring cells; a negative
+    /// value opens a gap. This is the same knob the `rect` mark exposes.
+    pub const fn with_cell_padding(mut self, padding: f64) -> Self {
+        self.cell_padding = padding;
         self
     }
 

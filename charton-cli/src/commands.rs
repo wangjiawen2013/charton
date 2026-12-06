@@ -1,16 +1,17 @@
 //! The five commands, and the path they share.
 //!
-//! `plot` does not have its own rendering path: it builds the spec a user would
-//! have written, then runs the same validation and the same lowering `render`
-//! does. That is what makes `--emit-spec` meaningful — the spec *is* the chart,
-//! not a description of one produced by a parallel code path.
+//! `charton <mark>` does not have its own rendering path: it builds the spec a
+//! user would have written, then runs the same validation and the same lowering
+//! `render` does. That is what makes `--emit-spec` meaningful — the spec *is* the
+//! chart, not a description of one produced by a parallel code path.
 //!
 //! Both commands also end in [`Delivery`], so `-o`, inline rendering and the
 //! default `chart.svg` are decided once instead of being repeated in each
 //! handler.
 
+pub mod mark;
 pub mod mcp;
-pub mod plot;
+pub mod recipe;
 pub mod render;
 pub mod schema;
 pub mod validate;
@@ -24,7 +25,7 @@ use charton::spec::{Spec, lower, validate_with_data};
 use charton::terminal::{self, Presentation};
 use charton::theme::ThemeMode;
 
-use crate::cli::OutputArgs;
+use crate::cli::DeliveryArgs;
 use crate::errors::CliError;
 use crate::inline;
 use crate::output;
@@ -119,7 +120,7 @@ impl Delivery {
     ///
     /// Fails on an unknown renderer, on a combination the policy rejects, or
     /// when a document owns stdout.
-    pub fn from_args(args: &OutputArgs, stdout_reserved: bool) -> Result<Self, CliError> {
+    pub fn from_args(args: &DeliveryArgs, stdout_reserved: bool) -> Result<Self, CliError> {
         let mut presentation = Presentation::default();
         if let Some(width) = args.width {
             presentation.width = width;

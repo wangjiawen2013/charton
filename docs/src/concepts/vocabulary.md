@@ -5,11 +5,11 @@ Charton has four surfaces over one dialect: the Rust API, the JSON document, the
 is what `charton schema` publishes, what `render` consumes, and what the MCP
 server validates — so every name the other surfaces use comes from it.
 
-The goal is not feature parity. `plot` is deliberately smaller than a document.
-The goal is that a name means one thing everywhere: `--size` is the same channel,
-taking the same kind of value, in `charton plot` and in `encoding.size`. A habit
-learned in one place then composes in the others, and an agent moving between
-MCP and a shell does not have to relearn the grammar.
+The goal is not feature parity. The mark commands are *compiled* into documents,
+not a second engine. The goal is that a name means one thing everywhere: `--size`
+is the same channel, taking the same kind of value, in `charton point` and in
+`encoding.size`. A habit learned in one place then composes in the others, and an
+agent moving between MCP and a shell does not have to relearn the grammar.
 
 ## The rules
 
@@ -22,24 +22,25 @@ document.
 | Surface | The size channel |
 |---|---|
 | Document | `"encoding": {"size": {"field": "population"}}` |
-| CLI | `charton plot cities.csv --size population` |
+| CLI | `charton point cities.csv --size population` |
 
 ### 2. A fixed value is not spelled with a channel's name
 
 Bare names belong to the channels, so a constant lives one level up, at the
 mark. In a document that is literally the `mark` object:
 
-| Concept | Document |
-|---|---|
-| Colour | `"mark": {"color": "red"}` |
-| Size | `"mark": {"size": 8}` |
-| Opacity | `"mark": {"opacity": 0.5}` |
+| Concept | Document | CLI |
+|---|---|---|
+| Colour | `"mark": {"color": "red"}` | `--mark-color red` |
+| Size | `"mark": {"size": 8}` | `--mark-size 8` |
+| Opacity | `"mark": {"opacity": 0.5}` | `--opacity 0.5` |
+| Outline | `"mark": {"stroke": "black", "strokeWidth": 1.5}` | `--stroke black --stroke-width 1.5` |
 
-`plot` has no flag for those, on purpose: it stays on the channels and on
-presentation, and a chart that needs styling is written as a document and
-`render`ed. That is a decision about the size of the flag surface, not a gap —
-`plot --emit-spec` is the bridge, and the document it writes can be edited from
-there.
+A Charton-only mark keeps the same shape, one namespace deeper
+(`charton.mark`), so a style question has one answer whichever mark it is about.
+A knob Vega-Lite has no property for is a Charton *parameter* and lives in
+`charton.params` — `--mark-width`, `--layout`, `--density-bandwidth`. A parameter
+the chosen mark does not read is refused, not ignored.
 
 ### 3. Five short flags, the same five letters
 
@@ -51,9 +52,11 @@ sixth.
 ### 4. A value is spelled the way the schema spells it
 
 A *value* is data, and the schema is the only description of data that is
-checked: `"mark": "density_2d"`, `"pathGroup"`, `"log"`. `--mark` also accepts the
-hyphenated form a shell usually writes (`--mark density-2d`) as a hidden alias,
-so a person who has seen both spellings is never trapped by the difference.
+checked: `"mark": "density_2d"`, `"pathGroup"`, `"log"`. The mark subcommand is
+the document's name (`charton density_2d`), so a person who has seen both
+spellings is never trapped by the difference. The two flags with established
+aliases (`--stack stacked`, `--aggregate avg`) are folded into the document's
+spelling before it is built, so the document keeps one word per meaning.
 
 ### 5. A value is parsed once
 
@@ -68,8 +71,8 @@ mode is an error that lists the whole vocabulary, not a silent default.
 
 | Kind | Examples | Rule |
 |---|---|---|
-| Named in the document | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `coord`, `inner-radius`, `stack`, `aggregate`, `bins`, `facet-wrap`, `x-label`, `x-min`, `x-scale` | Fills a document field, and a test drives the flag and reads the value back at that pointer |
-| Belongs to the medium | `--mark`, `--emit-spec`, `--force`; `--raw`, `--png`, `--inline`; `--width`, `--height`, `--scale`, `--font-scale`, `--theme`, `--output` | Says where the chart goes or how big it is, not what it means; fills no document field |
+| Named in the document | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `coord`, `inner-radius`, `stack`, `aggregate`, `bins`, `facet-wrap`, `x-label`, `x-min`, `x-scale`, `transform`, `layer`, `mark-color`, `mark-width` | Fills a document field, and a test drives the flag and reads the value back at that pointer |
+| Belongs to the medium | `--emit-spec`, `--force`; `--raw`, `--png`, `--inline`; `--width`, `--height`, `--scale`, `--font-scale`, `--theme`, `--output` | Says where the chart goes or how big it is, not what it means; fills no document field |
 
 The second row describes the *medium*, not the chart — writing to stdout, drawing
 into a terminal, or emitting the document you just drew. Those flags cannot drift
@@ -77,76 +80,127 @@ from the document because they never write one.
 
 ## Where the rule is enforced
 
-- `charton-cli/src/vocabulary.rs` — the table (`FLAGS`): every flag `plot`
-  declares, what kind of value it takes, and the document field it fills. It is a
-  library so that three callers can read one copy: this page's table, `plot`'s
-  own assertion, and the integration test.
-- `charton-cli/src/cli.rs` — the five-short-flag test, and a test that `plot`'s
-  clap surface is exactly the table — no flag without a row, no row without a
-  flag.
+- `charton-cli/src/vocabulary/flags.rs` — the table: every flag, which marks read
+  it, what kind of value it takes, and the document field it fills. One table is
+  the source for the clap surface, the document writer, this page and the tests.
+- `charton-cli/src/cli.rs` — one subcommand per mark, generated from the table
+  and filtered by the mark's row claims; a test asserts each command's clap
+  surface is exactly its rows.
 - `charton-cli/tests/cli.rs` — for each row that claims a document field, the
   sample value must appear at the pointer the row names.
-- `charton-cli/src/vocabulary.rs` again — the table at the end of this page is
-  generated from it, and a test fails when the two disagree.
+- `charton-cli/src/vocabulary.rs` — the table at the end of this page is
+  generated from the rows, and a test fails when the two disagree.
 - The document itself: the schema is generated from the Rust types and compared
   against the committed file, so a channel cannot be renamed in one place only.
 
 ## The flags, one by one
 
-The rules above are a promise; this section is the evidence. Every flag `plot`
-declares, what it takes, and the document field it fills — generated from the
-table the tests enforce, so a flag cannot exist in the command and be missing
-here.
+The rules above are a promise; this section is the evidence. Every flag, the
+marks that read it, what it takes, and the document field it fills — generated
+from the table the tests enforce, so a flag cannot exist in the command and be
+missing here.
 
-A name in the **Document** column is checked: `charton plot` writes that field,
+A name in the **Document** column is checked: `charton <mark>` writes that field,
 and a test drives the flag and reads the value back. A dash means the flag
 describes the medium and fills no field.
 
 <!-- BEGIN FLAG-TABLE (generated by charton-cli/src/vocabulary.rs) -->
 
-| Flag | Takes | Document | Notes |
-|---|---|---|---|
-| `-x`, `--x` | column | `/encoding/x/field` |  |
-| `-y`, `--y` | column | `/encoding/y/field` |  |
-| `--y2` | column | `/encoding/y2/field` | The far end of a span; per row, never aggregated |
-| `-c`, `--color` | column | `/encoding/color/field` |  |
-| `--size` | column | `/encoding/size/field` | A column; a constant size is `mark.size` in a document |
-| `--shape` | column | `/encoding/shape/field` | A column; a constant shape is `mark.shape` in a document |
-| `--text` | column | `/encoding/text/field` |  |
-| `--path-group` | column | `/encoding/pathGroup/field` |  |
-| `--z` | column | `/charton/z` | The scalar field `contour` draws |
-| `--coord` | value | `/charton/coord` |  |
-| `--inner-radius` | value | `/charton/innerRadius` | Turns a pie into a donut |
-| `--stack` | value | `/encoding/y/stack` | `stacked` and `zero` are the same request; the document says `zero` |
-| `--aggregate` | value | `/encoding/y/aggregate` | Bar and area already sum; this asks for another operator |
-| `--bins` | value | `/encoding/x/bin/maxbins` | Bin count (`hist`, `rect`); an alias for `grid-size` on `density-2d` and `levels` on `contour` |
-| `--facet-wrap` | column | `/facet/field` |  |
-| `--facet-columns` | value | `/facet/columns` |  |
-| `-t`, `--title` | value | `/title` | The chart title, not an axis label |
-| `--description` | value | `/description` |  |
-| `--mark` | value | `/mark` | The mark to draw, as a document spells it under `mark` |
-| `--emit-spec` | value | — | Write the document these flags describe |
-| `--x-label` | value | `/encoding/x/title` |  |
-| `--y-label` | value | `/encoding/y/title` |  |
-| `--color-label` | value | `/encoding/color/title` |  |
-| `--size-label` | value | `/encoding/size/title` |  |
-| `--shape-label` | value | `/encoding/shape/title` |  |
-| `--x-min` | value | `/encoding/x/scale/domain` | Pairs with `x-max`; the document holds both bounds as one array |
-| `--x-max` | value | `/encoding/x/scale/domain` | Pairs with `x-min`; the document holds both bounds as one array |
-| `--y-min` | value | `/encoding/y/scale/domain` | Pairs with `y-max`; the document holds both bounds as one array |
-| `--y-max` | value | `/encoding/y/scale/domain` | Pairs with `y-min`; the document holds both bounds as one array |
-| `--x-scale` | value | `/encoding/x/scale/type` |  |
-| `--y-scale` | value | `/encoding/y/scale/type` |  |
-| `--theme` | value | — | `auto` follows the destination; an explicit `light` or `dark` overrides a document's own `theme`, and a document keeps its theme when this is absent |
-| `--grid-size` | value | `/charton/gridSize` | Cells per axis; `bins` is accepted as an alias |
-| `--levels` | value | `/charton/levels` | Iso-lines; `bins` is accepted as an alias |
-| `-o`, `--output` | value | — | The image file; `.svg`, `.png` or `.pdf` |
-| `--width` | value | — |  |
-| `--height` | value | — |  |
-| `--scale` | value | — | Raster density |
-| `--font-scale` | value | — |  |
-| `--inline` | switch | — | Draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` decides |
-| `--raw` | switch | — | The chart is written to stdout instead of drawn |
-| `--png` | switch | — | When writing to stdout, PNG bytes instead of SVG text |
-| `--force` | switch | — | Overwrite an existing output file |
+| Flag | Marks | Takes | Document | Notes |
+|---|---|---|---|---|
+| `-x`, `--x` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | column | `/encoding/x/field` |  |
+| `-y`, `--y` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | column | `/encoding/y/field` |  |
+| `--y2` | `area`, `bar`, `rule`, `errorbar` | column | `/encoding/y2/field` |  |
+| `-c`, `--color` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | column | `/encoding/color/field` |  |
+| `--size` | `point` | column | `/encoding/size/field` |  |
+| `--shape` | `point` | column | `/encoding/shape/field` |  |
+| `--text` | `text` | column | `/encoding/text/field` |  |
+| `--path-group` | `line`, `path`, `polygon` | column | `/encoding/pathGroup/field` |  |
+| `--z` | `contour` | column | `/charton/z` |  |
+| `--category-field` | `polygon`, `violin`, `boxplot`, `rule` | column | `/encoding/x/charton/categoryField` |  |
+| `--transform` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | JSON | `/transform` | One entry per flag; order is the order given |
+| `--layer` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | JSON | `/layer` |  |
+| `--stack` | `bar`, `area` | text | `/encoding/y/stack` |  |
+| `--aggregate` | `bar`, `area`, `line`, `point` | text | `/encoding/y/aggregate` |  |
+| `--normalize` | `bar`, `hist` | switch | `/charton/params/normalize` | Not the same knob as --stack normalize |
+| `--bins` | `hist`, `rect` | integer | `/encoding/x/bin/maxbins` |  |
+| `--y-bins` | `rect` | integer | `/encoding/y/bin/maxbins` |  |
+| `--grid-size` | `density_2d` | integer | `/charton/params/gridSize` | --bins is another spelling |
+| `--levels` | `contour` | integer | `/charton/params/levels` | --bins is another spelling |
+| `--density-bandwidth` | `density`, `violin` | number | `/charton/params/bandwidth` |  |
+| `--density-kernel` | `density` | text | `/charton/params/kernel` |  |
+| `--cumulative` | `density` | switch | `/charton/params/cumulative` |  |
+| `--counts` | `density` | switch | `/charton/params/counts` |  |
+| `--loess` | `line` | switch | `/charton/params/loess` |  |
+| `--loess-bandwidth` | `line` | number | `/charton/params/loessBandwidth` |  |
+| `--cell-padding` | `rect`, `density_2d` | number | `/charton/params/cellPadding` |  |
+| `--mark-width` | `bar`, `point`, `boxplot`, `errorbar`, `violin` | number | `/charton/params/markWidth` |  |
+| `--cap-length` | `errorbar` | number | `/charton/params/capLength` |  |
+| `--no-center` | `errorbar` | switch | `/charton/params/center` |  |
+| `--no-outliers` | `boxplot` | switch | `/charton/params/outliers` |  |
+| `--outlier-color` | `boxplot` | text | `/charton/params/outlierColor` |  |
+| `--outlier-size` | `boxplot` | number | `/charton/params/outlierSize` |  |
+| `--layout` | `point` | text | `/charton/params/layout` |  |
+| `--quasirandom-method` | `point` | text | `/charton/params/quasirandom` |  |
+| `--anchor` | `text` | text | `/charton/params/anchor` |  |
+| `--weight` | `text` | text | `/charton/params/weight` |  |
+| `--italic` | `text` | switch | `/charton/params/italic` |  |
+| `--x-scale` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/encoding/x/scale/type` |  |
+| `--y-scale` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/encoding/y/scale/type` |  |
+| `--x-min` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/encoding/x/scale/domain/0` |  |
+| `--x-max` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/encoding/x/scale/domain/1` |  |
+| `--y-min` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/encoding/y/scale/domain/0` |  |
+| `--y-max` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/encoding/y/scale/domain/1` |  |
+| `--x-expand` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | fraction or LOW,HIGH | `/encoding/x/scale/padding` |  |
+| `--y-expand` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | fraction or LOW,HIGH | `/encoding/y/scale/padding` |  |
+| `--x-ticks` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | numbers | `/encoding/x/axis/values` |  |
+| `--y-ticks` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | numbers | `/encoding/y/axis/values` |  |
+| `--x-format` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | format | `/encoding/x/axis/format` |  |
+| `--y-format` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | format | `/encoding/y/axis/format` |  |
+| `--x-label` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/encoding/x/axis/title` |  |
+| `--y-label` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/encoding/y/axis/title` |  |
+| `--color-label` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/encoding/color/axis/title` |  |
+| `--size-label` | `point` | text | `/encoding/size/axis/title` |  |
+| `--shape-label` | `point` | text | `/encoding/shape/axis/title` |  |
+| `--flip` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | switch | `/charton/flip` |  |
+| `--facet-wrap` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/facet/field` |  |
+| `--facet-columns` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | integer | `/facet/columns` |  |
+| `--facet-row` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/facet/row` |  |
+| `--facet-col` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/facet/column` |  |
+| `--facet-strategy` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/charton/facetStrategy` | Only meaningful with a facet |
+| `--coord` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/charton/coord` |  |
+| `--inner-radius` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/charton/innerRadius` |  |
+| `--start-angle` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/charton/startAngle` |  |
+| `--end-angle` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/charton/endAngle` |  |
+| `--geojson` | `polygon` | text | `/data/url` |  |
+| `--tick-count` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | integer | `/config/tickCount` |  |
+| `--x-angle` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/config/labelAngle` |  |
+| `--legend` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/config/legend` |  |
+| `--legend-format` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | format | `/config/legend/format` |  |
+| `--grid` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | true/false | `/config/grid` |  |
+| `--no-grid` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | switch | `/config/grid` |  |
+| `--background` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/config/background` |  |
+| `--color-map` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/config/colorMap` |  |
+| `--margins` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | numbers | `/config/margins` | Four comma-separated fractions |
+| `--mark-color` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/mark/color` | A fixed value, unlike the -c column |
+| `--opacity` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/mark/opacity` |  |
+| `--mark-size` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/mark/size` |  |
+| `--stroke` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/mark/stroke` |  |
+| `--stroke-width` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/mark/strokeWidth` |  |
+| `--dash` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | numbers | `/mark/strokeDash` |  |
+| `--mark-shape` | `point` | text | `/mark/shape` |  |
+| `--interpolation` | `line` | text | `/mark/interpolate` |  |
+| `-t`, `--title` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/title` |  |
+| `--description` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/description` |  |
+| `-o`, `--output` | all | text | — | The file extension picks the format |
+| `--force` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | switch | — |  |
+| `--raw` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | switch | — |  |
+| `--png` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | switch | — |  |
+| `--inline` | all | text | — |  |
+| `--width` | all | text | — |  |
+| `--height` | all | text | — |  |
+| `--scale` | all | text | — |  |
+| `--font-scale` | all | text | — |  |
+| `--theme` | all | text | — |  |
+| `--emit-spec` | all | text | — |  |
 <!-- END FLAG-TABLE -->

@@ -202,12 +202,6 @@
     "why": "the core refuses a rule without both positions"
   },
   {
-    "file": "charton-mark-not-implemented.json",
-    "code": "E_UNSUPPORTED_FIELD",
-    "at": "/charton/mark",
-    "why": "quantile_box is in the dialect but has no lowering"
-  },
-  {
     "file": "transform-expression-string.json",
     "code": "E_UNSUPPORTED_EXPRESSION",
     "at": "/transform/0",
@@ -412,5 +406,17 @@
     "code": "E_UNSUPPORTED_FIELD",
     "at": "/layer/0/charton",
     "why": "the coordinate system belongs to the root"
+  },
+  {
+    "file": "param-wrong-mark.json",
+    "code": "E_UNKNOWN_FIELD",
+    "at": "/charton/params/cellPadding",
+    "why": "a bar has no cells to pad"
+  },
+  {
+    "file": "charton-op-unknown.json",
+    "code": "E_UNKNOWN_FIELD",
+    "at": "/transform/0",
+    "why": "unknown Charton transform op; the message lists the real ones"
   }
 ]

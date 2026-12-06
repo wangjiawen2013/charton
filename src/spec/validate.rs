@@ -36,8 +36,9 @@ pub use data::validate_with_data;
 use channels::check_channels;
 use messages::structural;
 use structure::{
-    check_coordinate, check_data, check_extension_parameters, check_extension_scalar, check_facet,
-    check_mark_properties, check_mark_source, check_mark_supported, check_structure, check_version,
+    check_config, check_coordinate, check_data, check_extension_parameters, check_extension_scalar,
+    check_facet, check_mark_properties, check_mark_source, check_mark_supported, check_structure,
+    check_version,
 };
 use transforms::check_transforms;
 
@@ -96,9 +97,10 @@ pub fn validate(spec: &Spec) -> Vec<SpecError> {
     check_version(spec, &mut errors);
     check_structure(spec, "", true, &mut errors);
     check_data(spec.data.as_ref(), &mut errors);
-    check_transforms(spec, &mut errors);
+    check_transforms(spec, "", &mut errors);
     check_facet(spec, &mut errors);
     check_coordinate(spec, &mut errors);
+    check_config(spec, &mut errors);
     check_extension_parameters(spec, &mut errors);
 
     let coord = spec.charton.as_ref().and_then(|ext| ext.coord);
@@ -132,7 +134,13 @@ pub(super) fn collect_leaves<'a>(
 ) {
     let mut effective = spec.encoding.clone();
     if let Some(parent) = inherited {
-        effective.inherit(parent);
+        // A layer inherits only what it can draw: the primary's `y2` does not
+        // leak into a point layer.
+        let mut usable = parent.clone();
+        if let Some(mark) = spec.resolved_mark() {
+            usable.drop_forbidden(mark);
+        }
+        effective.inherit(&usable);
     }
 
     if spec.layer.is_empty() {

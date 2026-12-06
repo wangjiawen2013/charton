@@ -107,11 +107,11 @@ chart!(x, y)?
 ### 命令行
 
 ```sh
-charton plot points.csv --mark point --x x --y y -o scatter.svg
-charton plot points.csv --mark point --x x --y y      # 直接在终端里显示
+charton point points.csv --x x --y y -o scatter.svg
+charton point points.csv --x x --y y # 直接在终端里显示
 ```
 
-单个静态二进制，提供 `plot`、`render`、`validate`、`schema` 和 `mcp`，可读取
+单个静态二进制，每个 mark 一个子命令，另有 `render`、`validate`、`schema` 和 `mcp`，可读取
 CSV、TSV 或 JSON（行数组或 NDJSON）文件或 stdin，不需要 Rust 工具链、Node 或 Python。在终端里运行
 就直接显示图表，所用渲染器不需要终端支持任何协议：标签就是字符本身，标记用
 色块和盲文点阵绘制。`-o` 存成文件，`--inline` 让图在终端里显示，
@@ -126,8 +126,8 @@ CSV、TSV 或 JSON（行数组或 NDJSON）文件或 stdin，不需要 Rust 工�
 ### Nushell
 
 ```nu
-open points.csv | to json | charton plot - --mark point -x x -y y -o scatter.svg
-open points.csv | to json | charton plot - --mark point -x x -y y
+open points.csv | to json | charton point - -x x -y y -o scatter.svg
+open points.csv | to json | charton point - -x x -y y
 ```
 
 和上面是同一个二进制；`to json` 是把 Nushell 表变成 `charton` 能读的表的那一步。

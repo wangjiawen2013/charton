@@ -57,8 +57,9 @@ pub struct Spec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
 
-    /// Which field goes where. Defaulted so `--emit-spec` can omit it.
-    #[serde(default)]
+    /// Which field goes where. Omitted when empty, so a layer that inherits
+    /// every channel stays one line.
+    #[serde(default, skip_serializing_if = "Encoding::is_empty")]
     pub encoding: Encoding,
 
     /// Layers drawn on one set of axes.
@@ -95,6 +96,15 @@ pub struct Spec {
     /// Built-in colour scheme.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<ThemeName>,
+
+    /// Chart-wide appearance: palette, legend, grid, background, margins.
+    ///
+    /// Everything that changes how the *whole canvas* looks lives here, so a
+    /// document is reproducible without the command line that wrote it. The
+    /// canvas itself (pixel size, raster density, font scale) stays with the
+    /// entry point: a document describes a chart, not a screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<Config>,
 }
 
 impl Spec {
@@ -106,7 +116,10 @@ impl Spec {
     pub fn resolved_mark(&self) -> Option<SpecMark> {
         match (
             self.mark.as_ref(),
-            self.charton.as_ref().and_then(|ext| ext.mark),
+            self.charton
+                .as_ref()
+                .and_then(|ext| ext.mark.as_ref())
+                .map(ExtensionMarkSpec::mark),
         ) {
             (Some(Mark::Type(mark)), None) => Some(SpecMark::Vega(*mark)),
             (Some(Mark::Def(def)), None) => Some(SpecMark::Vega(def.mark_type)),
@@ -124,10 +137,44 @@ impl Spec {
     /// The fixed mark colour, from either spelling of `mark`.
     #[must_use]
     pub fn mark_color(&self) -> Option<&str> {
+        self.mark_def().and_then(|def| def.color.as_deref())
+    }
+
+    /// The object form of `mark`, when the document uses it.
+    ///
+    /// The shorthand `"mark": "line"` fixes nothing, so every style question
+    /// about it answers `None` and the mark keeps its own defaults.
+    #[must_use]
+    pub fn mark_def(&self) -> Option<&MarkDef> {
         match self.mark.as_ref()? {
-            Mark::Def(def) => def.color.as_deref(),
+            Mark::Def(def) => Some(def),
             Mark::Type(_) => None,
         }
+    }
+
+    /// The object form of `charton.mark`, when the document uses it.
+    #[must_use]
+    pub fn extension_mark_def(&self) -> Option<&ExtensionMarkDef> {
+        match self.charton.as_ref()?.mark.as_ref()? {
+            ExtensionMarkSpec::Def(def) => Some(def),
+            ExtensionMarkSpec::Type(_) => None,
+        }
+    }
+
+    /// A mark-level parameter, wherever the document spells it.
+    ///
+    /// A Vega-Lite mark property (`stroke`, `size`, ...) is read from `mark`; a
+    /// Charton-only knob (`layout`, `bandwidth`, ...) from `charton.params`.
+    /// One question, one answer, from either spelling of the mark.
+    #[must_use]
+    pub fn mark_params(&self) -> Option<&MarkParams> {
+        self.charton.as_ref()?.params.as_ref()
+    }
+
+    /// The chart-wide appearance, defaulted so callers never handle `None`.
+    #[must_use]
+    pub fn config(&self) -> Config {
+        self.config.clone().unwrap_or_default()
     }
 
     /// The spec version named by `$schema`, or [`SUPPORTED_SPEC_VERSION`] when
@@ -223,6 +270,52 @@ pub struct FacetDef {
     /// Column count for the wrap layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<usize>,
+}
+
+/// How facet panels share their scales.
+///
+/// Vega-Lite expresses this with `resolve.scale`; Charton keeps the one knob a
+/// chart needs and writes it under `charton`, where its own fields live.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum FacetStrategySpec {
+    /// Every panel uses the same scales.
+    Fixed,
+    /// Each panel fits its own data on both axes.
+    Free,
+    /// Each panel fits its own x range; y is shared.
+    FreeX,
+    /// Each panel fits its own y range; x is shared.
+    FreeY,
+}
+
+impl FacetStrategySpec {
+    /// Every strategy a document may name.
+    pub const ALL: &[Self] = &[Self::Fixed, Self::Free, Self::FreeX, Self::FreeY];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Fixed => "fixed",
+            Self::Free => "free",
+            Self::FreeX => "free-x",
+            Self::FreeY => "free-y",
+        }
+    }
+
+    /// The core's strategy.
+    #[must_use]
+    pub const fn to_core(self) -> crate::facets::FacetStrategy {
+        use crate::facets::FacetStrategy;
+
+        match self {
+            Self::Fixed => FacetStrategy::Fixed,
+            Self::Free => FacetStrategy::Free,
+            Self::FreeX => FacetStrategy::FreeX,
+            Self::FreeY => FacetStrategy::FreeY,
+        }
+    }
 }
 
 /// A data reference.
@@ -476,6 +569,11 @@ impl MarkType {
 }
 
 /// The object form of a mark.
+///
+/// These are Vega-Lite v5's mark properties, with Vega-Lite's meaning. A knob
+/// Vega-Lite has no name for is a Charton parameter and lives in
+/// [`ChartonExt::params`], so a document never invents a property next to a
+/// standard one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct MarkDef {
@@ -494,6 +592,325 @@ pub struct MarkDef {
     /// Fixed opacity in `0.0..=1.0`. A property here, not an encoding channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f64>,
+
+    /// Outline colour, for the marks that draw an outline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<String>,
+
+    /// Outline width in device pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke_width: Option<f64>,
+
+    /// Outline dash pattern: `[dash, gap]` in device pixels, `[]` for solid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke_dash: Option<Vec<f64>>,
+
+    /// Fixed symbol shape. A *fixed* shape is a property; which shape each row
+    /// gets is the `shape` encoding channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<ShapeSpec>,
+
+    /// How a line joins its points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interpolate: Option<InterpolateSpec>,
+}
+
+// ---------------------------------------------------------------------------
+// The published transform catalogue
+// ---------------------------------------------------------------------------
+
+/// One row of the transform catalogue.
+///
+/// Written next to the entry types it describes, so an agent can ask "what can
+/// `transform` hold?" without reading a schema it cannot navigate. A test keeps
+/// this list and [`Transform::kind`] equal.
+#[derive(Debug, Clone, Copy)]
+pub struct TransformInfo {
+    /// The wire name.
+    pub name: &'static str,
+    /// `"vega"` or `"charton"`.
+    pub namespace: &'static str,
+    /// Keys an entry must carry.
+    pub required: &'static [&'static str],
+    /// Keys an entry may carry.
+    pub optional: &'static [&'static str],
+    /// What it computes, in one sentence.
+    pub description: &'static str,
+}
+
+/// Every transform a document may hold.
+pub const TRANSFORM_CATALOGUE: &[TransformInfo] = &[
+    TransformInfo {
+        name: "filter",
+        namespace: "vega",
+        required: &["filter"],
+        optional: &[],
+        description: "Keep only the rows a predicate accepts (`field` plus `equal`, `range` or `oneOf`).",
+    },
+    TransformInfo {
+        name: "fold",
+        namespace: "vega",
+        required: &["fold"],
+        optional: &["as"],
+        description: "Turn several columns into a `key`/`value` pair.",
+    },
+    TransformInfo {
+        name: "aggregate",
+        namespace: "vega",
+        required: &["aggregate"],
+        optional: &["groupby"],
+        description: "Collapse rows into one per group, computing the listed measures.",
+    },
+    TransformInfo {
+        name: "bin",
+        namespace: "vega",
+        required: &["bin", "field"],
+        optional: &["as"],
+        description: "Write the edges of each row's bin as two columns.",
+    },
+    TransformInfo {
+        name: "window",
+        namespace: "vega",
+        required: &["window"],
+        optional: &["groupby"],
+        description: "Add a column from the row's position in its group (rank, cume_dist, cumulative_sum, row_number).",
+    },
+    TransformInfo {
+        name: "density",
+        namespace: "charton",
+        required: &["op", "field"],
+        optional: &[
+            "as",
+            "group-by",
+            "bandwidth",
+            "kernel",
+            "cumulative",
+            "counts",
+            "trim",
+        ],
+        description: "A one-dimensional kernel density curve, one per group.",
+    },
+    TransformInfo {
+        name: "density-2d",
+        namespace: "charton",
+        required: &["op", "x", "y"],
+        optional: &["as", "grid-size", "bandwidth", "padding"],
+        description: "A kernel density on a two-dimensional grid.",
+    },
+    TransformInfo {
+        name: "contour",
+        namespace: "charton",
+        required: &["op", "x", "y", "z"],
+        optional: &["as", "level-as", "levels"],
+        description: "Iso-lines of an x/y/z surface.",
+    },
+    TransformInfo {
+        name: "band",
+        namespace: "charton",
+        required: &["op", "value", "width"],
+        optional: &[
+            "as",
+            "center",
+            "group",
+            "side",
+            "scale",
+            "band-width",
+            "overlap",
+            "span",
+            "split",
+            "position",
+        ],
+        description: "A ribbon of a given width around a curve: half a violin, a ridge.",
+    },
+    TransformInfo {
+        name: "quantile-box",
+        namespace: "charton",
+        required: &["op", "value"],
+        optional: &[
+            "as",
+            "category",
+            "group",
+            "width",
+            "box-width",
+            "span",
+            "position",
+        ],
+        description: "The inter-quartile box outline of a distribution.",
+    },
+];
+
+/// How a Charton-only mark is written.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ExtensionMarkSpec {
+    /// `"charton": {"mark": "density"}`
+    Type(ExtensionMark),
+    /// `"charton": {"mark": {"type": "density", "opacity": 0.5}}`
+    Def(ExtensionMarkDef),
+}
+
+impl ExtensionMarkSpec {
+    /// The mark this names.
+    #[must_use]
+    pub const fn mark(&self) -> ExtensionMark {
+        match self {
+            Self::Type(mark) => *mark,
+            Self::Def(def) => def.mark_type,
+        }
+    }
+}
+
+// Hand-written for the same reason as `Mark`: "data did not match any variant"
+// tells a reader nothing, and names the wrong place (the key is `charton.mark`).
+impl<'de> Deserialize<'de> for ExtensionMarkSpec {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error as _;
+
+        match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(name) => ExtensionMark::from_wire(&name)
+                .map(Self::Type)
+                .ok_or_else(|| {
+                    D::Error::custom(format!(
+                        "unknown Charton mark `{name}`; expected one of: {}",
+                        candidate_list(ExtensionMark::ALL.iter().map(|mark| mark.as_str()))
+                    ))
+                }),
+            value @ serde_json::Value::Object(_) => serde_json::from_value(value)
+                .map(Self::Def)
+                .map_err(D::Error::custom),
+            other => Err(D::Error::custom(format!(
+                "`charton.mark` must be a mark name or an object, found {}",
+                json_type_name(&other)
+            ))),
+        }
+    }
+}
+
+/// The object form of a Charton-only mark.
+///
+/// The same properties as [`MarkDef`], because a fixed colour is a fixed colour
+/// whichever namespace the mark lives in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ExtensionMarkDef {
+    /// Which mark to draw.
+    #[serde(rename = "type")]
+    pub mark_type: ExtensionMark,
+
+    /// Fixed fill/stroke colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+
+    /// Fixed mark size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+
+    /// Fixed opacity in `0.0..=1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+
+    /// Outline colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<String>,
+
+    /// Outline width in device pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke_width: Option<f64>,
+
+    /// Outline dash pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke_dash: Option<Vec<f64>>,
+
+    /// Fixed symbol shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<ShapeSpec>,
+
+    /// How a line joins its points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interpolate: Option<InterpolateSpec>,
+}
+
+/// A fixed symbol shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ShapeSpec {
+    /// A circle.
+    Circle,
+    /// A square.
+    Square,
+    /// A triangle.
+    Triangle,
+    /// A five-pointed star.
+    Star,
+    /// A diamond.
+    Diamond,
+    /// A pentagon.
+    Pentagon,
+    /// A hexagon.
+    Hexagon,
+    /// An octagon.
+    Octagon,
+}
+
+impl ShapeSpec {
+    /// Every shape a mark may fix.
+    pub const ALL: &[Self] = &[
+        Self::Circle,
+        Self::Square,
+        Self::Triangle,
+        Self::Star,
+        Self::Diamond,
+        Self::Pentagon,
+        Self::Hexagon,
+        Self::Octagon,
+    ];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Circle => "circle",
+            Self::Square => "square",
+            Self::Triangle => "triangle",
+            Self::Star => "star",
+            Self::Diamond => "diamond",
+            Self::Pentagon => "pentagon",
+            Self::Hexagon => "hexagon",
+            Self::Octagon => "octagon",
+        }
+    }
+}
+
+/// How a line joins its points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum InterpolateSpec {
+    /// Straight segments, the default.
+    Linear,
+    /// Hold each value until the next point (an ECDF).
+    #[serde(rename = "step")]
+    Step,
+    /// Jump to the next value before it is reached.
+    #[serde(rename = "step-before")]
+    StepBefore,
+}
+
+impl InterpolateSpec {
+    /// Every interpolation a line may name.
+    pub const ALL: &[Self] = &[Self::Linear, Self::Step, Self::StepBefore];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Linear => "linear",
+            Self::Step => "step",
+            Self::StepBefore => "step-before",
+        }
+    }
 }
 
 /// Charton-only capabilities, in their own namespace.
@@ -503,9 +920,13 @@ pub struct MarkDef {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ChartonExt {
-    /// A mark that Vega-Lite has no name for.
+    /// A mark that Vega-Lite has no name for, in either spelling.
+    ///
+    /// `"density"` names the mark; `{"type": "density", "color": ...}` carries
+    /// its style, exactly like the Vega-Lite `mark` object. Two namespaces, one
+    /// shape, so a style question has one answer whichever mark it is about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mark: Option<ExtensionMark>,
+    pub mark: Option<ExtensionMarkSpec>,
 
     /// The scalar field a mark needs but no encoding channel carries.
     ///
@@ -514,19 +935,21 @@ pub struct ChartonExt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<String>,
 
-    /// Grid size per axis for `density_2d`, in cells.
+    /// Mark-level knobs Vega-Lite has no name for.
     ///
-    /// The command line spells this `--grid-size`; `--bins` is its alias.
-    /// Refused on every other mark, because no other mark estimates a grid.
+    /// One typed record rather than a dozen top-level keys, so the document says
+    /// "this is a Charton-only parameter" once. A parameter the chosen mark does
+    /// not use is refused, exactly like `z`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub grid_size: Option<usize>,
+    pub params: Option<MarkParams>,
 
-    /// Number of iso-levels for `contour`.
+    /// Swap the horizontal and vertical axes.
     ///
-    /// The command line spells this `--levels`; `--bins` is its alias. Refused
-    /// on every other mark, because no other mark draws iso-lines.
+    /// A flip is a property of the whole chart, not of one layer: every layer,
+    /// axis and domain turns with it. A horizontal bar chart, a dumbbell or a
+    /// horizontal violin is the same document with `flip: true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub levels: Option<usize>,
+    pub flip: Option<bool>,
 
     /// Coordinate system. Omitted means Cartesian.
     ///
@@ -541,6 +964,248 @@ pub struct ChartonExt {
     /// `0.0` draws a pie; a larger value opens the centre into a donut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inner_radius: Option<f64>,
+
+    /// Angle the first polar slice starts at, in degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_angle: Option<f64>,
+
+    /// Angle the polar sweep ends at, in degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_angle: Option<f64>,
+
+    /// How facet panels share their scales.
+    ///
+    /// Omitted means every panel shares one scale per axis (`fixed`). A free
+    /// strategy is refused without a `facet`, because it would describe
+    /// nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facet_strategy: Option<FacetStrategySpec>,
+}
+
+/// Mark-level knobs that Vega-Lite has no property for.
+///
+/// Every field is optional and every mark reads only the ones it draws with:
+/// `layout` places symbols, `bandwidth` smooths a density, `capLength` sizes an
+/// error bar's caps. [`crate::spec::validate`] refuses a parameter on a mark
+/// that would ignore it, so a typo in `params` can never be silently accepted.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MarkParams {
+    /// Where symbols go when they would overlap: `standard`, `jitter`,
+    /// `beeswarm` or `quasirandom`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<PointLayoutSpec>,
+    /// How a quasirandom layout pairs rows: `tukey` or `pseudorandom`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quasirandom: Option<String>,
+    /// Band width as a fraction of the available slot, `0.0..=1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark_width: Option<f64>,
+    /// Heatmap cell padding in device pixels; negative opens a gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_padding: Option<f64>,
+    /// Turn counts into proportions before drawing.
+    ///
+    /// Read by `bar` and `hist`: a histogram normalises its counts so the bars
+    /// sum to one; a bar chart normalises each x cell across its colour series.
+    /// Stacking is a separate request (`encoding.y.stack`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normalize: Option<bool>,
+    /// Error bar cap length in device pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cap_length: Option<f64>,
+    /// Draw the error bar's centre mark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center: Option<bool>,
+    /// Draw a boxplot's outlier points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outliers: Option<bool>,
+    /// Outlier point colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outlier_color: Option<String>,
+    /// Outlier point size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outlier_size: Option<f64>,
+    /// Text anchor: `start`, `middle` or `end`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<String>,
+    /// Text weight: `normal`, `bold`, or `100`..`900`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<String>,
+    /// Italic text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub italic: Option<bool>,
+    /// Smooth a line with LOESS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loess: Option<bool>,
+    /// LOESS bandwidth, `0.0..=1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loess_bandwidth: Option<f64>,
+    /// Kernel bandwidth in data units, for `density` and `violin`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bandwidth: Option<f64>,
+    /// Kernel: `normal`, `epanechnikov` or `uniform`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel: Option<KernelSpec>,
+    /// Cumulative density instead of a density.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cumulative: Option<bool>,
+    /// Smoothed counts instead of a density.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<bool>,
+    /// Trim the curve to the observed range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<bool>,
+    /// Cells per axis for `density_2d`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_size: Option<usize>,
+    /// Iso-lines for `contour`: a count, or explicit values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<LevelsSpec>,
+    /// Which half of a violin to draw: `left`, `right` or `both`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<BandSideSpec>,
+    /// How a violin's width is scaled: `global` or `per-category`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<BandScaleSpec>,
+    /// How far neighbouring violins may overlap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<f64>,
+    /// Fraction of the slot a violin occupies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<f64>,
+    /// Split a violin into two halves, one per colour group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<bool>,
+    /// Extra space between side-by-side marks, in device pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<f64>,
+    /// Tick length in device pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band_size: Option<f64>,
+}
+
+/// Where overlapping symbols are placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PointLayoutSpec {
+    /// No displacement: the rows sit where the data says.
+    Standard,
+    /// A small deterministic offset, so overlapping symbols stay countable.
+    Jitter,
+    /// Displace along one axis until the symbol finds empty space.
+    Beeswarm,
+    /// A space-filling arrangement for dense clouds.
+    Quasirandom,
+}
+
+impl PointLayoutSpec {
+    /// Every layout a point mark may name.
+    pub const ALL: &[Self] = &[
+        Self::Standard,
+        Self::Jitter,
+        Self::Beeswarm,
+        Self::Quasirandom,
+    ];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Jitter => "jitter",
+            Self::Beeswarm => "beeswarm",
+            Self::Quasirandom => "quasirandom",
+        }
+    }
+}
+
+/// Which half of a symmetric mark to draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum BandSideSpec {
+    /// Both halves, mirrored.
+    Both,
+    /// The left half only.
+    Left,
+    /// The right half only.
+    Right,
+}
+
+impl BandSideSpec {
+    /// Every side a band may name.
+    pub const ALL: &[Self] = &[Self::Both, Self::Left, Self::Right];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// How a symmetric mark's width is scaled across groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum BandScaleSpec {
+    /// One scale for every group, so widths compare.
+    Global,
+    /// Each group fills its own slot.
+    PerGroup,
+}
+
+impl BandScaleSpec {
+    /// Every scale a band may name.
+    pub const ALL: &[Self] = &[Self::Global, Self::PerGroup];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::PerGroup => "per-group",
+        }
+    }
+}
+
+/// A kernel for kernel-density estimation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum KernelSpec {
+    /// The Gaussian kernel.
+    Normal,
+    /// The Epanechnikov kernel.
+    Epanechnikov,
+    /// A box kernel.
+    Uniform,
+}
+
+impl KernelSpec {
+    /// Every kernel a density may name.
+    pub const ALL: &[Self] = &[Self::Normal, Self::Epanechnikov, Self::Uniform];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Epanechnikov => "epanechnikov",
+            Self::Uniform => "uniform",
+        }
+    }
+}
+
+/// A contour's iso-lines: how many, or which ones.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum LevelsSpec {
+    /// A count; the levels are chosen from the data.
+    Count(usize),
+    /// Explicit level values.
+    Values(Vec<f64>),
 }
 
 /// A coordinate system a document may name.
@@ -571,6 +1236,11 @@ impl CoordSpec {
 }
 
 /// Marks that exist only in Charton.
+///
+/// A mark is a *visual primitive*, not a chart recipe: `beeswarm` is
+/// `point` under a placement strategy ([`MarkParams::layout`]) and a quantile box
+/// is a `polygon` under the `quantile-box` transform, so neither is a mark.
+/// Everything a reader would call a chart type is a composition of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum ExtensionMark {
     /// An arbitrary closed polygon from encoded vertices.
@@ -591,15 +1261,9 @@ pub enum ExtensionMark {
     /// Iso-lines of a two-dimensional density field.
     #[serde(rename = "contour")]
     Contour,
-    /// Points displaced to avoid overlap.
-    #[serde(rename = "beeswarm")]
-    Beeswarm,
     /// A histogram on a continuous position.
     #[serde(rename = "hist")]
     Hist,
-    /// The quantile box used by the composite `boxplot` mark, on its own.
-    #[serde(rename = "quantile_box")]
-    QuantileBox,
 }
 
 impl ExtensionMark {
@@ -611,9 +1275,7 @@ impl ExtensionMark {
         Self::Density,
         Self::Density2d,
         Self::Contour,
-        Self::Beeswarm,
         Self::Hist,
-        Self::QuantileBox,
     ];
 
     /// The wire name.
@@ -626,11 +1288,51 @@ impl ExtensionMark {
             Self::Density => "density",
             Self::Density2d => "density_2d",
             Self::Contour => "contour",
-            Self::Beeswarm => "beeswarm",
             Self::Hist => "hist",
-            Self::QuantileBox => "quantile_box",
         }
     }
+
+    /// Parse a wire name, or `None` when it is not an extension mark.
+    #[must_use]
+    pub fn from_wire(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|mark| mark.as_str() == name)
+    }
+}
+
+/// Channels a mark cannot render, however plausible they look.
+///
+/// `text` on a point draws nothing; `shape` only means something for symbols;
+/// `y2` is a span only area, bar, rule and errorbar can draw; `pathGroup` is how
+/// a line knows which rows form one path.
+///
+/// A layer **inherits only what it can draw**: the primary's `y2` does not leak
+/// into a point layer, which is what makes a rule-plus-points dumbbell one
+/// document instead of a hand-split one.
+#[must_use]
+pub fn forbidden_channels(mark: SpecMark) -> Vec<&'static str> {
+    use ExtensionMark as E;
+    use MarkType as V;
+
+    let mut forbidden = Vec::new();
+    if !matches!(mark, SpecMark::Vega(V::Text)) {
+        forbidden.push("text");
+    }
+    if !matches!(mark, SpecMark::Vega(V::Point)) {
+        forbidden.push("shape");
+    }
+    if !matches!(
+        mark,
+        SpecMark::Vega(V::Area | V::Bar | V::Rule | V::Errorbar)
+    ) {
+        forbidden.push("y2");
+    }
+    if !matches!(
+        mark,
+        SpecMark::Vega(V::Line) | SpecMark::Extension(E::Path | E::Polygon)
+    ) {
+        forbidden.push("pathGroup");
+    }
+    forbidden
 }
 
 /// The encoding block: which data field feeds which visual channel.
@@ -685,6 +1387,28 @@ impl Encoding {
         fill!(x, y, y2, color, size, shape, text, path_group);
     }
 
+    /// Removes the channels `mark` cannot draw.
+    ///
+    /// Applied to an *inherited* encoding only: a channel the layer states for
+    /// itself is a mistake and stays, so validation can report it.
+    pub(crate) fn drop_forbidden(&mut self, mark: SpecMark) {
+        for channel in forbidden_channels(mark) {
+            match channel {
+                "text" => self.text = None,
+                "shape" => self.shape = None,
+                "y2" => self.y2 = None,
+                "pathGroup" => self.path_group = None,
+                _ => {}
+            }
+        }
+    }
+
+    /// Whether no channel is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.present().next().is_none()
+    }
+
     /// Iterate over every channel that is present, with its JSON key.
     pub fn present(&self) -> impl Iterator<Item = (&'static str, &FieldDef)> {
         [
@@ -734,9 +1458,27 @@ pub struct FieldDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<ScaleDef>,
 
-    /// Axis or legend title, when it differs from the field name.
+    /// Axis appearance, for a channel that has an axis.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub axis: Option<AxisDef>,
+
+    /// Charton-only channel behaviour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charton: Option<ChannelExt>,
+}
+
+/// Channel behaviour Vega-Lite has no field for.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ChannelExt {
+    /// Draw a continuous position on a categorical axis.
+    ///
+    /// A violin's outline, a quantile box and a ridge all place a *continuous*
+    /// coordinate (a lane inside a band) on an axis whose ticks are categories.
+    /// Naming the category column here keeps the axis discrete, labels it with
+    /// the real categories, and lets such a layer share the axis with raw points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category_field: Option<String>,
 }
 
 impl FieldDef {
@@ -750,9 +1492,63 @@ impl FieldDef {
             bin: None,
             stack: None,
             scale: None,
-            title: None,
+            axis: None,
+            charton: None,
         }
     }
+
+    /// The axis title, which is what a `--x-label` flag fills.
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.axis.as_ref()?.title.as_deref()
+    }
+}
+
+/// How one axis looks.
+///
+/// Vega-Lite's per-channel `axis` object, reduced to what this build draws. The
+/// title lives here rather than next to `field`, because that is where Vega-Lite
+/// puts it and an axis title is a property of the axis.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct AxisDef {
+    /// Axis title, when it differs from the field name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Tick label format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<FormatSpec>,
+    /// Explicit tick positions, instead of the automatic fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<f64>>,
+}
+
+/// A tick label format.
+///
+/// A plain value, not a closure: a document describes a chart, and a formatter is
+/// a function. The three shorthands (`compact`, `percent`, `thousands`) cover the
+/// common requests; the fields cover the rest.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FormatSpec {
+    /// Text before the number, e.g. `"$"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// Text after the number, e.g. `"%"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    /// Fixed number of decimal places.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision: Option<usize>,
+    /// Shorten large magnitudes (`2M`, `3k`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact: Option<bool>,
+    /// Insert this character every three digits, e.g. `","`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thousands: Option<String>,
+    /// Multiply before formatting, converting a data unit into a display unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiplier: Option<f64>,
 }
 
 /// Vega-Lite's declared field types.
@@ -973,6 +1769,20 @@ pub struct ScaleDef {
     /// Flip the axis direction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverse: Option<bool>,
+    /// Padding beyond the data range: a fraction of the range, or explicit
+    /// `[low, high]` in data units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<ExpandSpec>,
+}
+
+/// Extra room around a scale's data range.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ExpandSpec {
+    /// A fraction of the data range, applied to both ends.
+    Fraction(f64),
+    /// Explicit room in data units, `[low, high]`.
+    Span([f64; 2]),
 }
 
 /// Scale types this subset implements.
@@ -1032,17 +1842,376 @@ pub enum DomainSpec {
     Discrete(Vec<String>),
 }
 
+/// Chart-wide appearance.
+///
+/// Vega-Lite's `config` object, reduced to the settings this build draws. Every
+/// field is optional; a document that omits `config` keeps Charton's defaults.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Config {
+    /// Canvas background colour. Overrides the theme's background.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    /// Discrete colour palette, by name or as an explicit list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<PaletteSpec>,
+    /// Continuous colour map, for a quantitative colour channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_map: Option<ColorMapSpec>,
+    /// Where the legend goes, or `"none"` to hide it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legend: Option<LegendSpec>,
+    /// Draw grid lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<bool>,
+    /// Aim for about this many ticks on each axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_count: Option<usize>,
+    /// Rotate x tick labels by this many degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_angle: Option<f64>,
+    /// Canvas margins as `[top, right, bottom, left]`, in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margins: Option<[f64; 4]>,
+}
+
+/// Which palette a chart draws its categories with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum PaletteSpec {
+    /// A built-in palette name.
+    Named(PaletteName),
+    /// Explicit colours, in order.
+    Colors(Vec<String>),
+}
+
+/// The built-in categorical palettes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PaletteName {
+    /// Ten colour-blind-friendly hues.
+    Tab10,
+    /// Twenty hues.
+    Tab20,
+    /// Strong qualitative colours.
+    Set1,
+    /// Muted qualitative colours.
+    Set2,
+    /// Pastel qualitative colours.
+    Set3,
+    /// Light pastels.
+    Pastel1,
+    /// Darker pastels.
+    Pastel2,
+    /// Dark qualitative colours.
+    Dark2,
+    /// Accent colours.
+    Accent,
+}
+
+impl PaletteName {
+    /// Every palette a document may name.
+    pub const ALL: &[Self] = &[
+        Self::Tab10,
+        Self::Tab20,
+        Self::Set1,
+        Self::Set2,
+        Self::Set3,
+        Self::Pastel1,
+        Self::Pastel2,
+        Self::Dark2,
+        Self::Accent,
+    ];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Tab10 => "tab10",
+            Self::Tab20 => "tab20",
+            Self::Set1 => "set1",
+            Self::Set2 => "set2",
+            Self::Set3 => "set3",
+            Self::Pastel1 => "pastel1",
+            Self::Pastel2 => "pastel2",
+            Self::Dark2 => "dark2",
+            Self::Accent => "accent",
+        }
+    }
+
+    /// The core palette.
+    #[must_use]
+    pub const fn to_core(self) -> crate::visual::color::ColorPalette {
+        use crate::visual::color::ColorPalette;
+
+        match self {
+            Self::Tab10 => ColorPalette::Tab10,
+            Self::Tab20 => ColorPalette::Tab20,
+            Self::Set1 => ColorPalette::Set1,
+            Self::Set2 => ColorPalette::Set2,
+            Self::Set3 => ColorPalette::Set3,
+            Self::Pastel1 => ColorPalette::Pastel1,
+            Self::Pastel2 => ColorPalette::Pastel2,
+            Self::Dark2 => ColorPalette::Dark2,
+            Self::Accent => ColorPalette::Accent,
+        }
+    }
+}
+
+/// A continuous colour map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorMapSpec {
+    /// Perceptually uniform, colour-blind safe.
+    Viridis,
+    /// Perceptually uniform, dark to bright.
+    Inferno,
+    /// Perceptually uniform, black through purple.
+    Magma,
+    /// Perceptually uniform, purple to yellow.
+    Plasma,
+    /// Perceptually uniform, colour-blind friendly.
+    Cividis,
+    /// Sequential blue.
+    Blues,
+    /// Sequential green.
+    Greens,
+    /// Sequential grey.
+    Greys,
+    /// Sequential orange.
+    Oranges,
+    /// Sequential purple.
+    Purples,
+    /// Sequential red.
+    Reds,
+    /// Blue to green.
+    Bugn,
+    /// Blue to purple.
+    Bupu,
+    /// Green to blue.
+    Gnbu,
+    /// Orange to red.
+    Orrd,
+    /// Purple through blue to green.
+    Pubugn,
+    /// Purple to blue.
+    Pubu,
+    /// Purple to red.
+    Pured,
+    /// Red to purple.
+    Rdpu,
+    /// Yellow through green to blue.
+    Ylgnbu,
+    /// Yellow to green.
+    Ylgn,
+    /// Yellow through orange to brown.
+    Ylorbr,
+    /// Yellow through orange to red.
+    Ylorrd,
+    /// A full-spectrum map.
+    Rainbow,
+    /// The classic jet map.
+    Jet,
+    /// Black through red to yellow.
+    Hot,
+    /// Cyan to magenta.
+    Cool,
+}
+
+impl ColorMapSpec {
+    /// Every colour map a document may name.
+    pub const ALL: &[Self] = &[
+        Self::Viridis,
+        Self::Inferno,
+        Self::Magma,
+        Self::Plasma,
+        Self::Cividis,
+        Self::Blues,
+        Self::Greens,
+        Self::Greys,
+        Self::Oranges,
+        Self::Purples,
+        Self::Reds,
+        Self::Bugn,
+        Self::Bupu,
+        Self::Gnbu,
+        Self::Orrd,
+        Self::Pubugn,
+        Self::Pubu,
+        Self::Pured,
+        Self::Rdpu,
+        Self::Ylgnbu,
+        Self::Ylgn,
+        Self::Ylorbr,
+        Self::Ylorrd,
+        Self::Rainbow,
+        Self::Jet,
+        Self::Hot,
+        Self::Cool,
+    ];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Viridis => "viridis",
+            Self::Inferno => "inferno",
+            Self::Magma => "magma",
+            Self::Plasma => "plasma",
+            Self::Cividis => "cividis",
+            Self::Blues => "blues",
+            Self::Greens => "greens",
+            Self::Greys => "greys",
+            Self::Oranges => "oranges",
+            Self::Purples => "purples",
+            Self::Reds => "reds",
+            Self::Bugn => "bugn",
+            Self::Bupu => "bupu",
+            Self::Gnbu => "gnbu",
+            Self::Orrd => "orrd",
+            Self::Pubugn => "pubugn",
+            Self::Pubu => "pubu",
+            Self::Pured => "pured",
+            Self::Rdpu => "rdpu",
+            Self::Ylgnbu => "ylgnbu",
+            Self::Ylgn => "ylgn",
+            Self::Ylorbr => "ylorbr",
+            Self::Ylorrd => "ylorrd",
+            Self::Rainbow => "rainbow",
+            Self::Jet => "jet",
+            Self::Hot => "hot",
+            Self::Cool => "cool",
+        }
+    }
+
+    /// The core map.
+    #[must_use]
+    pub const fn to_core(self) -> crate::visual::color::ColorMap {
+        use crate::visual::color::ColorMap;
+
+        match self {
+            Self::Viridis => ColorMap::Viridis,
+            Self::Inferno => ColorMap::Inferno,
+            Self::Magma => ColorMap::Magma,
+            Self::Plasma => ColorMap::Plasma,
+            Self::Cividis => ColorMap::Cividis,
+            Self::Blues => ColorMap::Blues,
+            Self::Greens => ColorMap::Greens,
+            Self::Greys => ColorMap::Greys,
+            Self::Oranges => ColorMap::Oranges,
+            Self::Purples => ColorMap::Purples,
+            Self::Reds => ColorMap::Reds,
+            Self::Bugn => ColorMap::BuGn,
+            Self::Bupu => ColorMap::BuPu,
+            Self::Gnbu => ColorMap::GnBu,
+            Self::Orrd => ColorMap::OrRd,
+            Self::Pubugn => ColorMap::PuBuGn,
+            Self::Pubu => ColorMap::PuBu,
+            Self::Pured => ColorMap::PuRd,
+            Self::Rdpu => ColorMap::RdPu,
+            Self::Ylgnbu => ColorMap::YlGnBu,
+            Self::Ylgn => ColorMap::YlGn,
+            Self::Ylorbr => ColorMap::YlOrBr,
+            Self::Ylorrd => ColorMap::YlOrRd,
+            Self::Rainbow => ColorMap::Rainbow,
+            Self::Jet => ColorMap::Jet,
+            Self::Hot => ColorMap::Hot,
+            Self::Cool => ColorMap::Cool,
+        }
+    }
+}
+
+/// Where the legend goes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum LegendSpec {
+    /// `"left" | "right" | "top" | "bottom" | "none"`.
+    Position(LegendPositionSpec),
+    /// A record, when the legend's labels need their own format.
+    Def(LegendDef),
+}
+
+impl LegendSpec {
+    /// The position this spec asks for.
+    #[must_use]
+    pub fn position(&self) -> LegendPositionSpec {
+        match self {
+            Self::Position(position) => *position,
+            Self::Def(def) => def.position.unwrap_or_default(),
+        }
+    }
+
+    /// The legend label format, when one is written.
+    #[must_use]
+    pub const fn format(&self) -> Option<&FormatSpec> {
+        match self {
+            Self::Position(_) => None,
+            Self::Def(def) => def.format.as_ref(),
+        }
+    }
+}
+
+/// A legend position.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LegendPositionSpec {
+    /// Above the panels.
+    Top,
+    /// Below the panels.
+    Bottom,
+    /// Left of the panels.
+    Left,
+    /// Right of the panels, the default.
+    #[default]
+    Right,
+    /// No legend at all.
+    None,
+}
+
+impl LegendPositionSpec {
+    /// Every position a document may name.
+    pub const ALL: &[Self] = &[Self::Top, Self::Bottom, Self::Left, Self::Right, Self::None];
+
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::None => "none",
+        }
+    }
+}
+
+/// A legend with its own label format.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LegendDef {
+    /// Where it goes; the default is `right`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<LegendPositionSpec>,
+    /// How the entries' values are written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<FormatSpec>,
+}
+
 // ---------------------------------------------------------------------------
 // Transforms
 // ---------------------------------------------------------------------------
 
 /// One entry of the `transform` array.
 ///
-/// A sum type, not a bag of optional fields: an entry is exactly one transform,
-/// and the type says so. Deserialisation is hand-written so that a transform
-/// Charton recognises but cannot run is reported as *unsupported* rather than as
-/// an unknown field — the two mean very different things to whoever is fixing
-/// the document.
+/// Two spellings, one array, one order:
+///
+/// - the **Vega-Lite** five keep Vega-Lite's shape (`{"filter": {...}}`);
+/// - the **Charton** five carry an `op` tag (`{"op": "density", ...}`), because
+///   Vega-Lite has no name for them and a document that uses one is deliberately
+///   not a Vega-Lite document.
+///
+/// Order is meaning either way: a density before a band is a ridge, a band
+/// before a density renders nothing useful.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Transform {
@@ -1056,6 +2225,16 @@ pub enum Transform {
     Bin(BinEntry),
     /// Add a column computed from each row's position in its group.
     Window(WindowEntry),
+    /// Estimate a one-dimensional density.
+    Density(DensityEntry),
+    /// Estimate a density on a two-dimensional grid.
+    Density2d(Density2dEntry),
+    /// Trace iso-lines of a gridded surface.
+    Contour(ContourEntry),
+    /// Turn a curve into a ribbon of a given width.
+    Band(BandEntry),
+    /// Draw the inter-quartile box of a distribution.
+    QuantileBox(QuantileBoxEntry),
 }
 
 impl Transform {
@@ -1068,7 +2247,25 @@ impl Transform {
             Self::Aggregate(_) => "aggregate",
             Self::Bin(_) => "bin",
             Self::Window(_) => "window",
+            Self::Density(_) => "density",
+            Self::Density2d(_) => "density-2d",
+            Self::Contour(_) => "contour",
+            Self::Band(_) => "band",
+            Self::QuantileBox(_) => "quantile-box",
         }
+    }
+
+    /// Whether this is a Charton transform (`op`-tagged) or a Vega-Lite one.
+    #[must_use]
+    pub const fn is_charton(&self) -> bool {
+        matches!(
+            self,
+            Self::Density(_)
+                | Self::Density2d(_)
+                | Self::Contour(_)
+                | Self::Band(_)
+                | Self::QuantileBox(_)
+        )
     }
 }
 
@@ -1243,21 +2440,28 @@ impl<'de> Deserialize<'de> for Transform {
     {
         use serde::de::Error as _;
 
-        const KINDS: &[&str] = &["filter", "fold", "aggregate", "bin", "window"];
-        const UNSUPPORTED: &[&str] = &["joinaggregate", "stack"];
-
         let value = serde_json::Value::deserialize(deserializer)?;
         let object = value
             .as_object()
             .ok_or_else(|| D::Error::custom("each transform must be an object with one key"))?;
-        let keys: Vec<&str> = object.keys().map(String::as_str).collect();
 
         // The red line first: a document must never be able to run code.
-        if keys.contains(&"calculate") {
+        if object.contains_key("calculate") {
             return Err(D::Error::custom(
                 "expression transform `calculate` is not supported: a spec is data, not a program",
             ));
         }
+
+        // Charton's own transforms carry an `op` tag, so one array can hold both
+        // dialects in one order. A Vega-Lite entry never has an `op` key.
+        if let Some(op) = object.get("op") {
+            return charton_entry::<D>(op, object);
+        }
+
+        let keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        const KINDS: &[&str] = &["filter", "fold", "aggregate", "bin", "window"];
+        const UNSUPPORTED: &[&str] = &["joinaggregate", "stack"];
+
         if let Some(other) = keys.iter().find(|key| UNSUPPORTED.contains(key)) {
             return Err(D::Error::custom(format!(
                 "unsupported transform `{other}`: recognised, not implemented yet"
@@ -1279,7 +2483,8 @@ impl<'de> Deserialize<'de> for Transform {
                 }
                 let other = keys.first().copied().unwrap_or("(empty)");
                 Err(D::Error::custom(format!(
-                    "unknown transform `{other}`; expected one of: filter, fold, aggregate, bin, window"
+                    "unknown transform `{other}`; expected one of: filter, fold, aggregate, bin, window, \
+                     or a Charton `op` (density, density-2d, contour, band, quantile-box)"
                 )))
             }
             [kind] => {
@@ -1339,6 +2544,263 @@ fn parse_entry<T: serde::de::DeserializeOwned>(entry: serde_json::Value) -> Resu
         let path = error.path().to_string();
         format!("at {path}: {}", error.into_inner())
     })
+}
+
+/// The canonical spelling of a Charton op, accepting the aliases people reach for.
+fn canonical_op(name: &str) -> Option<&'static str> {
+    let normalised = name.trim().to_ascii_lowercase().replace(['_', ' '], "-");
+    Some(match normalised.as_str() {
+        "density" | "kde" => "density",
+        "density-2d" | "density2d" | "density-2-d" => "density-2d",
+        "contour" | "isoline" | "iso-line" => "contour",
+        "band" => "band",
+        "quantile-box" | "quantilebox" | "box" => "quantile-box",
+        _ => return None,
+    })
+}
+
+/// Deserialise an `op`-tagged entry.
+///
+/// The tag is read first so a typo (`{"op": "densitiy"}`) is reported as an
+/// unknown op with the list of real ones, rather than as a shape mismatch. The
+/// tag is then rewritten to its canonical spelling, so an alias never survives
+/// into a serialised document.
+fn charton_entry<'de, D>(
+    op: &serde_json::Value,
+    object: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Transform, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::Error as _;
+    let written = op
+        .as_str()
+        .ok_or_else(|| D::Error::custom("`op` must be a string, e.g. `\"density\"`"))?;
+    let Some(canonical) = canonical_op(written) else {
+        return Err(D::Error::custom(format!(
+            "unknown transform `{written}`; Charton transforms are density, density-2d, \
+             contour, band and quantile-box (`window` is written in Vega-Lite's spelling)"
+        )));
+    };
+
+    let mut object = object.clone();
+    object.insert("op".into(), serde_json::Value::String(canonical.to_owned()));
+    let entry = serde_json::Value::Object(object);
+
+    let parsed = match canonical {
+        "density" => parse_entry::<DensityEntry>(entry).map(Transform::Density),
+        "density-2d" => parse_entry::<Density2dEntry>(entry).map(Transform::Density2d),
+        "contour" => parse_entry::<ContourEntry>(entry).map(Transform::Contour),
+        "band" => parse_entry::<BandEntry>(entry).map(Transform::Band),
+        _ => parse_entry::<QuantileBoxEntry>(entry).map(Transform::QuantileBox),
+    };
+    parsed.map_err(D::Error::custom)
+}
+
+// ---------------------------------------------------------------------------
+// Charton transforms
+// ---------------------------------------------------------------------------
+
+/// The `op` tag a Charton transform carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChartonOp {
+    /// A one-dimensional kernel density.
+    Density,
+    /// A two-dimensional kernel density.
+    #[serde(rename = "density-2d")]
+    Density2d,
+    /// Iso-lines of a gridded surface.
+    Contour,
+    /// A ribbon of a given width around a curve.
+    Band,
+    /// The inter-quartile box of a distribution.
+    QuantileBox,
+}
+
+impl ChartonOp {
+    /// The wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Density => "density",
+            Self::Density2d => "density-2d",
+            Self::Contour => "contour",
+            Self::Band => "band",
+            Self::QuantileBox => "quantile-box",
+        }
+    }
+}
+
+/// `{"op": "density", "field": "score"}`
+///
+/// Reads one continuous column and writes `<field>` and `density`. `group-by`
+/// estimates one curve per group, which is what makes a ridgeline or a violin a
+/// single transform rather than a loop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct DensityEntry {
+    /// The tag. Always `density`.
+    pub op: ChartonOp,
+    /// The continuous column to estimate.
+    pub field: String,
+    /// Names for the two output columns. Defaults to `[field, "density"]`.
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    pub as_names: Option<[String; 2]>,
+    /// Estimate one curve per combination of these columns.
+    #[serde(rename = "group-by", default, skip_serializing_if = "Vec::is_empty")]
+    pub groupby: Vec<String>,
+    /// Kernel bandwidth in data units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bandwidth: Option<f64>,
+    /// The kernel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel: Option<KernelSpec>,
+    /// Write the cumulative density instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cumulative: Option<bool>,
+    /// Write smoothed counts instead of a density.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<bool>,
+    /// Trim the curve to the observed range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<bool>,
+}
+
+/// `{"op": "density-2d", "x": "a", "y": "b"}`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Density2dEntry {
+    /// The tag. Always `density-2d`.
+    pub op: ChartonOp,
+    /// The horizontal column.
+    pub x: String,
+    /// The vertical column.
+    pub y: String,
+    /// Names for the three output columns: `[x, y, density]`.
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    pub as_names: Option<[String; 3]>,
+    /// Cells per axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_size: Option<usize>,
+    /// Kernel bandwidth in data units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bandwidth: Option<f64>,
+    /// Room added around the data range, as a fraction of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<f64>,
+}
+
+/// `{"op": "contour", "x": "x", "y": "y", "z": "z"}`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ContourEntry {
+    /// The tag. Always `contour`.
+    pub op: ChartonOp,
+    /// The horizontal column.
+    pub x: String,
+    /// The vertical column.
+    pub y: String,
+    /// The height column.
+    pub z: String,
+    /// Names for the three output columns: `[x, y, path_group]`.
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    pub as_names: Option<[String; 3]>,
+    /// Name for the level column, when the mark colours by level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_as: Option<String>,
+    /// How many iso-lines, or which ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<LevelsSpec>,
+}
+
+/// `{"op": "band", "value": "value", "width": "density"}`
+///
+/// Half a violin, a ridge, a confidence ribbon: a curve plus a width becomes a
+/// closed outline. `center` names the category the band sits on, which is what
+/// lets a hand-written violin share a discrete axis with raw points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct BandEntry {
+    /// The tag. Always `band`.
+    pub op: ChartonOp,
+    /// The column holding the position along the curve.
+    pub value: String,
+    /// The column holding the half-width.
+    pub width: String,
+    /// Names for the three output columns: `[x, y, path_group]`.
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    pub as_names: Option<[String; 3]>,
+    /// The categorical column the band is centred on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center: Option<String>,
+    /// Draw one band per value of this column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Which half to draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<BandSideSpec>,
+    /// Whether widths are comparable across groups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<BandScaleSpec>,
+    /// Width of the band as a fraction of its slot.
+    #[serde(
+        default,
+        rename = "band-width",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub band_width: Option<f64>,
+    /// How far neighbouring bands may overlap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<f64>,
+    /// Fraction of the slot the band occupies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<f64>,
+    /// Split the band into two halves, one per colour group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<bool>,
+    /// Offset groups side by side instead of overprinting them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<PositionSpec>,
+}
+
+/// `{"op": "quantile-box", "value": "score"}`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct QuantileBoxEntry {
+    /// The tag. Always `quantile-box`.
+    pub op: ChartonOp,
+    /// The continuous column whose quartiles are drawn.
+    pub value: String,
+    /// Names for the three output columns: `[x, y, path_group]`.
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    pub as_names: Option<[String; 3]>,
+    /// The categorical column the box sits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// Draw one box per value of this column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Box width as a fraction of its slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    /// Width of the drawn box, before the slot is considered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_width: Option<f64>,
+    /// Fraction of the slot the box occupies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<f64>,
+    /// Offset groups side by side instead of overprinting them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<PositionSpec>,
+}
+
+/// Group placement for overlapping marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PositionSpec {
+    /// Side by side, one slot per group.
+    Dodge,
 }
 
 /// The predicate form of a `filter` transform.

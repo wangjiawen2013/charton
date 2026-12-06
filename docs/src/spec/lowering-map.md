@@ -29,7 +29,12 @@ Two invariants hold at all times, and both are tested:
 | `data` | resolved by the entry point; rows reach the core as a `Dataset` | Lossless — see [`data`](#data) |
 | `mark`, `charton.mark` | `mark_*` | Lossless — see [`mark`](#mark) |
 | `encoding` | `alt::*` / `encode` | Lossless — see [`encoding`](#encoding) |
-| `charton.coord`, `charton.innerRadius` | `LayeredChart::with_coord` / `with_inner_radius` | Lossless — see [`coordinate systems`](#coordinate-systems) |
+| `charton.coord`, `charton.innerRadius`, `charton.startAngle`, `charton.endAngle`, `charton.flip` | `LayeredChart::with_coord` / `with_inner_radius` / `with_start_angle` / `with_end_angle` / `coord_flip` | Lossless — see [`coordinate systems`](#coordinate-systems) |
+| `charton.facetStrategy` | `FacetSpec::with_strategy` | Lossless — see [`facet`](#facet) |
+| `charton.params` | the mark's own `configure_*(…)` methods | Lossless, per mark: a parameter the mark does not read is `E_UNKNOWN_FIELD`. `normalize` is read by `bar`/`hist` and becomes `Y::with_normalize`. |
+| `config` | `LayeredChart::with_*` and `Theme` setters | Lossless — background, palette, colour map, legend, grid, tick count, label angle, margins |
+| `encoding.<channel>.axis` | `with_<axis>_label_format` / `with_<axis>_ticks` and the channel's `label` | Lossless — title, format, explicit ticks |
+| `encoding.<channel>.scale.padding` | `with_<axis>_expand(Expansion)` | Lossless — a fraction of the range, or `[low, high]` in data units |
 | `transform` | `transform_*` | Lossless — see [`transform`](#transform) |
 | `layer` | each layer becomes a `Chart`, combined with `.and()` | Lossless for one level — see [`layer`](#layer) |
 | `facet` | `FacetSpec` | Lossless — see [`facet`](#facet) |
@@ -53,7 +58,7 @@ Two invariants hold at all times, and both are tested:
 | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick` | `mark_point`, `mark_line`, … | Lossless |
 | `boxplot`, `errorbar` | `mark_boxplot`, `mark_errorbar` | Lossless: both are composite marks on both sides, built from the same transforms. |
 | `mark.color` | `configure_*(..).with_color` | Lossless |
-| `mark.size`, `mark.opacity` | — | **Error** (`E_UNSUPPORTED_FIELD`): each mark has a different name for its size (`radius`, `stroke_width`, `bar_width`), so a single field would be a guess. |
+| `mark.size`, `mark.opacity`, `mark.stroke`, `mark.strokeWidth`, `mark.strokeDash`, `mark.shape`, `mark.interpolate` | `with_size`, `with_opacity`, `with_stroke`, `with_stroke_width`, `with_dash`, `with_shape`, `with_interpolation` | Lossless. A property a mark has no meaning for (`shape` off `point`, `interpolate` off `line`) is refused, not ignored. |
 | `charton.mark` | see below | |
 
 ### Charton-only marks
@@ -62,8 +67,7 @@ Two invariants hold at all times, and both are tested:
 |---|---|---|
 | `violin`, `density`, `density_2d`, `contour`, `hist` | `mark_violin`, `mark_density`, `mark_density_2d`, `mark_contour(z)`, `mark_hist` | Lossless. Same statistics the Rust API uses. |
 | `polygon`, `path` | `mark_polygon`, `mark_path` | Lossless. `pathGroup` selects which rows form one shape. |
-| `beeswarm` | `mark_point` + `PointLayout::Beeswarm` | Lossless: a swarm is a placement strategy, not a mark. |
-| `quantile_box` | — | **Error** (`E_UNSUPPORTED_FIELD`): the dialect knows the name, this build does not draw it. The list lives in `SUPPORTED_EXTENSION_MARKS` in `src/spec/lower.rs`, next to the dispatch, so the two cannot drift. |
+| — | — | `beeswarm` is not a mark: it is `mark_point` with `charton.params.layout: "beeswarm"`. A quantile box is the `quantile-box` transform on a `polygon` layer. Neither is a name the dialect knows, so neither can drift. |
 
 `hist` writes its own count column to `y`, so `y` may be omitted. If it is
 present it must name a real column, and the mark replaces it with the count.
@@ -193,7 +197,14 @@ filtering.
 | window `dense_rank` / `percent_rank` / `first_value` / `last_value` | — | **Error** (`E_UNSUPPORTED_FIELD`): the core knows the names, not the implementations. |
 | `{"bin": true, "field": "x", "as": ["low", "high"]}` | `Bin::apply` | Lossless. Writes the two edges, keeps every row and column. `as` is optional (defaults to `bin_<field>` / `bin_<field>_end`). `maxbins` is honoured; `step` is refused. |
 | `{"joinaggregate"}` | — | **Error** (`E_UNSUPPORTED_FIELD`): recognised Vega-Lite, not implemented. |
-| anything else | — | **Error** (`E_UNKNOWN_FIELD`) |
+| `{"op": "density", "field": "score", "group-by": ["g"]}` | `transform_density(DensityTransform)` | Lossless. Writes `<field>` and `density` (or the `as` names), one curve per group. |
+| `{"op": "density-2d", "x": "a", "y": "b"}` | `transform_density_2d` | Lossless. `grid-size`, `bandwidth`, `padding`. |
+| `{"op": "contour", "x": "x", "y": "y", "z": "z"}` | `transform_contour` | Lossless. `levels` is a count or explicit values; `level-as` names the level column. |
+| `{"op": "band", "value": "v", "width": "d", "center": "g"}` | `transform_band` | Lossless. `side`, `scale`, `band-width`, `overlap`, `span`, `split`, `position: "dodge"`. |
+| `{"op": "quantile-box", "value": "score", "category": "g"}` | `transform_quantile_box` | Lossless. `width`, `box-width`, `span`, `position: "dodge"`. |
+| an `op` this build does not know (`{"op": "densitiy"}`) | — | **Error** (`E_UNKNOWN_FIELD`) naming the five real ops. |
+| a key the op does not read (`band` with `kernel`) | — | **Error** (`E_UNKNOWN_FIELD`): each entry denies unknown keys. |
+| `{"op": "window", …}` | — | **Error**: `window` is written in Vega-Lite's spelling (`{"window": [...]}`), and the error says so. |
 
 Transforms run inside validation as well as inside lowering — the same pure
 functions, so the two cannot disagree about what a filter, fold, aggregate or
@@ -219,10 +230,13 @@ instead of drifting by half a bin.
 |---|---|---|
 | `layer: [{mark, encoding}, …]` | each layer becomes a `Chart`, collected with `.and()` | Lossless for one level. |
 | root `encoding` | inherited channel by channel; a layer's own channel wins | Lossless |
-| root `data`, `transform` | inherited; layers may not set their own | Lossless |
-| root `charton.coord` / `charton.innerRadius` | applied to the assembled layer tree | Lossless |
+| root `data` | inherited by every layer | Lossless |
+| root `transform` | runs once, before the layer tree: the shared prefix | Lossless |
+| layer `transform` | runs on the shared table for that layer only: the layer's suffix | Lossless |
+| root `encoding` | inherited channel by channel, minus channels the layer's mark cannot draw | Lossless |
+| root `charton.coord` / `innerRadius` / `startAngle` / `flip` / `facetStrategy` | applied to the assembled layer tree | Lossless |
 | nested `layer` inside a layer | — | **Error** (`E_UNSUPPORTED_FIELD`): flatten them. |
-| layer `title` / `description` / `facet` / `transform` | — | **Error** (`E_UNSUPPORTED_FIELD`): these belong to the root. |
+| layer `title` / `description` / `facet` / `data` | — | **Error** (`E_UNSUPPORTED_FIELD`): these belong to the root. |
 | both `mark` and `layer` | — | **Error** (`E_MARK_SOURCE`): a document is one or the other. |
 
 ## `facet`
@@ -233,6 +247,7 @@ instead of drifting by half a bin.
 | `{"row": "a", "column": "b"}` | `FacetSpec::grid(a, b)` | Lossless |
 | `field` together with `row`/`column` | — | **Error** (`E_TYPE_MISMATCH`): wrap or grid. |
 | `columns` on a grid | — | **Error** (`E_UNSUPPORTED_FIELD`): the grid's shape comes from its two fields. |
+| `charton.facetStrategy: fixed\|free\|free-x\|free-y` | `FacetStrategy::Fixed\|Free\|FreeX\|FreeY` | Lossless. `fixed` shares one scale per axis; the free strategies fit each panel's own range. Refused without a `facet`. |
 
 Facets change what "repeated" means: the `bar`/`area` duplicate-x check runs
 inside each panel, so the same month in two regions is not a repeated x.

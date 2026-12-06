@@ -519,6 +519,7 @@ src/mark/density.rs	pub fn with_kernel(mut self, kernel: impl Into<KernelType>) 
 src/mark/density.rs	pub fn with_stroke(mut self, stroke: impl Into<SingleColor>) -> Self {
 src/mark/density.rs	pub struct MarkDensity {
 src/mark/density_2d.rs	pub const fn with_bandwidth(mut self, bandwidth: BandwidthType) -> Self {
+src/mark/density_2d.rs	pub const fn with_cell_padding(mut self, padding: f64) -> Self {
 src/mark/density_2d.rs	pub const fn with_opacity(mut self, opacity: f64) -> Self {
 src/mark/density_2d.rs	pub const fn with_padding(mut self, padding: f64) -> Self {
 src/mark/density_2d.rs	pub const fn with_stroke_width(mut self, width: f64) -> Self {
@@ -776,52 +777,108 @@ src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
 src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn as_str(self) -> &'static str {
+src/spec/types.rs	pub const fn format(&self) -> Option<&FormatSpec> {
+src/spec/types.rs	pub const fn is_charton(&self) -> bool {
 src/spec/types.rs	pub const fn kind(&self) -> &'static str {
+src/spec/types.rs	pub const fn mark(&self) -> ExtensionMark {
 src/spec/types.rs	pub const fn operation(self) -> crate::core::data::AggregateOp {
 src/spec/types.rs	pub const fn stack_mode(self) -> crate::encode::y::StackMode {
+src/spec/types.rs	pub const fn to_core(self) -> crate::facets::FacetStrategy {
+src/spec/types.rs	pub const fn to_core(self) -> crate::visual::color::ColorMap {
+src/spec/types.rs	pub const fn to_core(self) -> crate::visual::color::ColorPalette {
 src/spec/types.rs	pub enum AggregateSpec {
+src/spec/types.rs	pub enum BandScaleSpec {
+src/spec/types.rs	pub enum BandSideSpec {
 src/spec/types.rs	pub enum BinSpec {
+src/spec/types.rs	pub enum ChartonOp {
+src/spec/types.rs	pub enum ColorMapSpec {
 src/spec/types.rs	pub enum CoordSpec {
 src/spec/types.rs	pub enum DataType {
 src/spec/types.rs	pub enum DomainSpec {
+src/spec/types.rs	pub enum ExpandSpec {
 src/spec/types.rs	pub enum ExtensionMark {
+src/spec/types.rs	pub enum ExtensionMarkSpec {
+src/spec/types.rs	pub enum FacetStrategySpec {
 src/spec/types.rs	pub enum FilterValue {
 src/spec/types.rs	pub enum InlineValue {
+src/spec/types.rs	pub enum InterpolateSpec {
+src/spec/types.rs	pub enum KernelSpec {
+src/spec/types.rs	pub enum LegendPositionSpec {
+src/spec/types.rs	pub enum LegendSpec {
+src/spec/types.rs	pub enum LevelsSpec {
 src/spec/types.rs	pub enum Mark {
 src/spec/types.rs	pub enum MarkType {
+src/spec/types.rs	pub enum PaletteName {
+src/spec/types.rs	pub enum PaletteSpec {
+src/spec/types.rs	pub enum PointLayoutSpec {
+src/spec/types.rs	pub enum PositionSpec {
 src/spec/types.rs	pub enum ScaleTypeSpec {
+src/spec/types.rs	pub enum ShapeSpec {
 src/spec/types.rs	pub enum SpecMark {
 src/spec/types.rs	pub enum StackKind {
 src/spec/types.rs	pub enum StackSpec {
 src/spec/types.rs	pub enum ThemeName {
 src/spec/types.rs	pub enum Transform {
 src/spec/types.rs	pub enum WindowOpSpec {
+src/spec/types.rs	pub fn config(&self) -> Config {
 src/spec/types.rs	pub fn declared_version(&self) -> Option<&str> {
+src/spec/types.rs	pub fn extension_mark_def(&self) -> Option<&ExtensionMarkDef> {
+src/spec/types.rs	pub fn forbidden_channels(mark: SpecMark) -> Vec<&'static str> {
+src/spec/types.rs	pub fn from_wire(name: &str) -> Option<Self> {
 src/spec/types.rs	pub fn from_wire(name: &str) -> Option<Self> {
 src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
 src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
+src/spec/types.rs	pub fn is_empty(&self) -> bool {
 src/spec/types.rs	pub fn is_implemented(self) -> bool {
 src/spec/types.rs	pub fn mark_color(&self) -> Option<&str> {
+src/spec/types.rs	pub fn mark_def(&self) -> Option<&MarkDef> {
+src/spec/types.rs	pub fn mark_params(&self) -> Option<&MarkParams> {
 src/spec/types.rs	pub fn new(field: impl Into<String>) -> Self {
+src/spec/types.rs	pub fn position(&self) -> LegendPositionSpec {
 src/spec/types.rs	pub fn present(&self) -> impl Iterator<Item = (&'static str, &FieldDef)> {
 src/spec/types.rs	pub fn resolved_mark(&self) -> Option<SpecMark> {
 src/spec/types.rs	pub fn scalar_field(&self) -> Option<&str> {
+src/spec/types.rs	pub fn title(&self) -> Option<&str> {
 src/spec/types.rs	pub fn to_core(self) -> crate::theme::Theme {
 src/spec/types.rs	pub struct AggregateEntry {
 src/spec/types.rs	pub struct AggregateFieldSpec {
+src/spec/types.rs	pub struct AxisDef {
+src/spec/types.rs	pub struct BandEntry {
 src/spec/types.rs	pub struct BinEntry {
 src/spec/types.rs	pub struct BinParams {
+src/spec/types.rs	pub struct ChannelExt {
 src/spec/types.rs	pub struct ChartonExt {
+src/spec/types.rs	pub struct Config {
+src/spec/types.rs	pub struct ContourEntry {
 src/spec/types.rs	pub struct Data {
+src/spec/types.rs	pub struct Density2dEntry {
+src/spec/types.rs	pub struct DensityEntry {
 src/spec/types.rs	pub struct Encoding {
+src/spec/types.rs	pub struct ExtensionMarkDef {
 src/spec/types.rs	pub struct FacetDef {
 src/spec/types.rs	pub struct FieldDef {
 src/spec/types.rs	pub struct FilterEntry {
 src/spec/types.rs	pub struct FilterExpr {
 src/spec/types.rs	pub struct FoldEntry {
+src/spec/types.rs	pub struct FormatSpec {
+src/spec/types.rs	pub struct LegendDef {
 src/spec/types.rs	pub struct MarkDef {
+src/spec/types.rs	pub struct MarkParams {
+src/spec/types.rs	pub struct QuantileBoxEntry {
 src/spec/types.rs	pub struct ScaleDef {
 src/spec/types.rs	pub struct Spec {
+src/spec/types.rs	pub struct TransformInfo {
 src/spec/types.rs	pub struct WindowEntry {
 src/spec/types.rs	pub struct WindowFieldSpec {
 src/spec/types.rs	pub type InlineRow = std::collections::BTreeMap<String, InlineValue>;

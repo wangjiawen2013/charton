@@ -1,337 +1,378 @@
-//! The table itself: every flag `charton plot` declares.
+//! The flag vocabulary of `charton <mark>`.
 //!
-//! One row per flag; the doc comments on [`super::Flag`] explain each field, and
-//! `super::coverage_section` prints these same rows for the published page. The
-//! rows are grouped the way the command reads: the channels and the grammar
-//! first, then the axis and presentation facts, then delivery.
+//! This file is the single source of truth for four consumers:
+//!
+//! - **clap**: [`crate::cli::root_command`] builds one subcommand per mark from
+//!   these rows, so `charton bar --help` lists exactly the flags a bar reads and
+//!   nothing else.
+//! - **the spec builder**: `commands::mark` reads each flag through [`Kind`] and
+//!   writes it at [`Flag::document`].
+//! - **the published table**: [`crate::vocabulary::coverage_section`] renders the
+//!   same rows into `docs/src/concepts/vocabulary.md`.
+//! - **the tests**: every row's `sample` is driven and read back at its pointer,
+//!   so "the flag reaches the document" is checked for all of them, not for the
+//!   ones someone remembered.
+//!
+//! Adding a capability means adding a row *and* a document field. A flag that
+//! changes only how the process delivers the image (the canvas, the renderer)
+//! has an empty pointer, and there are exactly eleven of those.
 
-use super::{Flag, Kind};
+use super::Flag;
 
-/// Every flag `charton plot` declares, in the order the published table prints.
-///
-/// A row with a `document` is checked: a test drives the flag and reads the
-/// value back at that pointer.
+/// Every mark name, in the order the CLI lists them.
+pub const ALL: &[&str] = &[
+    "point",
+    "line",
+    "bar",
+    "area",
+    "rect",
+    "rule",
+    "text",
+    "tick",
+    "boxplot",
+    "errorbar",
+    "polygon",
+    "path",
+    "violin",
+    "density",
+    "density_2d",
+    "contour",
+    "hist",
+];
+
+/// The flags, in help order: encodings, statistics, scales, appearance,
+/// styling, delivery.
 pub const FLAGS: &[Flag] = &[
-    // ----- Channels and grammar: one name, one meaning, one document field. -----
-    Flag {
-        name: "x",
-        short: Some('x'),
-        kind: Kind::Column,
-        document: "/encoding/x/field",
-        sample: Some("g"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "y",
-        short: Some('y'),
-        kind: Kind::Column,
-        document: "/encoding/y/field",
-        sample: Some("v"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "y2",
-        kind: Kind::Column,
-        document: "/encoding/y2/field",
-        sample: Some("hi"),
-        note: "the far end of a span; per row, never aggregated",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "color",
-        short: Some('c'),
-        kind: Kind::Column,
-        document: "/encoding/color/field",
-        sample: Some("g"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "size",
-        kind: Kind::Column,
-        document: "/encoding/size/field",
-        sample: Some("v"),
-        note: "a column; a constant size is `mark.size` in a document",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "shape",
-        kind: Kind::Column,
-        document: "/encoding/shape/field",
-        sample: Some("g"),
-        note: "a column; a constant shape is `mark.shape` in a document",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "text",
-        kind: Kind::Column,
-        document: "/encoding/text/field",
-        sample: Some("g"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "path-group",
-        kind: Kind::Column,
-        document: "/encoding/pathGroup/field",
-        sample: Some("g"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "z",
-        kind: Kind::Column,
-        document: "/charton/z",
-        sample: Some("v"),
-        note: "the scalar field `contour` draws",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "coord",
-        kind: Kind::Value,
-        document: "/charton/coord",
-        sample: Some("polar"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "inner-radius",
-        kind: Kind::Value,
-        document: "/charton/innerRadius",
-        sample: Some("0.5"),
-        note: "turns a pie into a donut",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "stack",
-        kind: Kind::Value,
-        document: "/encoding/y/stack",
-        sample: Some("stacked"),
-        expected: Some("zero"),
-        note: "`stacked` and `zero` are the same request; the document says `zero`",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "aggregate",
-        kind: Kind::Value,
-        document: "/encoding/y/aggregate",
-        sample: Some("mean"),
-        note: "bar and area already sum; this asks for another operator",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "bins",
-        kind: Kind::Value,
-        document: "/encoding/x/bin/maxbins",
-        sample: Some("20"),
-        note: "bin count (`hist`, `rect`); an alias for `grid-size` on `density-2d` and `levels` on `contour`",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "facet-wrap",
-        kind: Kind::Column,
-        document: "/facet/field",
-        sample: Some("g"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "facet-columns",
-        kind: Kind::Value,
-        document: "/facet/columns",
-        sample: Some("2"),
-        needs: &["facet-wrap", "g"],
-        ..Flag::BARE
-    },
-    Flag {
-        name: "title",
-        short: Some('t'),
-        kind: Kind::Value,
-        document: "/title",
-        sample: Some("Revenue"),
-        note: "the chart title, not an axis label",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "description",
-        kind: Kind::Value,
-        document: "/description",
-        sample: Some("Revenue by region"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "mark",
-        kind: Kind::Value,
-        document: "/mark",
-        sample: Some("bar"),
-        note: "the mark to draw, as a document spells it under `mark`",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "emit-spec",
-        kind: Kind::Value,
-        note: "write the document these flags describe",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "x-label",
-        kind: Kind::Value,
-        document: "/encoding/x/title",
-        sample: Some("Horizontal"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "y-label",
-        kind: Kind::Value,
-        document: "/encoding/y/title",
-        sample: Some("Vertical"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "color-label",
-        kind: Kind::Value,
-        document: "/encoding/color/title",
-        sample: Some("Series"),
-        needs: &["color", "g"],
-        ..Flag::BARE
-    },
-    Flag {
-        name: "size-label",
-        kind: Kind::Value,
-        document: "/encoding/size/title",
-        sample: Some("Magnitude"),
-        needs: &["size", "v"],
-        ..Flag::BARE
-    },
-    Flag {
-        name: "shape-label",
-        kind: Kind::Value,
-        document: "/encoding/shape/title",
-        sample: Some("Kind"),
-        needs: &["shape", "g"],
-        ..Flag::BARE
-    },
-    Flag {
-        name: "x-min",
-        kind: Kind::Value,
-        document: "/encoding/x/scale/domain",
-        sample: Some("0"),
-        expected: Some("[0.0,10.0]"),
-        needs: &["x-max", "10"],
-        note: "pairs with `x-max`; the document holds both bounds as one array",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "x-max",
-        kind: Kind::Value,
-        document: "/encoding/x/scale/domain",
-        sample: Some("10"),
-        expected: Some("[0.0,10.0]"),
-        needs: &["x-min", "0"],
-        note: "pairs with `x-min`; the document holds both bounds as one array",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "y-min",
-        kind: Kind::Value,
-        document: "/encoding/y/scale/domain",
-        sample: Some("0"),
-        expected: Some("[0.0,10.0]"),
-        needs: &["y-max", "10"],
-        note: "pairs with `y-max`; the document holds both bounds as one array",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "y-max",
-        kind: Kind::Value,
-        document: "/encoding/y/scale/domain",
-        sample: Some("10"),
-        expected: Some("[0.0,10.0]"),
-        needs: &["y-min", "0"],
-        note: "pairs with `y-min`; the document holds both bounds as one array",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "x-scale",
-        kind: Kind::Value,
-        document: "/encoding/x/scale/type",
-        sample: Some("log"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "y-scale",
-        kind: Kind::Value,
-        document: "/encoding/y/scale/type",
-        sample: Some("linear"),
-        ..Flag::BARE
-    },
-    Flag {
-        name: "theme",
-        kind: Kind::Value,
-        note: "`auto` follows the destination; an explicit `light` or `dark` overrides a document's own `theme`, and a document keeps its theme when this is absent",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "grid-size",
-        kind: Kind::Value,
-        document: "/charton/gridSize",
-        sample: Some("40"),
-        note: "cells per axis; `bins` is accepted as an alias",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "levels",
-        kind: Kind::Value,
-        document: "/charton/levels",
-        sample: Some("12"),
-        note: "iso-lines; `bins` is accepted as an alias",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "output",
-        short: Some('o'),
-        kind: Kind::Value,
-        note: "the image file; `.svg`, `.png` or `.pdf`",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "width",
-        kind: Kind::Value,
-        ..Flag::BARE
-    },
-    Flag {
-        name: "height",
-        kind: Kind::Value,
-        ..Flag::BARE
-    },
-    Flag {
-        name: "scale",
-        kind: Kind::Value,
-        note: "raster density",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "font-scale",
-        kind: Kind::Value,
-        ..Flag::BARE
-    },
-    Flag {
-        name: "inline",
-        kind: Kind::Switch,
-        note: "draw in the terminal as well; `--inline STYLE` chooses text, halfblock, kitty, iterm2 or sixel for one command, otherwise `CHARTON_INLINE_STYLE` decides",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "raw",
-        kind: Kind::Switch,
-        note: "the chart is written to stdout instead of drawn",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "png",
-        kind: Kind::Switch,
-        note: "when writing to stdout, PNG bytes instead of SVG text",
-        ..Flag::BARE
-    },
-    Flag {
-        name: "force",
-        kind: Kind::Switch,
-        note: "overwrite an existing output file",
-        ..Flag::BARE
-    },
+    // --- Encodings: a channel flag names a column ---------------------------
+    Flag::column("x", Some('x'), "/encoding/x/field", ALL)
+        .doc("Column for the x axis")
+        .sample("a"),
+    Flag::column("y", Some('y'), "/encoding/y/field", ALL)
+        .doc("Column for the y axis")
+        .sample("v"),
+    Flag::column("y2", None, "/encoding/y2/field", &["area", "bar", "rule", "errorbar"])
+        .doc("Second y value: a floating bar's far edge, or a span's upper bound")
+        .sample("b"),
+    Flag::column("color", Some('c'), "/encoding/color/field", ALL)
+        .doc("Column mapped to colour, and the grouping it implies")
+        .sample("group"),
+    Flag::column("size", None, "/encoding/size/field", &["point"])
+        .doc("Column mapped to symbol size")
+        .sample("v"),
+    Flag::column("shape", None, "/encoding/shape/field", &["point"])
+        .doc("Column mapped to symbol shape")
+        .sample("group"),
+    Flag::column(
+        "text",
+        None,
+        "/encoding/text/field",
+        &["text"],
+    )
+    .doc("Column that supplies the label")
+    .sample("group"),
+    Flag::column(
+        "path-group",
+        None,
+        "/encoding/pathGroup/field",
+        &["line", "path", "polygon"],
+    )
+    .doc("Column grouping rows into one path or polygon")
+    .sample("group"),
+    Flag::column("z", None, "/charton/z", &["contour"])
+        .doc("Column holding the surface height")
+        .sample("v"),
+    Flag::column(
+        "category-field",
+        None,
+        "/encoding/x/charton/categoryField",
+        &["polygon", "violin", "boxplot", "rule"],
+    )
+    .doc("Category column that labels a continuous band position")
+    .sample("group"),
+
+    // --- Statistics and transforms ------------------------------------------
+    Flag::json("transform", None, "/transform", ALL)
+    .doc("A transform record, or @file; repeat to chain them in order")
+    .sample(r#"{"op":"density","field":"v"}"#)
+    .note("one entry per flag; order is the order given"),
+    Flag::json("layer", None, "/layer", ALL)
+        .doc("An extra layer: a mark name or a layer record; repeat to stack")
+        .sample(r#"{"mark":"point"}"#),
+    Flag::value("stack", None, "/encoding/y/stack", &["bar", "area"])
+        .doc("Stacking across colour: none | zero | normalize | center")
+        .sample("normalize")
+        .values(&["none", "zero", "normalize", "center", "stacked"]),
+    Flag::value("aggregate", None, "/encoding/y/aggregate", &["bar", "area", "line", "point"])
+        .doc("Summarise y per x group: sum | mean | median | min | max | count")
+        .sample("mean")
+        .values(&["sum", "mean", "median", "min", "max", "count", "avg", "average"]),
+    Flag::switch("normalize", None, "/charton/params/normalize", &["bar", "hist"])
+        .doc("Turn counts into proportions")
+        .sample("true")
+        .note("not the same knob as --stack normalize"),
+    Flag::int("bins", None, "/encoding/x/bin/maxbins", &["hist", "rect"])
+        .doc("Bin count for the horizontal axis")
+        .sample("12"),
+    Flag::int("y-bins", None, "/encoding/y/bin/maxbins", &["rect"])
+        .doc("Bin count for the vertical axis")
+        .sample("8"),
+    Flag::int("grid-size", None, "/charton/params/gridSize", &["density_2d"])
+        .doc("Cells per axis in a two-dimensional density grid")
+        .sample("40")
+        .alias(&["bins"])
+        .note("--bins is another spelling"),
+    Flag::int("levels", None, "/charton/params/levels", &["contour"])
+        .doc("Number of iso-lines")
+        .sample("6")
+        .alias(&["bins"])
+        .note("--bins is another spelling"),
+
+    // --- Mark-level parameters ---------------------------------------------
+    Flag::number("density-bandwidth", None, "/charton/params/bandwidth", &["density", "violin"])
+        .doc("Kernel bandwidth in data units")
+        .sample("0.4"),
+    Flag::value("density-kernel", None, "/charton/params/kernel", &["density"])
+        .doc("Kernel: normal | epanechnikov | uniform")
+        .sample("epanechnikov")
+        .values(&["normal", "epanechnikov", "uniform"]),
+    Flag::switch("cumulative", None, "/charton/params/cumulative", &["density"])
+        .doc("Draw the cumulative density")
+        .sample("true"),
+    Flag::switch("counts", None, "/charton/params/counts", &["density"])
+        .doc("Draw smoothed counts instead of a density")
+        .sample("true"),
+    Flag::switch("loess", None, "/charton/params/loess", &["line"])
+        .doc("Smooth the line with LOESS")
+        .sample("true"),
+    Flag::number("loess-bandwidth", None, "/charton/params/loessBandwidth", &["line"])
+        .doc("LOESS bandwidth, 0.0 to 1.0")
+        .sample("0.5"),
+    Flag::number("cell-padding", None, "/charton/params/cellPadding", &["rect", "density_2d"])
+        .doc("Heatmap cell padding in device pixels")
+        .sample("0.5"),
+    Flag::number("mark-width", None, "/charton/params/markWidth", &["bar", "point", "boxplot", "errorbar", "violin"])
+        .doc("Band width as a fraction of the available slot")
+        .sample("0.6"),
+    Flag::number("cap-length", None, "/charton/params/capLength", &["errorbar"])
+        .doc("Error bar cap length in device pixels")
+        .sample("6"),
+    Flag::switch("no-center", None, "/charton/params/center", &["errorbar"])
+        .doc("Hide the error bar's centre mark")
+        .writes(false)
+        .sample("false"),
+    Flag::switch("no-outliers", None, "/charton/params/outliers", &["boxplot"])
+        .doc("Hide the boxplot's outlier points")
+        .writes(false)
+        .sample("false"),
+    Flag::value("outlier-color", None, "/charton/params/outlierColor", &["boxplot"])
+        .doc("Outlier point colour")
+        .sample("grey"),
+    Flag::number("outlier-size", None, "/charton/params/outlierSize", &["boxplot"])
+        .doc("Outlier point size")
+        .sample("3"),
+    Flag::value("layout", None, "/charton/params/layout", &["point"])
+        .doc("Symbol placement: standard | jitter | beeswarm | quasirandom")
+        .sample("beeswarm")
+        .values(&["standard", "jitter", "beeswarm", "quasirandom"]),
+    Flag::value("quasirandom-method", None, "/charton/params/quasirandom", &["point"])
+        .doc("Quasirandom pairing: tukey | pseudorandom")
+        .sample("tukey")
+        .values(&["tukey", "pseudorandom"]),
+    Flag::value("anchor", None, "/charton/params/anchor", &["text"])
+        .doc("Text anchor: start | middle | end")
+        .sample("middle")
+        .values(&["start", "middle", "end"]),
+    Flag::value("weight", None, "/charton/params/weight", &["text"])
+        .doc("Text weight: normal | bold | 100..900")
+        .sample("bold"),
+    Flag::switch("italic", None, "/charton/params/italic", &["text"])
+        .doc("Italic text")
+        .sample("true"),
+
+    // --- Scales and axes ----------------------------------------------------
+    Flag::value("x-scale", None, "/encoding/x/scale/type", ALL)
+        .doc("X scale: linear | log | band | point | ordinal | time | utc")
+        .sample("log")
+        .values(&["linear", "log", "band", "point", "ordinal", "time", "utc"]),
+    Flag::value("y-scale", None, "/encoding/y/scale/type", ALL)
+        .doc("Y scale: linear | log | band | point | ordinal | time | utc")
+        .sample("log")
+        .values(&["linear", "log", "band", "point", "ordinal", "time", "utc"]),
+    Flag::number("x-min", None, "/encoding/x/scale/domain/0", ALL)
+        .doc("X axis minimum; give --x-max as well")
+        .sample("0")
+        .needs(&["x-max"]),
+    Flag::number("x-max", None, "/encoding/x/scale/domain/1", ALL)
+        .doc("X axis maximum; give --x-min as well")
+        .sample("10")
+        .needs(&["x-min"]),
+    Flag::number("y-min", None, "/encoding/y/scale/domain/0", ALL)
+        .doc("Y axis minimum; give --y-max as well")
+        .sample("0")
+        .needs(&["y-max"]),
+    Flag::number("y-max", None, "/encoding/y/scale/domain/1", ALL)
+        .doc("Y axis maximum; give --y-min as well")
+        .sample("10")
+        .needs(&["y-min"]),
+    Flag::expand("x-expand", None, "/encoding/x/scale/padding", ALL)
+        .doc("X padding: a fraction of the range, or LOW,HIGH in data units")
+        .sample("0.05"),
+    Flag::expand("y-expand", None, "/encoding/y/scale/padding", ALL)
+        .doc("Y padding: a fraction of the range, or LOW,HIGH in data units")
+        .sample("0.05"),
+    Flag::numbers("x-ticks", None, "/encoding/x/axis/values", ALL)
+        .doc("Explicit x tick values, comma separated")
+        .sample("0,2,4"),
+    Flag::numbers("y-ticks", None, "/encoding/y/axis/values", ALL)
+        .doc("Explicit y tick values, comma separated")
+        .sample("0,2,4"),
+    Flag::format("x-format", None, "/encoding/x/axis/format", ALL)
+        .doc("X tick format: a preset or a {prefix, suffix, precision, compact} record")
+        .sample(r#"{"suffix":"%"}"#),
+    Flag::format("y-format", None, "/encoding/y/axis/format", ALL)
+        .doc("Y tick format; same forms as --x-format")
+        .sample(r#"{"compact":true}"#),
+    Flag::text("x-label", None, "/encoding/x/axis/title", ALL)
+        .doc("X axis title, when it differs from the column name")
+        .sample("Month"),
+    Flag::text("y-label", None, "/encoding/y/axis/title", ALL)
+        .doc("Y axis title, when it differs from the column name")
+        .sample("Revenue"),
+    Flag::text("color-label", None, "/encoding/color/axis/title", ALL)
+        .doc("Colour legend title")
+        .sample("Group"),
+    Flag::text("size-label", None, "/encoding/size/axis/title", &["point"])
+        .doc("Size legend title")
+        .sample("Weight"),
+    Flag::text("shape-label", None, "/encoding/shape/axis/title", &["point"])
+        .doc("Shape legend title")
+        .sample("Kind"),
+
+    // --- Layout -------------------------------------------------------------
+    Flag::switch("flip", None, "/charton/flip", ALL)
+        .doc("Swap the horizontal and vertical axes")
+        .sample("true"),
+    Flag::text("facet-wrap", None, "/facet/field", ALL)
+        .doc("Split the chart into panels, wrapping by this column")
+        .sample("group"),
+    Flag::int("facet-columns", None, "/facet/columns", ALL)
+        .doc("Number of columns in the wrapped grid")
+        .sample("2")
+        .needs(&["facet-wrap"]),
+    Flag::text("facet-row", None, "/facet/row", ALL)
+        .doc("Row field for a facet grid")
+        .sample("group"),
+    Flag::text("facet-col", None, "/facet/column", ALL)
+        .doc("Column field for a facet grid")
+        .sample("group"),
+    Flag::value("facet-strategy", None, "/charton/facetStrategy", ALL)
+        .doc("How facet panels share scales: fixed | free | free-x | free-y")
+        .sample("free")
+        .values(&["fixed", "free", "free-x", "free-y"])
+        .note("only meaningful with a facet"),
+    Flag::value("coord", None, "/charton/coord", ALL)
+        .doc("Coordinate system: cartesian | polar | geo")
+        .sample("polar")
+        .values(&["cartesian", "polar", "geo"]),
+    Flag::number("inner-radius", None, "/charton/innerRadius", ALL)
+        .doc("Polar inner radius ratio 0.0-1.0, turning a pie into a donut")
+        .sample("0.5")
+        .needs(&["coord"]),
+    Flag::number("start-angle", None, "/charton/startAngle", ALL)
+        .doc("Angle the first polar slice starts at, in degrees")
+        .sample("90")
+        .needs(&["coord"]),
+    Flag::number("end-angle", None, "/charton/endAngle", ALL)
+        .doc("Angle the polar sweep ends at, in degrees")
+        .sample("270")
+        .needs(&["coord"]),
+    Flag::value("geojson", None, "/data/url", &["polygon"])
+        .doc("GeoJSON file of the geometry; pair it with --coord geo")
+        .sample("world.geojson")
+        .needs(&["coord"]),
+
+    // --- Chart-wide appearance ---------------------------------------------
+    Flag::int("tick-count", None, "/config/tickCount", ALL)
+        .doc("Aim for about this many ticks per axis")
+        .sample("6"),
+    Flag::number("x-angle", None, "/config/labelAngle", ALL)
+        .doc("Rotate x tick labels by this many degrees")
+        .sample("-45"),
+    Flag::value("legend", None, "/config/legend", ALL)
+        .doc("Legend position: left | right | top | bottom | none")
+        .sample("bottom")
+        .values(&["left", "right", "top", "bottom", "none"]),
+    Flag::format("legend-format", None, "/config/legend/format", ALL)
+        .doc("Legend label format; same forms as --x-format")
+        .sample(r#"{"precision":0}"#),
+    Flag::optional_switch("grid", None, "/config/grid", ALL)
+        .doc("Force grid lines on")
+        .sample("true"),
+    Flag::switch("no-grid", None, "/config/grid", ALL)
+        .doc("Force grid lines off")
+        .writes(false)
+        .sample("false"),
+    Flag::text("background", None, "/config/background", ALL)
+        .doc("Canvas background colour, overriding the theme's")
+        .sample("white"),
+    Flag::value("color-map", None, "/config/colorMap", ALL)
+        .doc("Continuous colour map, e.g. viridis")
+        .sample("magma"),
+    Flag::numbers("margins", None, "/config/margins", ALL)
+        .doc("Canvas margins as top,right,bottom,left, as fractions of the canvas")
+        .sample("0.05,0.03,0.08,0.06")
+        .note("four comma-separated fractions"),
+
+    // --- Mark styling -------------------------------------------------------
+    Flag::value("mark-color", None, "/mark/color", ALL)
+        .doc("Fixed mark colour")
+        .sample("steelblue")
+        .note("a fixed value, unlike the -c column"),
+    Flag::number("opacity", None, "/mark/opacity", ALL)
+        .doc("Fixed mark opacity, 0.0-1.0")
+        .sample("0.5"),
+    Flag::number("mark-size", None, "/mark/size", ALL)
+        .doc("Fixed mark size")
+        .sample("4"),
+    Flag::value("stroke", None, "/mark/stroke", ALL)
+        .doc("Outline colour")
+        .sample("black"),
+    Flag::number("stroke-width", None, "/mark/strokeWidth", ALL)
+        .doc("Outline width in device pixels")
+        .sample("1.5"),
+    Flag::numbers("dash", None, "/mark/strokeDash", ALL)
+        .doc("Outline dash pattern, e.g. 6,4")
+        .sample("6,4"),
+    Flag::value("mark-shape", None, "/mark/shape", &["point"])
+        .doc("Fixed symbol shape: circle | square | triangle | star | diamond | pentagon | hexagon | octagon")
+        .sample("square")
+        .values(&["circle", "square", "triangle", "star", "diamond", "pentagon", "hexagon", "octagon"]),
+    Flag::value("interpolation", None, "/mark/interpolate", &["line"])
+        .doc("How a line joins its points: linear | step | step-before")
+        .sample("step")
+        .values(&["linear", "step", "step-before"]),
+
+    // --- Titles -------------------------------------------------------------
+    Flag::text("title", Some('t'), "/title", ALL)
+        .doc("Chart title")
+        .sample("Revenue"),
+    Flag::text("description", None, "/description", ALL)
+        .doc("Accessible description; exported, never drawn")
+        .sample("Revenue by month"),
+
+    // --- Delivery: the medium, not the chart -------------------------------
+    Flag::medium("output", Some('o'))
+        .doc("Save a copy to .svg, .png or .pdf")
+        .note("the file extension picks the format"),
+    Flag::switch("force", None, "", ALL)
+        .doc("Overwrite the output file if it exists"),
+    Flag::switch("raw", None, "", ALL).doc("Write the image to stdout"),
+    Flag::switch("png", None, "", ALL).doc("With --raw, write PNG bytes"),
+    Flag::medium("inline", None).doc("Draw the chart in the terminal, optionally naming a renderer"),
+    Flag::medium("width", None).doc("Canvas width in pixels (default 800)"),
+    Flag::medium("height", None).doc("Canvas height in pixels (default 600)"),
+    Flag::medium("scale", None).doc("Raster pixel scale factor (default 1.0)"),
+    Flag::medium("font-scale", None).doc("Multiply every chart font and its spacing (default 1.5)"),
+    Flag::medium("theme", None).doc("Colour theme: auto | light | dark"),
+    Flag::medium("emit-spec", None).doc("Write the equivalent document to a file ('-' for stdout)"),
 ];

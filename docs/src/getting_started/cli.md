@@ -6,75 +6,87 @@ binary: no Node, no Python, no container.
 The **complete reference** — every flag, the mark list, input/output rules, the
 MCP tools and the raw protocol — is the
 [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md).
-This chapter is the design behind it: why there are five commands, how a chart
-is built, and what the exit codes promise.
+This chapter is the design behind it: why the mark is the subcommand, how a
+chart is built, and what the exit codes promise.
 
-## Five commands, on purpose
+## One command per mark, plus five others
 
 ```text
-charton plot [INPUT] ...        a table and a few flags
+charton <mark> [INPUT] ...      a table and a few flags
+charton recipe <name> ...       a named chart, from the columns it needs
 charton render <SPEC> ...       a chart document
 charton validate <SPEC> ...     check before you draw
 charton schema                  the dialect, for editors and agents
 charton mcp                     the agent server
 ```
 
-`plot` is the short path. It exposes the common encodings (`--x`, `--y`,
-`--y2`, `--color`, `--size`, `--shape`, `--text`, `--path-group`, `--z`) and
-deliberately has no `--transform`, `--layer` or facet grid: a flag for every core
-capability is how a command line turns into a second, worse dialect. Every one of
-those flags names a *column* — the flag is the channel, the value is the field,
-exactly as in a document — and a chart that outgrows them becomes a document.
+The mark is the subcommand — `point`, `line`, `bar`, `hist`, `violin`, … — and
+each one declares only the flags it reads, so `charton bar --help` stays about
+bars. Every channel flag names a *column*: the flag is the channel, the value is
+the field, exactly as in a document. A fixed value moves one level up, to the
+mark (`--mark-color`, `--mark-size`, `--opacity`) or to a Charton parameter
+(`--mark-width`, `--layout`, `--density-bandwidth`).
+
+The two ways of combining marks are flags too: `--layer` stacks another mark on
+the same axes, and `--transform` rewrites the table before the mark draws. A
+chart nobody named — a candlestick, a ridgeline, a raincloud — is a composition
+of those, never a missing command.
+
+Some of those compositions have a name, and `charton recipe <name>` draws one
+from the columns it reads (`charton recipe list` shows them all). A recipe is a
+document template — data, not a code path — so `--emit-spec` prints the document
+it expanded to, and a new named chart is a row in a table.
 
 Five flags carry a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`),
 `-t` (`--title`) — and no other flag has a short letter, so a short flag means
-one thing. The rest are long-only. The rules behind the names are in
+one thing. The rules behind the names are in
 [One Vocabulary Across Surfaces](../concepts/vocabulary.md).
 
 When a chart outgrows the flags, it becomes a document. `render` takes that
-document — a path, or `-` for stdin, the same way `plot` takes a table — and
-`validate` checks it without drawing. `schema` is the same dialect
-as a JSON Schema, for an editor or an agent. `mcp` serves `schema`, `validate`
-and `render` to an agent over stdio, so the same dialect stays reachable when
-nobody is at a shell.
+document — a path, or `-` for stdin, the same way a mark command takes a table —
+and `validate` checks it without drawing. `schema` is the same dialect as a JSON
+Schema, for an editor or an agent. `mcp` serves `schema`, `validate` and `render`
+to an agent over stdio, so the same dialect stays reachable when nobody is at a
+shell.
 
-`plot` also covers the choices that change the chart *type* rather than its
-styling, because those are the ones a document cannot be discovered from:
+What the flags cover is everything that changes the chart *type* or its readable
+furniture:
 
 | Choice | Flags |
 |---|---|
 | Pie, donut, rose | `--coord polar` with `--inner-radius` |
-| A map | `--mark polygon --coord geo`, reading a GeoJSON input |
+| A map | `polygon --coord geo`, reading a GeoJSON input |
 | Stacked bars and areas | `--stack none\|zero\|normalize\|center` |
 | Another summary than `sum` | `--aggregate sum\|mean\|median\|min\|max\|count` |
 | Histogram bins | `--bins <N>` |
-| Density grid, contour levels | `--grid-size <N>`, `--levels <N>` (both accept `--bins`) |
-| Small multiples | `--facet-wrap <COLUMN>` with `--facet-columns <N>` |
-| Axis titles | `--x-label <TEXT>`, `--y-label <TEXT>` |
+| Density grid, contour levels | `--grid-size <N>`, `--levels <N>` (both also accept `--bins`) |
+| Small multiples | `--facet-wrap <COLUMN>` with `--facet-columns <N>`, and `--facet-strategy fixed\|free\|free-x\|free-y` |
+| Axis titles, formats, ticks | `--x-label`, `--x-format`, `--x-ticks`, `--tick-count`, … |
 | Axis bounds and scale types | `--x-min`/`--x-max`, `--y-min`/`--y-max`, `--x-scale`, `--y-scale` |
+| Legend, grid, background, palette | `--legend`, `--grid`/`--no-grid`, `--background`, `--color-map` |
+| Per-mark styling | `--mark-color`, `--opacity`, `--stroke`, `--mark-width`, `--layout`, … |
 
-Per-mark tuning — bandwidth, kernel, layout, mark width, interpolation, … — is
-deliberately document territory: write it in the document and `render` it.
 [The flags, one by one](../concepts/vocabulary.md#the-flags-one-by-one) is the
-full, generated table of every flag and the document field it fills.
+full, generated table of every flag, the marks that read it, and the document
+field it fills.
 
 ## One build path
 
-`plot` does not have its own renderer. Its flags build the `Spec` a person would
-have written, and that spec goes through the same validation and lowering as
-`render`:
+A mark command does not have its own renderer. Its flags build the `Spec` a
+person would have written, and that spec goes through the same validation and
+lowering as `render`:
 
 ```text
-plot flags ──► Spec ──┐
-                      ├──► validate ──► lower ──► SVG/PNG/PDF
-chart.json ──► Spec ──┘
+charton <mark> flags ──► Spec ──┐
+                                ├──► validate ──► lower ──► SVG/PNG/PDF
+chart.json ────────────► Spec ──┘
 ```
 
 That is why `--emit-spec` is meaningful: the document **is** the chart that was
 drawn, not a description of a parallel code path.
 
 ```bash
-charton plot sales.csv --mark bar --x month --y revenue --emit-spec chart.json -o a.svg
+charton bar sales.csv -x month -y revenue --emit-spec chart.json -o a.svg
 charton render chart.json -o b.svg
 cmp a.svg b.svg        # identical
 ```
@@ -83,15 +95,16 @@ It is also why a document emitted from stdin records `"url": "-"` and replays
 through a pipe:
 
 ```bash
-cat sales.csv | charton plot - --x month --y revenue --emit-spec chart.json -o a.svg
+cat sales.csv | charton point - -x month -y revenue --emit-spec chart.json -o a.svg
 cat sales.csv | charton render chart.json -o b.svg
 ```
 
-One semantic consequence is worth spelling out: `plot` is Charton's flag
-front-end, so its `bar` and `area` sum repeated x cells. The document dialect is
-a Vega-Lite subset and never infers that sum on its own — Vega-Lite would draw one mark per row. `plot --emit-spec` therefore
-writes `"aggregate": "sum"` explicitly, which keeps the document honest and
-makes `render(emit-spec(plot))` equal to `plot`. A ranged bar (`--y2`) is
+One semantic consequence is worth spelling out: the mark commands are Charton's
+flag front-end, so `bar` and `area` sum repeated x cells. The document dialect is
+a Vega-Lite subset and never infers that sum on its own — Vega-Lite would draw one
+mark per row. `--emit-spec` therefore writes `"aggregate": "sum"` explicitly,
+which keeps the document honest and makes
+`render(emit-spec(charton bar))` equal to `charton bar`. A ranged bar (`--y2`) is
 per-row in both dialects and is not aggregated.
 
 The rule behind both: **one meaning, one build path**. The CLI is not a second
@@ -139,11 +152,11 @@ The full tables are in the [CLI README](https://github.com/wangjiawen2013/charto
 
 A Nushell pipeline is a table, and `charton` reads one table shape from stdin, so
 the only step is to serialize it: `to json` writes the rows as an array of
-objects, and `plot -` reads them.
+objects, and `charton <mark> -` reads them.
 
 ```nu
-ls | select name size | to json | charton plot - --mark bar -x name -y size
-open sales.csv | to json | charton plot - --mark line -x month -y revenue -o revenue.svg
+ls | select name size | to json | charton bar - -x name -y size
+open sales.csv | to json | charton line - -x month -y revenue -o revenue.svg
 ```
 
 Use `to json`, not `to csv`: `to csv` writes each cell's *display* form, so a
@@ -155,7 +168,7 @@ axis.
 
 Output follows the CLI's rules unchanged: a terminal gets the chart inline,
 `-o` saves it, and `--raw` hands the SVG back to the pipeline
-(`… | charton plot - … --raw | save chart.svg`). A document emitted from a
+(`… | charton point - … --raw | save chart.svg`). A document emitted from a
 pipeline records `"url": "-"`, so it replays through one too:
 `open next.csv | to json | charton render chart.json -o next.svg`.
 

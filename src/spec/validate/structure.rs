@@ -5,7 +5,8 @@
 use crate::spec::SUPPORTED_EXTENSION_MARKS;
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{
-    CoordSpec, Data, ExtensionMark, Mark, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, Spec, SpecMark,
+    CoordSpec, Data, ExtensionMark, LevelsSpec, MarkType, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION,
+    Spec, SpecMark,
 };
 use crate::spec::validate::{MAX_INLINE_CELLS, MAX_INLINE_ROWS};
 
@@ -51,11 +52,6 @@ pub(super) fn check_structure(spec: &Spec, at: &str, is_root: bool, errors: &mut
             ("/layer", layered, "Layers do not nest; flatten them."),
             ("/facet", spec.facet.is_some(), "Facets belong to the root."),
             (
-                "/transform",
-                !spec.transform.is_empty(),
-                "Transforms belong to the root and run before the layers.",
-            ),
-            (
                 "/title",
                 spec.title.is_some(),
                 "The chart title belongs to the root.",
@@ -79,18 +75,21 @@ pub(super) fn check_structure(spec: &Spec, at: &str, is_root: bool, errors: &mut
             }
         }
 
-        if spec
-            .charton
-            .as_ref()
-            .is_some_and(|ext| ext.coord.is_some() || ext.inner_radius.is_some())
-        {
+        if spec.charton.as_ref().is_some_and(|ext| {
+            ext.coord.is_some()
+                || ext.inner_radius.is_some()
+                || ext.start_angle.is_some()
+                || ext.end_angle.is_some()
+                || ext.flip.is_some()
+                || ext.facet_strategy.is_some()
+        }) {
             errors.push(
                 SpecError::new(
                     codes::UNSUPPORTED_FIELD,
                     format!("{at}/charton"),
                     "A layer may not set the coordinate system",
                 )
-                .with_hint("Put `coord`/`innerRadius` on the document root."),
+                .with_hint("Put `coord`/`facetStrategy` on the document root."),
             );
         }
     }
@@ -102,6 +101,22 @@ pub(super) fn check_structure(spec: &Spec, at: &str, is_root: bool, errors: &mut
 
 /// A facet splits by one field (wrap) or by two (grid), never both spellings.
 pub(super) fn check_facet(spec: &Spec, errors: &mut Vec<SpecError>) {
+    if spec
+        .charton
+        .as_ref()
+        .is_some_and(|ext| ext.facet_strategy.is_some())
+        && spec.facet.is_none()
+    {
+        errors.push(
+            SpecError::new(
+                codes::UNSUPPORTED_FIELD,
+                "/charton/facetStrategy",
+                "`facetStrategy` describes a facet, but the document has none",
+            )
+            .with_hint("Add `facet`, or remove `charton.facetStrategy`."),
+        );
+        return;
+    }
     let Some(facet) = spec.facet.as_ref() else {
         return;
     };
@@ -319,23 +334,46 @@ pub(super) fn check_data(data: Option<&Data>, errors: &mut Vec<SpecError>) {
 
 /// Mark properties the schema accepts but this build cannot apply yet.
 pub(super) fn check_mark_properties(spec: &Spec, errors: &mut Vec<SpecError>) {
-    let Some(Mark::Def(def)) = spec.mark.as_ref() else {
+    let Some(mark) = spec.resolved_mark() else {
         return;
     };
-    for (field, set) in [
-        ("size", def.size.is_some()),
-        ("opacity", def.opacity.is_some()),
-    ] {
-        if set {
-            errors.push(
-                SpecError::new(
-                    codes::UNSUPPORTED_FIELD,
-                    format!("/mark/{field}"),
-                    format!("Fixed mark `{field}` is not implemented yet"),
-                )
-                .with_hint("Encode it, or leave it out; mark `color` is supported."),
-            );
-        }
+    let Some(def) = spec.mark_def() else {
+        return;
+    };
+
+    // A fixed property that the chosen mark cannot draw would be taken and
+    // silently ignored, so it is refused with the place to move it to.
+    if def.shape.is_some() && mark != SpecMark::Vega(MarkType::Point) {
+        errors.push(
+            SpecError::new(
+                codes::UNKNOWN_FIELD,
+                "/mark/shape",
+                format!("`{}` has no fixed symbol shape", mark.as_str()),
+            )
+            .with_hint("Fix a shape on `point`, or map the `shape` channel."),
+        );
+    }
+    if def.interpolate.is_some() && mark != SpecMark::Vega(MarkType::Line) {
+        errors.push(
+            SpecError::new(
+                codes::UNKNOWN_FIELD,
+                "/mark/interpolate",
+                format!("`{}` has no line to interpolate", mark.as_str()),
+            )
+            .with_hint("Interpolation belongs to `line` and `path`."),
+        );
+    }
+    if let Some(opacity) = def.opacity
+        && !(0.0..=1.0).contains(&opacity)
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                "/mark/opacity",
+                "`opacity` must be between 0.0 and 1.0",
+            )
+            .with_hint("1.0 is opaque, 0.0 invisible."),
+        );
     }
 }
 
@@ -374,28 +412,36 @@ pub(super) fn check_mark_supported(spec: &Spec, errors: &mut Vec<SpecError>) {
     );
 }
 
-/// A coordinate system is one root choice; a donut radius is only meaningful
-/// with polar coordinates and must stay a ratio.
+/// A coordinate system is one root choice; the polar knobs are only meaningful
+/// with polar coordinates and must stay inside their ranges.
 pub(super) fn check_coordinate(spec: &Spec, errors: &mut Vec<SpecError>) {
     let Some(ext) = spec.charton.as_ref() else {
         return;
     };
-    let Some(radius) = ext.inner_radius else {
-        return;
-    };
+    let polar = ext.coord == Some(CoordSpec::Polar);
 
-    if ext.coord != Some(CoordSpec::Polar) {
-        errors.push(
-            SpecError::new(
-                codes::UNSUPPORTED_FIELD,
-                "/charton/innerRadius",
-                "`innerRadius` only applies to polar coordinates",
-            )
-            .with_hint("Set `\"coord\": \"polar\"` as well, or remove `innerRadius`."),
-        );
-        return;
+    let knobs: [(&str, Option<f64>); 3] = [
+        ("innerRadius", ext.inner_radius),
+        ("startAngle", ext.start_angle),
+        ("endAngle", ext.end_angle),
+    ];
+    for (name, value) in knobs {
+        if value.is_some() && !polar {
+            errors.push(
+                SpecError::new(
+                    codes::UNSUPPORTED_FIELD,
+                    format!("/charton/{name}"),
+                    format!("`{name}` only applies to polar coordinates"),
+                )
+                .with_hint("Set `\"coord\": \"polar\"` as well, or remove it."),
+            );
+        }
     }
-    if !(0.0..=1.0).contains(&radius) {
+
+    if let Some(radius) = ext.inner_radius
+        && polar
+        && !(0.0..=1.0).contains(&radius)
+    {
         errors.push(
             SpecError::new(
                 codes::TYPE_MISMATCH,
@@ -407,56 +453,203 @@ pub(super) fn check_coordinate(spec: &Spec, errors: &mut Vec<SpecError>) {
     }
 }
 
-/// `charton.gridSize` and `charton.levels` belong to the marks that read
-/// them, and their values must be usable.
+/// The chart-wide appearance block: a legend format only means something when a
+/// legend is drawn, and a margin list is exactly four numbers.
+pub(super) fn check_config(spec: &Spec, errors: &mut Vec<SpecError>) {
+    let Some(config) = spec.config.as_ref() else {
+        return;
+    };
+    if let Some(margins) = config.margins
+        && margins
+            .iter()
+            .any(|margin| !margin.is_finite() || *margin < 0.0)
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                "/config/margins",
+                "`margins` must be four non-negative numbers",
+            )
+            .with_hint("Order is `[top, right, bottom, left]`, in pixels."),
+        );
+    }
+    if let Some(crate::spec::types::LegendSpec::Def(def)) = config.legend.as_ref()
+        && def.position.is_none()
+        && def.format.is_none()
+    {
+        errors.push(
+            SpecError::new(
+                codes::MISSING_FIELD,
+                "/config/legend",
+                "An empty legend record says nothing",
+            )
+            .with_hint("Write a position (`\"bottom\"`) or a `format`."),
+        );
+    }
+}
+
+/// `charton.params` belongs to the mark that reads each knob.
+///
+/// The parameter record is one flat object, so a typo cannot hide: every key is
+/// checked twice — does *this* mark read it, and is the value usable. A knob a
+/// mark would silently ignore is an error, exactly like `z`.
 pub(super) fn check_extension_parameters(spec: &Spec, errors: &mut Vec<SpecError>) {
+    use ExtensionMark as E;
+    use MarkType as V;
+
     let Some(ext) = spec.charton.as_ref() else {
         return;
     };
-    let mark = spec.resolved_mark();
+    let Some(params) = ext.params.as_ref() else {
+        return;
+    };
+    let Some(mark) = spec.resolved_mark() else {
+        return;
+    };
 
-    if let Some(grid) = ext.grid_size {
-        if mark != Some(SpecMark::Extension(ExtensionMark::Density2d)) {
-            errors.push(
-                SpecError::new(
-                    codes::UNKNOWN_FIELD,
-                    "/charton/gridSize",
-                    "`gridSize` is only read by `density_2d`",
-                )
-                .with_hint("Remove it, or draw the mark that uses it."),
-            );
-        } else if grid < 2 {
+    const POINT: &[SpecMark] = &[SpecMark::Vega(V::Point)];
+    const LINE: &[SpecMark] = &[SpecMark::Vega(V::Line)];
+    const BAR: &[SpecMark] = &[SpecMark::Vega(V::Bar)];
+    const RECT: &[SpecMark] = &[SpecMark::Vega(V::Rect)];
+    const ERRORBAR: &[SpecMark] = &[SpecMark::Vega(V::Errorbar)];
+    const BOXPLOT: &[SpecMark] = &[SpecMark::Vega(V::Boxplot)];
+    const TEXT: &[SpecMark] = &[SpecMark::Vega(V::Text)];
+    const TICK: &[SpecMark] = &[SpecMark::Vega(V::Tick)];
+    const VIOLIN: &[SpecMark] = &[SpecMark::Extension(E::Violin)];
+    const HIST: &[SpecMark] = &[SpecMark::Extension(E::Hist)];
+    const DENSITY: &[SpecMark] = &[SpecMark::Extension(E::Density)];
+    const DENSITY_2D: &[SpecMark] = &[SpecMark::Extension(E::Density2d)];
+    const CONTOUR: &[SpecMark] = &[SpecMark::Extension(E::Contour)];
+
+    macro_rules! only {
+        ($key:literal, $set:expr, $marks:expr) => {
+            if $set && !$marks.contains(&mark) {
+                errors.push(
+                    SpecError::new(
+                        codes::UNKNOWN_FIELD,
+                        concat!("/charton/params/", $key),
+                        format!("`{}` does not read `{}`", mark.as_str(), $key),
+                    )
+                    .with_hint(format!(
+                        "`{}` is read by: {}.",
+                        $key,
+                        $marks
+                            .iter()
+                            .map(|mark| mark.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
+                );
+            }
+        };
+    }
+
+    only!("layout", params.layout.is_some(), POINT);
+    only!("quasirandom", params.quasirandom.is_some(), POINT);
+    only!(
+        "markWidth",
+        params.mark_width.is_some(),
+        &[POINT, BAR, TICK, ERRORBAR, BOXPLOT, VIOLIN].concat()
+    );
+    only!(
+        "cellPadding",
+        params.cell_padding.is_some(),
+        &[RECT, DENSITY_2D].concat()
+    );
+    only!(
+        "normalize",
+        params.normalize.is_some(),
+        &[BAR, HIST].concat()
+    );
+    only!("capLength", params.cap_length.is_some(), ERRORBAR);
+    only!("center", params.center.is_some(), ERRORBAR);
+    only!("outliers", params.outliers.is_some(), BOXPLOT);
+    only!("outlierColor", params.outlier_color.is_some(), BOXPLOT);
+    only!("outlierSize", params.outlier_size.is_some(), BOXPLOT);
+    only!("anchor", params.anchor.is_some(), TEXT);
+    only!("weight", params.weight.is_some(), TEXT);
+    only!("italic", params.italic.is_some(), TEXT);
+    only!("loess", params.loess.is_some(), LINE);
+    only!("loessBandwidth", params.loess_bandwidth.is_some(), LINE);
+    only!(
+        "bandwidth",
+        params.bandwidth.is_some(),
+        &[VIOLIN, DENSITY].concat()
+    );
+    only!("kernel", params.kernel.is_some(), DENSITY);
+    only!("cumulative", params.cumulative.is_some(), DENSITY);
+    only!("counts", params.counts.is_some(), DENSITY);
+    only!("trim", params.trim.is_some(), &[VIOLIN, DENSITY].concat());
+    only!("gridSize", params.grid_size.is_some(), DENSITY_2D);
+    only!("levels", params.levels.is_some(), CONTOUR);
+    only!("side", params.side.is_some(), VIOLIN);
+    only!("scale", params.scale.is_some(), VIOLIN);
+    only!("overlap", params.overlap.is_some(), VIOLIN);
+    only!(
+        "span",
+        params.span.is_some(),
+        &[POINT, BAR, ERRORBAR, BOXPLOT, VIOLIN].concat()
+    );
+    only!("split", params.split.is_some(), VIOLIN);
+    only!(
+        "spacing",
+        params.spacing.is_some(),
+        &[POINT, BAR, ERRORBAR, BOXPLOT].concat()
+    );
+    only!("bandSize", params.band_size.is_some(), TICK);
+
+    // Values that are usable only inside a range.
+    for (name, value, low, high) in [
+        ("markWidth", params.mark_width, 0.0, 1.0),
+        ("span", params.span, 0.0, 1.0),
+        ("loessBandwidth", params.loess_bandwidth, 0.0, 1.0),
+    ] {
+        if let Some(value) = value
+            && !(low..=high).contains(&value)
+        {
             errors.push(
                 SpecError::new(
                     codes::TYPE_MISMATCH,
-                    "/charton/gridSize",
-                    "`gridSize` must be at least 2 cells per axis",
+                    format!("/charton/params/{name}"),
+                    format!("`{name}` must be between {low} and {high}"),
                 )
-                .with_hint("A 1-cell grid cannot show a density field."),
+                .with_hint("It is a fraction of the available slot or range."),
             );
         }
     }
-
-    if let Some(levels) = ext.levels {
-        if mark != Some(SpecMark::Extension(ExtensionMark::Contour)) {
-            errors.push(
-                SpecError::new(
-                    codes::UNKNOWN_FIELD,
-                    "/charton/levels",
-                    "`levels` is only read by `contour`",
-                )
-                .with_hint("Remove it, or draw the mark that uses it."),
-            );
-        } else if levels == 0 {
-            errors.push(
-                SpecError::new(
-                    codes::TYPE_MISMATCH,
-                    "/charton/levels",
-                    "`levels` must be at least 1",
-                )
-                .with_hint("A contour needs at least one iso-level."),
-            );
-        }
+    if let Some(overlap) = params.overlap
+        && overlap <= 0.0
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                "/charton/params/overlap",
+                "`overlap` must be greater than 0",
+            )
+            .with_hint("1.0 keeps each band inside its lane."),
+        );
+    }
+    if let Some(grid) = params.grid_size
+        && grid < 2
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                "/charton/params/gridSize",
+                "`gridSize` must be at least 2 cells per axis",
+            )
+            .with_hint("A 1-cell grid cannot show a density field."),
+        );
+    }
+    if let Some(LevelsSpec::Count(0)) = params.levels {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                "/charton/params/levels",
+                "`levels` must be at least 1",
+            )
+            .with_hint("A contour needs at least one iso-level."),
+        );
     }
 }
 

@@ -108,11 +108,12 @@ The `chart!` macro is the shortest path. For production pipelines, use `Chart::b
 ### Command line
 
 ```sh
-charton plot points.csv --mark point --x x --y y -o scatter.svg
-charton plot points.csv --mark point --x x --y y      # drawn where you are looking
+charton point points.csv --x x --y y -o scatter.svg
+charton point points.csv --x x --y y # drawn where you are looking
 ```
 
-A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
+A single static binary with a subcommand per mark, plus `render`, `validate`,
+`schema`, and `mcp`.
 It reads CSV, TSV, or JSON (an array of rows, or NDJSON) from a file or stdin —
 no Rust toolchain, Node, or Python. A
 terminal is shown the chart, using a renderer that needs nothing from the
@@ -129,8 +130,8 @@ or `cargo install charton-cli`) and the full flag reference are in the
 ### Nushell
 
 ```nu
-open points.csv | to json | charton plot - --mark point -x x -y y -o scatter.svg
-open points.csv | to json | charton plot - --mark point -x x -y y
+open points.csv | to json | charton point - -x x -y y -o scatter.svg
+open points.csv | to json | charton point - -x x -y y
 ```
 
 The same binary as above; `to json` is the one step that turns a Nushell table
@@ -156,7 +157,7 @@ Point your MCP client at the directory the server is allowed to work in:
 
 Pi reads this entry from `.pi/mcp.json` in the project (or
 `~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
-same `mcpServers` shape. Once connected, the agent has seven tools to profile
+same `mcpServers` shape. Once connected, the agent has eight tools to profile
 the data, write a chart document, validate it, and render it — without running
 generated code. Add `--allow-write` if it should also save documents. The tool
 and protocol reference is in the [CLI

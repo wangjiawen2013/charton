@@ -6,7 +6,8 @@
 
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{
-    AggregateEntry, AggregateSpec, BinEntry, BinSpec, FilterExpr, FoldEntry, Spec, Transform,
+    AggregateEntry, AggregateSpec, BandEntry, BinEntry, BinSpec, ContourEntry, Density2dEntry,
+    DensityEntry, FilterExpr, FoldEntry, LevelsSpec, QuantileBoxEntry, Spec, Transform,
     WindowEntry, WindowOpSpec,
 };
 
@@ -16,9 +17,9 @@ use crate::spec::types::{
 /// in `transforms::apply`. Because `Transform` is a sum type, "an entry that is
 /// no transform at all" cannot reach here — that is a shape error and was
 /// reported while parsing.
-pub(super) fn check_transforms(spec: &Spec, errors: &mut Vec<SpecError>) {
+pub(super) fn check_transforms(spec: &Spec, at: &str, errors: &mut Vec<SpecError>) {
     for (index, transform) in spec.transform.iter().enumerate() {
-        let entry = format!("/transform/{index}");
+        let entry = format!("{at}/transform/{index}");
         match transform {
             Transform::Filter(inner) => {
                 check_filter(&inner.filter, &format!("{entry}/filter"), errors);
@@ -27,8 +28,151 @@ pub(super) fn check_transforms(spec: &Spec, errors: &mut Vec<SpecError>) {
             Transform::Aggregate(inner) => check_aggregate(inner, &entry, errors),
             Transform::Bin(inner) => check_bin(inner, &entry, errors),
             Transform::Window(inner) => check_window(inner, &entry, errors),
+            Transform::Density(inner) => check_density(inner, &entry, errors),
+            Transform::Density2d(inner) => check_density_2d(inner, &entry, errors),
+            Transform::Contour(inner) => check_contour(inner, &entry, errors),
+            Transform::Band(inner) => check_band(inner, &entry, errors),
+            Transform::QuantileBox(inner) => check_quantile_box(inner, &entry, errors),
         }
     }
+
+    // A layer states its own chain; the pointer stays inside the layer.
+    for (index, child) in spec.layer.iter().enumerate() {
+        check_transforms(child, &format!("{at}/layer/{index}"), errors);
+    }
+}
+
+/// The `as` names a Charton transform writes must be usable column names.
+fn check_as_names(names: &[&str], at: &str, errors: &mut Vec<SpecError>) {
+    for (position, name) in names.iter().enumerate() {
+        if name.trim().is_empty() {
+            errors.push(
+                SpecError::new(
+                    codes::MISSING_FIELD,
+                    format!("{at}/as/{position}"),
+                    "An output name is empty",
+                )
+                .with_hint("Name every column the transform writes."),
+            );
+        }
+    }
+    for (i, left) in names.iter().enumerate() {
+        for right in names.iter().skip(i + 1) {
+            if left == right {
+                errors.push(
+                    SpecError::new(
+                        codes::NAME_CLASH,
+                        format!("{at}/as"),
+                        format!("`{left}` is written twice"),
+                    )
+                    .with_hint("Each output column needs its own name."),
+                );
+            }
+        }
+    }
+}
+
+fn check_density(entry: &DensityEntry, at: &str, errors: &mut Vec<SpecError>) {
+    let as_names: Vec<&str> = entry
+        .as_names
+        .as_ref()
+        .map_or_else(Vec::new, |names| names.iter().map(String::as_str).collect());
+    check_as_names(&as_names, at, errors);
+
+    if let Some(bandwidth) = entry.bandwidth
+        && bandwidth <= 0.0
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                format!("{at}/bandwidth"),
+                "`bandwidth` must be greater than 0",
+            )
+            .with_hint("It is a width in data units; omit it to let Charton choose."),
+        );
+    }
+    // group-by columns are checked against the data by `transforms::apply`.
+}
+
+fn check_density_2d(entry: &Density2dEntry, at: &str, errors: &mut Vec<SpecError>) {
+    let as_names: Vec<&str> = entry
+        .as_names
+        .as_ref()
+        .map_or_else(Vec::new, |names| names.iter().map(String::as_str).collect());
+    check_as_names(&as_names, at, errors);
+
+    if let Some(grid) = entry.grid_size
+        && grid < 2
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                format!("{at}/grid-size"),
+                "`grid-size` must be at least 2 cells per axis",
+            )
+            .with_hint("A 1-cell grid cannot show a density field."),
+        );
+    }
+}
+
+fn check_contour(entry: &ContourEntry, at: &str, errors: &mut Vec<SpecError>) {
+    let as_names: Vec<&str> = entry
+        .as_names
+        .as_ref()
+        .map_or_else(Vec::new, |names| names.iter().map(String::as_str).collect());
+    check_as_names(&as_names, at, errors);
+
+    if let Some(LevelsSpec::Count(0)) = entry.levels {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                format!("{at}/levels"),
+                "`levels` must be at least 1",
+            )
+            .with_hint("A contour needs at least one iso-level."),
+        );
+    }
+    if let Some(LevelsSpec::Values(values)) = entry.levels.as_ref()
+        && values.is_empty()
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                format!("{at}/levels"),
+                "`levels` is an empty list",
+            )
+            .with_hint("Name the levels to draw, or use a count."),
+        );
+    }
+}
+
+fn check_band(entry: &BandEntry, at: &str, errors: &mut Vec<SpecError>) {
+    let as_names: Vec<&str> = entry
+        .as_names
+        .as_ref()
+        .map_or_else(Vec::new, |names| names.iter().map(String::as_str).collect());
+    check_as_names(&as_names, at, errors);
+
+    if let Some(overlap) = entry.overlap
+        && overlap <= 0.0
+    {
+        errors.push(
+            SpecError::new(
+                codes::TYPE_MISMATCH,
+                format!("{at}/overlap"),
+                "`overlap` must be greater than 0",
+            )
+            .with_hint("1.0 keeps each band inside its lane."),
+        );
+    }
+}
+
+fn check_quantile_box(entry: &QuantileBoxEntry, at: &str, errors: &mut Vec<SpecError>) {
+    let as_names: Vec<&str> = entry
+        .as_names
+        .as_ref()
+        .map_or_else(Vec::new, |names| names.iter().map(String::as_str).collect());
+    check_as_names(&as_names, at, errors);
 }
 
 /// A filter names one column and one condition.

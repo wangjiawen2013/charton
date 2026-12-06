@@ -53,11 +53,16 @@ pub use error::{ErrorReport, SpecError, codes};
 pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
 pub use schema::{schema, schema_json};
 pub use types::{
-    AggregateEntry, AggregateFieldSpec, AggregateSpec, BinEntry, BinParams, BinSpec, ChartonExt,
-    CoordSpec, Data, DataType, DomainSpec, Encoding, ExtensionMark, FacetDef, FieldDef,
-    FilterEntry, FilterExpr, FilterValue, FoldEntry, InlineRow, InlineValue, Mark, MarkDef,
-    MarkType, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, ScaleDef, ScaleTypeSpec, Spec, SpecMark,
-    StackKind, StackSpec, ThemeName, Transform, WindowEntry, WindowFieldSpec, WindowOpSpec,
+    AggregateEntry, AggregateFieldSpec, AggregateSpec, AxisDef, BandEntry, BandScaleSpec,
+    BandSideSpec, BinEntry, BinParams, BinSpec, ChannelExt, ChartonExt, ChartonOp, ColorMapSpec,
+    Config, ContourEntry, CoordSpec, Data, DataType, Density2dEntry, DensityEntry, DomainSpec,
+    Encoding, ExpandSpec, ExtensionMark, ExtensionMarkDef, ExtensionMarkSpec, FacetDef,
+    FacetStrategySpec, FieldDef, FilterEntry, FilterExpr, FilterValue, FoldEntry, FormatSpec,
+    InlineRow, InlineValue, InterpolateSpec, KernelSpec, LegendDef, LegendPositionSpec, LegendSpec,
+    LevelsSpec, Mark, MarkDef, MarkParams, MarkType, PaletteName, PaletteSpec, PointLayoutSpec,
+    PositionSpec, QuantileBoxEntry, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, ScaleDef,
+    ScaleTypeSpec, ShapeSpec, Spec, SpecMark, StackKind, StackSpec, TRANSFORM_CATALOGUE, ThemeName,
+    Transform, TransformInfo, WindowEntry, WindowFieldSpec, WindowOpSpec,
 };
 pub use validate::{
     MAX_INLINE_CELLS, MAX_INLINE_ROWS, MarkRequirements, check, from_json, from_value,

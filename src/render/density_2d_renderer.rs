@@ -23,7 +23,8 @@ impl MarkRenderer for Chart<MarkDensity2D> {
             .with_color(mark.color)
             .with_opacity(mark.opacity)
             .with_stroke(mark.stroke)
-            .with_stroke_width(mark.stroke_width);
+            .with_stroke_width(mark.stroke_width)
+            .with_cell_padding(mark.cell_padding);
 
         let as_rect = Chart::<MarkRect> {
             data: self.data.clone(),

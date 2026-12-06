@@ -32,10 +32,11 @@ is wrong before anything is drawn.
 | `data` | Where the rows come from: a local path, or inline rows. A `.geojson` path (or a `.json` FeatureCollection) is geometry for a `polygon` mark under `charton.coord: geo`. Only the root has data; layers inherit it. |
 | `mark` | What to draw, in Vega-Lite's vocabulary. Charton-only marks (`violin`, `contour`, …) go under `charton.mark` instead. |
 | `encoding` | Which column feeds which channel: `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup`. |
-| `transform` | Row operations, applied in order before the mark: `filter`, `fold`, `aggregate`, `bin`, `window`. |
-| `layer` | Several marks on one set of axes. |
-| `facet` | Split the chart into panels by one field, or by two. |
-| `charton` | Charton-only capabilities: a `mark` (`violin`, …), `z` for contour, and `coord`/`innerRadius` for polar or geographic charts. |
+| `transform` | Row operations, applied in order before the mark. Vega-Lite's five (`filter`, `fold`, `aggregate`, `bin`, `window`) and Charton's five `op`-tagged statistics (`density`, `density-2d`, `contour`, `band`, `quantile-box`) share one ordered array. |
+| `layer` | Several marks on one set of axes. A layer may carry its own `transform`, so two layers can read different tables from one document. |
+| `facet` | Split the chart into panels by one field, or by two; `charton.facetStrategy` decides whether they share scales. |
+| `charton` | Charton-only capabilities: a `mark` (`violin`, …), `z` for contour, `params` for the knobs Vega-Lite has no property for, `coord`/`innerRadius`/`startAngle` for the coordinate system, `flip`, and `facetStrategy`. |
+| `config` | Chart-wide appearance: `background`, `palette`, `colorMap`, `legend`, `grid`, `tickCount`, `labelAngle`, `margins`. |
 | `title`, `description`, `theme` | Presentation and accessibility. |
 
 Every field is checked. An unsupported key is an error, never a silent no-op.
@@ -136,7 +137,7 @@ derived value, compute it upstream and put the column in the data.
 ## Elsewhere
 
 - [Field reference](lowering-map.md) — every field, and what it becomes.
-- [The command line](../getting_started/cli.md) — `plot`, `render`, `validate`,
+- [The command line](../getting_started/cli.md) — `charton <mark>`, `recipe`, `render`, `validate`,
   `schema`, and `--emit-spec`.
 - [Agents (MCP)](../getting_started/mcp.md) — the same checks, served as tools.
 - [The command line](../getting_started/cli.md#nushell) — `charton render`, and a Nushell pipeline

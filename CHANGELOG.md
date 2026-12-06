@@ -8,6 +8,73 @@ predate this file.
 
 ### Added
 
+- **`charton recipe <name>`**, the discovery half of the ladder: ten named charts
+  (`dumbbell`, `candlestick`, `range`, `lollipop`, `slope`, `ecdf`, `bump`,
+  `ridgeline`, `violin-box`, `raincloud`) drawn from the columns they need.
+  A recipe is a document template plus its inputs — data, not a code path — so
+  `--emit-spec` prints the document it expanded to, and adding the next named
+  chart is a row in `charton-cli/src/recipes.rs`. `charton recipe list` prints the
+  catalogue.
+- **Facet panels can fit their own ranges.** `charton.facetStrategy`
+  (`fixed`, `free`, `free-x`, `free-y`) lowers to the core's `FacetStrategy`;
+  `--facet-strategy` writes it, and `--facet-wrap`/`--facet-row`/`--facet-col`
+  keep the default shared scales.
+- **A two-word mark accepts the hyphen spelling.** `charton density-2d` is the
+  same command as `charton density_2d`; help lists the document's name.
+
+### Changed
+
+- **The CLI is one command per mark, and the document is the only IR.** `charton
+  plot --mark bar …` is now `charton bar …`; the 17 mark subcommands are the
+  dialect's own mark list (ten Vega-Lite, seven Charton), generated from one flag
+  table, so `charton bar --help` lists exactly the flags a bar reads. Every flag
+  writes a document field and `--emit-spec` prints the document that was drawn —
+  the same bytes `render` replays.
+- **Layering and transforms are flags now**, not document-only: `--layer` takes a
+  mark name or a record (repeatable), `--transform` takes a record, an array, or
+  `@file` (repeatable, applied in order). The flag table, the clap surface, the
+  published reference and the tests read one source.
+- **The document dialect gained Charton's statistics**: `density`, `density-2d`,
+  `contour`, `band` and `quantile-box` are `transform` entries with an `op` tag,
+  in the same ordered array as the Vega-Lite five. A layer may carry its own
+  `transform` chain, so a violin's outline and its inner box read different
+  tables from one document.
+- **Mark styling is a document field**, not a CLI-only concern: `mark` gained
+  `stroke`, `strokeWidth`, `strokeDash`, `shape` and `interpolate`, and
+  `charton.mark` accepts the same object form as `mark`. Charton-only knobs
+  (layout, bandwidth, kernel, mark width, cap length, cell padding, outlier
+  styling, …) live in `charton.params` and are refused on marks that do not read
+  them. `cellPadding` is shared by the two heatmaps, `rect` and `density_2d`.
+- **Chart-wide appearance is a document field**: `config` holds the background,
+  palette, colour map, legend, grid, tick count, label angle and margins; a
+  channel's `axis` holds its title, format and explicit ticks; `scale.padding`
+  holds the expansion. `charton` gained `flip`, `startAngle`, `endAngle` and
+  `facetStrategy`. Margins are fractions of the canvas, and `--margins` now says
+  so instead of calling them pixels.
+- **`--x-expand` and `--y-expand` take both forms a padding has.** A single
+  number is a fraction of the range; `LOW,HIGH` is explicit room in data units,
+  which is what `scale.padding` already stored.
+- **`--normalize` is a mark parameter.** `charton.params.normalize` lowers to
+  the bar/histogram statistic's normalisation, so counts become proportions; it
+  is refused on a mark that does not count, and it is not the same request as
+  `stack: normalize`.
+- **`--bins` is the alias, not a third meaning.** It stays the bin count on
+  `hist` and `rect`, and on `density_2d`/`contour` it is a hidden alias of the
+  canonical `--grid-size`/`--levels`, so a command line and its document name the
+  same field.
+- **A layer inherits only what its mark can draw**: the primary's `y2` no longer
+  leaks into a point layer, which is what makes a rule-plus-points dumbbell one
+  document.
+- **MCP gained `list_transforms`** and lost nothing: every capability the CLI
+  gains lands in the spec first, so the agent tools, `validate`, `schema` and
+  `render` speak it in the same release.
+- `beeswarm` is no longer a mark (`point` with `charton.params.layout`) and
+  `quantile_box` is no longer a mark (the `quantile-box` transform on a
+  `polygon` layer). `calculate` is not in the vocabulary: a document is data,
+  not a program.
+
+### Added
+
 - **A text renderer for terminals** (`InlineStyle::Text`,
   `LayeredChart::to_terminal`). It draws the chart rather than a picture of it:
   it implements `RenderBackend` alongside SVG, PNG, PDF and GPU, so it sees the

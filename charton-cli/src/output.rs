@@ -127,10 +127,14 @@ fn render(chart: &LayeredChart, format: Format) -> Result<Vec<u8>, CliError> {
 pub fn write_stdout(bytes: &[u8]) -> Result<(), CliError> {
     use std::io::Write as _;
     let mut stdout = std::io::stdout().lock();
-    stdout
-        .write_all(bytes)
-        .and_then(|()| stdout.flush())
-        .map_err(|error| CliError::render(format!("cannot write stdout: {error}")))
+    match stdout.write_all(bytes).and_then(|()| stdout.flush()) {
+        Ok(()) => Ok(()),
+        // A reader that stopped early (`| head`) is not an error: the chart was
+        // produced, and treating a closed pipe as a crash makes every pipeline
+        // look broken.
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        Err(error) => Err(CliError::render(format!("cannot write stdout: {error}"))),
+    }
 }
 
 /// Write a text file, honouring `--force` and `-` for stdout.
@@ -142,15 +146,9 @@ pub fn write_stdout(bytes: &[u8]) -> Result<(), CliError> {
 ///
 /// Fails when the file exists without `--force`, or cannot be written.
 pub fn write_text(text: &str, output: Option<&Path>, force: bool) -> Result<(), CliError> {
-    let Some(output) = output else {
-        print!("{text}");
-        return Ok(());
+    let Some(output) = output.filter(|path| *path != Path::new("-")) else {
+        return write_stdout(text.as_bytes());
     };
-
-    if output == Path::new("-") {
-        print!("{text}");
-        return Ok(());
-    }
 
     if output.exists() && !force {
         return Err(CliError::usage(format!(

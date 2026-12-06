@@ -1,0 +1,6 @@
+{
+  "data": { "url": "a.csv" },
+  "mark": "bar",
+  "charton": { "params": { "cellPadding": 2.0 } },
+  "encoding": { "x": { "field": "a" }, "y": { "field": "b" } }
+}
