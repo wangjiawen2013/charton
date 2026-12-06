@@ -1,12 +1,13 @@
 # charton-cli
 
-A table in, a chart out — no Rust toolchain, no Node, no Python.
+Turn a table into a chart — inline in the terminal, or saved as SVG, PNG or PDF.
+No Rust toolchain, no Node, no Python.
 
 `charton` is the command-line front end of the
-[charton](https://github.com/wangjiawen2013/charton) engine. It reads CSV, TSV,
-JSON, GeoJSON or stdin, and it draws — or writes — the same JSON chart document
-(a Vega-Lite v5 subset) that the library and the MCP server use. One static
-binary, five commands:
+[charton](https://github.com/wangjiawen2013/charton) engine, and the same binary
+the Nushell pipeline uses. It reads CSV, TSV, JSON, GeoJSON or stdin, and it
+draws — or writes — the same JSON chart document (a Vega-Lite v5 subset) that the
+library and the MCP server use. One static binary, five commands:
 
 ```text
 charton plot      a table and a few flags
@@ -15,6 +16,13 @@ charton validate  check a document before you draw
 charton schema    the document format, for editors and agents
 charton mcp       the same operations over the Model Context Protocol
 ```
+
+```sh
+charton plot assets/data.csv --mark point -x a -y b -c group      # drawn where you are looking
+charton plot assets/data.csv --mark line  -x date -y value -o trend.svg
+```
+
+---
 
 ## Install
 
@@ -48,75 +56,139 @@ Or build it from source; this installs the same binary:
 cargo install charton-cli
 ```
 
+Verify:
+
 ```sh
 charton --version
 charton plot --help      # every flag, with its value range
 ```
 
-## Sixty seconds
+---
 
-```sh
-charton plot assets/data.csv --mark point -x a -y b -o scatter.svg   # save a file
-charton plot assets/data.csv --mark point -x a -y b                  # draw in this terminal
-charton plot assets/data.csv --mark point -x a -y b --raw | head -n 3
+## The four levels
+
+`charton` has a small vocabulary that recombines into every chart. There are four
+levels, from "just draw my rows" to "a recipe nobody named":
+
+```text
+ 1. MARKS                2. COMPOSE              3. TRANSFORM              4. COMPOSE + TRANSFORM
+ point, hist, …          "layer"                 "transform"               all three
+
+ draw the rows    →    stack marks      →      rewrite the table     →     full recipes
+ ───────────────flags ──────────────          ───────────────── document ────────────────────
+
+ plot --mark bar …       "layer": [ … ]          "transform": [ … ]     "layer" + "transform"
 ```
 
-Four rules explain everything else:
-
-1. `-x` / `-y` / `-c` name columns, never values — exactly like
-   `encoding.x.field` in a document.
-2. The output format comes from the file extension: `.svg`, `.png`, `.pdf`.
-3. No `-o`: a terminal draws the chart inline, a pipe writes `chart.svg`.
-4. `-` means stdin as the input; `--raw` hands the chart to another process.
-
-Every command uses the same canvas, typography and inline renderers, so a chart
-looks the same whether it is drawn now or saved for later.
-
-## Commands
-
-| Command | What it takes | What it does |
+| Level | You use | When you reach for it |
 |---|---|---|
-| `plot` | a table (`INPUT`, or stdin) | builds a document from flags, renders it |
-| `render` | a document (`SPEC`, or `-` for stdin) | validates it, renders it |
-| `validate` | a document (+ optional `--data`) | reports every problem, draws nothing |
-| `schema` | — | prints the JSON Schema of this build |
-| `mcp` | — | serves the same operations to an agent over stdio |
+| 1. Marks | `charton plot --mark …` and its flags | almost always — start here |
+| 2. Compose | a document's `layer` | one mark is not enough |
+| 3. Transform | a document's `transform` | no mark computes the numbers you need |
+| 4. Compose + transform | both, in one document | a complete recipe |
 
-`plot` and `render` share one build path — flags become a document, and a
-document is validated and lowered the same way — so `--emit-spec` is not a
-description of a parallel code path, it is the chart.
+**Why it is built this way.** Chart *types* are infinite; *marks* and
+*statistics* are finite. So the command exposes exactly Charton's public marks
+and public statistics — no more — and the two ways to combine them, layering and
+transforms, live in the chart document, which `render` draws and `plot` can emit
+for you. A chart nobody named (ridgeline, candlestick, waterfall, raincloud, …)
+is a composition across Levels 2–4, not a missing command. The trade-off is
+explicit: the first level is a one-liner, the last levels ask you to know the
+pieces — but the vocabulary never grows, and a brand-new chart type needs no
+release.
+
+Level 1 is the flag surface, on purpose: a flag for every capability would turn
+`plot` into a second, worse document. `--emit-spec` is the bridge — it writes the
+document the flags describe, which is then edited to taste and drawn by
+`render`:
+
+```sh
+charton plot assets/data.csv --mark line -x t -y v --emit-spec chart.json
+$EDITOR chart.json          # add a layer, a transform, a theme…
+charton render chart.json -o chart.svg
+```
+
+Most charts are Level 1. Levels 2–4 exist so that "not a built-in chart type"
+never means "not possible".
 
 ---
 
-## `plot` — a table and a few flags
+## Level 1 — Marks
 
-### The essentials
+A *mark* is the thing that draws. `--mark` picks one. There are two kinds:
+
+- Primitives draw the rows as they are: one row in, one shape out. `-x` / `-y`
+  name existing columns.
+- Atoms run one canonical statistic first, which replaces the table, then draw
+  its output. `-y` is often a generated column (`count`, a five-number summary,
+  …).
+
+| Kind | Marks |
+|---|---|
+| Primitives | `point` `line` `path` `polygon` `bar` `area` `rect` `rule` `text` `tick` |
+| Atoms | `hist` `boxplot` `violin` `errorbar` `density` `density_2d` `contour` |
+
+A geographic choropleth is not a separate mark: it is the ordinary `polygon`
+mark under `--coord geo`, with the GeoJSON as the input file. `-c` maps a
+property column to fill colour. `beeswarm` is a mark name too: it is the point
+mark with a placement strategy, and the name says so.
+
+### Quick start
+
+The mark is a flag and `-x` / `-y` name the columns. That is the whole essentials:
 
 ```sh
-charton plot assets/data.csv --mark point -x a -y b
-charton plot assets/data.csv --mark line  -x date -y value
-charton plot assets/data.csv --mark bar   -x group -y score
+# Draw inline
+charton plot assets/data.csv --mark line -x date -y value
+
+# Save instead — the format follows the extension
+charton plot assets/data.csv --mark point -x a -y b -o chart.svg
+charton plot assets/data.csv --mark bar -x group -y score -o chart.png
+
+# Or return the image to the pipeline
+charton plot assets/data.csv --mark point -x a -y b --raw | head -n 3
+charton plot assets/data.csv --mark point -x a -y b --raw --png | gzip > chart.png.gz
 ```
+
+Everything else is optional:
+
+`--mark` picks the geometry; the rest is optional:
+
+```sh
+# Colour / group, stack, aggregate
+charton plot assets/sales.csv --mark bar -x region -y revenue -c quarter --stack stacked
+charton plot assets/sales.csv --mark bar -x region -y revenue --aggregate mean
+```
+
+Every chart type has its one-liner in [Recipes by chart type](#recipes-by-chart-type)
+below — atoms, contour, polar, facets, maps.
 
 `INPUT` is a CSV, TSV, JSON or GeoJSON file; omit it or pass `-` to read stdin.
 A GeoJSON FeatureCollection is the data source for a `polygon` mark under
 `--coord geo`; any other use of it is refused with a hint, not a confusing
 "missing x channel".
 
-### Data used in the examples
+### The data used in the examples
 
-Every example below reads a table from `assets/` — the small fixture files
-next to this README — so each command can be copy-pasted. Run them from the
-`charton-cli/` directory, or prefix `assets/` with its path. Any table with the
-same column names works.
+Every example reads a small table from `assets/` — the fixture files next to this
+README — so each command can be copy-pasted. Run them from the `charton-cli/`
+directory, or prefix `assets/` with its path; any table with the same column
+names works.
 
-| File | Columns |
-|---|---|
-| `data.csv` | `date,value,group,score,a,b,t,v,category,amount` |
-| `sales.csv` | `region,quarter,revenue` |
-| `grid.csv` | `x,y,z` |
-| `range.csv` | `month,low,high` |
-| `world.geojson` | GeoJSON FeatureCollection with `POP_EST` and the other country properties |
+| File | Columns | Used by |
+|---|---|---|
+| `data.csv` | `date,value,group,score,a,b,t,v,category,amount` | most marks |
+| `sales.csv` | `region,quarter,revenue` | grouped and stacked bars, aggregates |
+| `grid.csv` | `x,y,z` | `contour`, `hist`, `rect` |
+| `range.csv` | `month,low,high` | ranges: floating bars, rules, error bars |
+| `world.geojson` | GeoJSON FeatureCollection with country properties | `polygon --coord geo` |
+| `dumbbell.csv` | `country,y2011,y2021` | the dumbbell recipe (Level 2), `fold` (Level 3) |
+| `slope.csv` | `country,period,rate` | the slope recipe |
+| `lollipop.csv` | `language,share` | the lollipop recipe |
+| `waterfall.csv` | `step,delta,kind` | the waterfall recipe |
+| `ohlc.csv` | `date,open,high,low,close,direction` | the candlestick recipe |
+| `bump.csv` | `year,country,value` | the bump recipe (Level 4) |
+| `points.csv` | `x,y` | the smallest possible table |
 
 ### Recipes by chart type
 
@@ -235,7 +307,7 @@ charton plot assets/world.geojson --mark polygon --coord geo -c POP_EST
 
 The geometry comes from the GeoJSON, so there is no `-x`/`-y`; `-c` chooses the
 fill colour from a property column. `--mark polygon --coord geo` is the whole
-spell for a choropleth — a map is not a separate mark.
+spell for a choropleth.
 
 #### Labels and paths
 
@@ -250,75 +322,7 @@ charton plot assets/data.csv --mark path -x t -y v --path-group group
 charton plot assets/data.csv --mark polygon -x a -y b --path-group category
 ```
 
-### Flags
-
-Channels — each takes a *column name*:
-
-| Flag | Meaning |
-|---|---|
-| `-x, --x <COLUMN>` | Horizontal position. |
-| `-y, --y <COLUMN>` | Vertical position. |
-| `--y2 <COLUMN>` | Far end of a vertical span: a `rule`, an `errorbar`'s second bound, a floating `bar`/`area` body. |
-| `-c, --color <COLUMN>` | Colour / grouping channel. |
-| `--size <COLUMN>` | Column that drives mark size (`point`). |
-| `--shape <COLUMN>` | Column that drives mark shape (`point`). |
-| `--text <COLUMN>` | Label content (`text`). |
-| `--path-group <COLUMN>` | Groups rows into one `path` or `polygon`. |
-| `--z <COLUMN>` | Surface height, for `--mark contour`. |
-
-Axes and labels — written to the document's `encoding.<channel>` definitions:
-
-| Flag | Meaning |
-|---|---|
-| `--x-label <TEXT>`, `--y-label <TEXT>` | Axis titles. |
-| `--color-label <TEXT>`, `--size-label <TEXT>`, `--shape-label <TEXT>` | Legend titles. |
-| `--x-min`, `--x-max`, `--y-min`, `--y-max` | Domain bounds; give both. |
-| `--x-scale`, `--y-scale` | `linear`, `log`, `band`, `point`, `ordinal`, `time` or `utc`. |
-
-The chart itself — the choices that change the chart *type* or the number it
-shows, rather than its styling:
-
-| Flag | Meaning |
-|---|---|
-| `--mark <MARK>` | What to draw. Defaults to `point`. |
-| `--coord <COORD>` | `cartesian` (default), `polar`, or `geo`. |
-| `--inner-radius <RATIO>` | Polar inner radius `0.0`–`1.0`; turns a pie into a donut. |
-| `--stack <MODE>` | `none`, `zero` (older name `stacked`), `normalize`, `center`. |
-| `--aggregate <OP>` | `sum` (the `bar`/`area` default), `mean`, `median`, `min`, `max`, `count`. `avg` and `average` mean `mean`. |
-| `--bins <N>` | Bin count for `hist`/`rect`; an alias for `--grid-size` on `density_2d` and `--levels` on `contour`. |
-| `--grid-size <N>`, `--levels <N>` | Grid cells per axis for `density_2d`; iso-levels for `contour`. |
-| `--facet-wrap <COLUMN>`, `--facet-columns <N>` | Small multiples; `--facet-columns` without `--facet-wrap` is an error, not a silent no-op. |
-| `-t, --title <TEXT>` | Chart title. |
-| `--description <TEXT>` | Accessible description: written to the SVG `<desc>` and the PDF alternative text, never drawn. |
-| `--emit-spec <FILE>` | Also write the equivalent document (`-` for stdout). |
-
-The destination:
-
-| Flag | Meaning |
-|---|---|
-| `-o, --output <FILE>` | Output file; the extension picks `.svg`, `.png` or `.pdf`. |
-| `--force` | Overwrite existing files (the image and the emitted document). |
-| `--raw` | Write the chart to stdout for a pipe (SVG; PNG with `--png`). |
-| `--png` | With `--raw`, PNG bytes instead of SVG text. |
-| `--inline [STYLE]` | Also draw the chart in the terminal. A style names the renderer for this command; bare `--inline` uses `CHARTON_INLINE_STYLE`. |
-| `--width`, `--height` | Canvas size. Default `800` × `600`. |
-| `--scale <FACTOR>` | Raster pixel density; `>1` gives a higher-density asset. |
-| `--font-scale <FACTOR>` | Scale chart text and its surrounding spacing. Default `1.5`. |
-| `--theme <THEME>` | `auto` (default), `light` or `dark`. |
-
-Five flags take a short form — `-x`, `-y`, `-c`, `-o`, `-t`. Everything else is
-long-only, so a short letter always means the same thing. An unknown value is
-refused with the whole vocabulary, not a guess:
-
-```text
-$ charton plot assets/sales.csv -x region -y revenue --stack wobble
-charton: unknown stack mode `wobble`; expected one of none, zero, normalize, center
-```
-
 ### Marks
-
-A mark is what draws. Primitives draw the rows as they are; atoms run one
-canonical statistic first, which replaces the table, then draw its output.
 
 | `--mark` | Needs | Notes |
 |---|---|---|
@@ -349,19 +353,172 @@ silently dropped channel: `--bins` on `point`, `--y2` on `line`, `--text` on
 document's spelling and the hyphenated one: `density_2d` and `density-2d` are
 the same mark.
 
-### What `plot` deliberately does not do
+### Why the flags stop here
 
-`plot` is small on purpose. It has no `--transform`, no `--layer`, no facet grid
+`plot` is small on purpose. It has no `--layer`, no `--transform`, no facet grid
 (`--facet-row`/`--facet-col`), no legend or tick placement, and no per-mark
 styling (bandwidth, kernel, layout, mark width, interpolation, …). A chart that
-needs one of those is written as a document, or built with the `charton` library
+needs one of those is a document — Levels 2–4 below, or the `charton` library
 API. What `plot` keeps is the choices a reader cannot guess from a document:
 polar coordinates, a GeoJSON map, stacking, aggregation, bin counts, small
 multiples, axis bounds and scale types, axis titles, and the light/dark theme.
 
 ---
 
-## `render` — a chart document
+## Level 2 — Compose marks (`layer`)
+
+When one mark is not enough, stack another on top. A document's `layer` is a
+list of marks that share the data and the axes; each layer writes only the
+fields it changes.
+
+```json
+{
+  "data": { "url": "assets/data.csv" },
+  "layer": [
+    { "mark": "line",  "encoding": { "x": { "field": "t" }, "y": { "field": "v" } } },
+    { "mark": "point", "encoding": { "x": { "field": "t" }, "y": { "field": "v" } } }
+  ]
+}
+```
+
+```sh
+charton render chart.json -o line_with_points.svg
+```
+
+A dumbbell is a rule with a dot at each end — three layers on one band axis:
+
+```json
+{
+  "data": { "url": "assets/dumbbell.csv" },
+  "layer": [
+    { "mark": "rule", "encoding": { "x": { "field": "country" },
+                                    "y": { "field": "y2011" },
+                                    "y2": { "field": "y2021" } } },
+    { "mark": "point", "encoding": { "x": { "field": "country" }, "y": { "field": "y2011" } } },
+    { "mark": "point", "encoding": { "x": { "field": "country" }, "y": { "field": "y2021" } } }
+  ]
+}
+```
+
+The same pieces spell a slope chart (`line` over `period`, coloured by country,
+with a `point` layer), a lollipop (`rule` + `point`), or a candlestick (a
+low–high `rule` under a floating `bar` body). A layer inherits the root's
+encoding channel by channel, so only what differs has to be written.
+
+This is the direct translation of Charton's `.and(other_chart)`. It is enough
+for anything that is "the same rows, several shapes".
+
+---
+
+## Level 3 — Transform the table (`transform`)
+
+Some numbers are not in your table yet: a running total, a rank, a long form of
+a wide table, a summary. A document's `transform` computes them first, then the
+mark draws the result. The array is applied in order, and each step replaces the
+table, so the mark's fields name the columns the last step wrote.
+
+```json
+{
+  "data": { "url": "assets/sales.csv" },
+  "transform": [
+    { "aggregate": [{ "op": "mean", "field": "revenue", "as": "avg" }],
+      "groupby": ["region"] }
+  ],
+  "mark": "bar",
+  "encoding": { "x": { "field": "region" }, "y": { "field": "avg" } }
+}
+```
+
+The vocabulary is closed — these are all the transforms:
+
+| Transform | What it computes | Example |
+|---|---|---|
+| `filter` | Keep only the rows a predicate accepts | `{"filter": {"field": "v", "range": [0, 10]}}` |
+| `fold` | Turn columns into a `key`/`value` pair (wide → long) | `{"fold": ["y2011", "y2021"], "as": ["year", "value"]}` |
+| `aggregate` | Collapse rows into one per group | `{"aggregate": [{"op": "mean", "field": "revenue", "as": "avg"}], "groupby": ["region"]}` |
+| `bin` | Write the edges of each row's bin as two columns | `{"bin": true, "field": "x", "as": ["low", "high"]}` |
+| `window` | A running or ranked statistic: one row in, one row out | `{"window": [{"op": "cumulative_sum", "field": "amount", "as": "running"}], "groupby": ["region"]}` |
+
+The window operations this build implements are `rank`, `row_number`,
+`cume_dist` and `cumulative_sum`; the others are recognised and refused by name.
+Anything else in a document is an error, never a silent no-op — see
+[the field reference](../docs/src/spec/lowering-map.md) for every entry.
+
+Folding is how a wide table becomes a chart with a legend:
+
+```json
+{
+  "data": { "url": "assets/dumbbell.csv" },
+  "transform": [{ "fold": ["y2011", "y2021"], "as": ["year", "value"] }],
+  "mark": "point",
+  "encoding": {
+    "x": { "field": "country" },
+    "y": { "field": "value" },
+    "color": { "field": "year" }
+  }
+}
+```
+
+A `window` writes a column the mark then draws — a running total:
+
+```json
+{
+  "data": { "url": "assets/sales.csv" },
+  "transform": [
+    { "window": [{ "op": "cumulative_sum", "field": "revenue", "as": "running" }],
+      "groupby": ["region"] }
+  ],
+  "mark": "line",
+  "encoding": {
+    "x": { "field": "quarter" },
+    "y": { "field": "running" },
+    "color": { "field": "region" }
+  }
+}
+```
+
+---
+
+## Level 4 — Compose and transform (recipes)
+
+Some charts need both: several layers, and numbers computed first. This is the
+top of the ladder — and it is still one document.
+
+A bump chart is a rank per year, drawn as a line with its points:
+
+```json
+{
+  "data": { "url": "assets/bump.csv" },
+  "transform": [
+    { "window": [{ "op": "rank", "field": "value", "as": "rank" }], "groupby": ["year"] }
+  ],
+  "layer": [
+    { "mark": "line",  "encoding": { "x": { "field": "year" }, "y": { "field": "rank" },
+                                     "color": { "field": "country" } } },
+    { "mark": "point", "encoding": { "x": { "field": "year" }, "y": { "field": "rank" },
+                                     "color": { "field": "country" } } }
+  ]
+}
+```
+
+`charton render bump.json -o bump.svg` draws it. The root transform runs once,
+before the layers are assembled, so every layer sees the `rank` column — which
+is what "compose and transform" means: the two levels are independent, and a
+recipe is just both at once.
+
+Because a transform is a record and a layer is a list, the same pieces recombine
+into new charts. The recipes the library's own examples draw — violin with an
+inner box, raincloud, ridgeline, candlestick, waterfall — are written this way;
+[Writing a chart document](../docs/src/spec/index.md) has the grammar, and the
+`examples/` directory has the matching Rust code.
+
+---
+
+## Documents — a chart you can save, review and replay
+
+Everything at Levels 2–4 is a JSON document: a Vega-Lite v5 subset that
+`render` draws. A document is the unit the CLI, the library and the MCP server
+all speak, so it is what you commit, review in a diff, and let an agent edit.
 
 ```sh
 charton render chart.json -o report.pdf
@@ -369,20 +526,26 @@ charton render chart.json                     # inline in a terminal
 charton render - -o report.svg < chart.json   # a document from stdin
 ```
 
-`render` validates the document and writes the image. The format is described in
-[Writing a chart document](../docs/src/spec/index.md) and the exact fields in
-[the field reference](../docs/src/spec/lowering-map.md). It accepts the same
-output, inline and presentation flags as `plot`, and has no `--data`: the
-document is the single source of truth.
+| Key | Meaning |
+|---|---|
+| `data` | `values` (inline rows) or `url` (a local path, or `-` for stdin). |
+| `mark` | A Vega-Lite mark (`"bar"`, `{"type": "line", "color": "red"}`), or `charton.mark` for a Charton mark (`"violin"`, `"density_2d"`, …). Exactly one of the two. |
+| `encoding` | One object per channel — `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup` — each with `field` plus optional `aggregate`, `bin`, `stack`, `scale`, `title`, `type`. |
+| `charton` | Charton's own namespace: `mark`, `z`, `gridSize`, `levels`, `coord`, `innerRadius`. |
+| `transform` | Row operations, applied in order before the mark: `filter`, `fold`, `aggregate`, `bin`, `window`. |
+| `layer` | Several marks on one set of axes. Each layer inherits and overrides. |
+| `facet` | `field` (wrap, with `columns`) or `row` + `column` (grid). |
+| `title`, `description`, `theme` | Text and a built-in colour scheme. |
 
 A document names its rows one of three ways: inline `values`; a local `url`
 path, resolved against the document's directory first and the working directory
-second (a URL with a scheme is refused); or `url: "-"`, which is stdin — this is
-how a document emitted from a pipe replays through a pipe. A `.geojson` path (or
-a `.json` FeatureCollection) is geometry for a `polygon` mark under
-`charton.coord: geo`.
+second (a URL with a scheme is refused); or `url: "-"`, which is stdin — the
+same spelling `plot` uses. A `.geojson` path (or a `.json` FeatureCollection) is
+geometry for a `polygon` mark under `charton.coord: geo`.
 
-### From a command line to a document
+A document is data, not a program: no expressions, no closures, no file or
+network access from inside it. Reading data is the entry point's job, so the
+engine only ever sees a normalised table.
 
 `plot --emit-spec` writes the chart you just drew as a document:
 
@@ -392,63 +555,114 @@ charton render chart.json -o b.svg
 cmp a.svg b.svg        # identical
 ```
 
-Both commands build the chart the same way, so the document *is* the chart. Edit
-`chart.json` to reach everything the flags do not cover. With stdin input the
-document records `"url": "-"`, so it replays through a pipe:
+Both commands build the chart the same way, so the document *is* the chart. With
+stdin input the document records `"url": "-"`, so it replays through a pipe:
 
 ```sh
 cat assets/sales.csv | charton plot - --x region --y revenue --emit-spec chart.json -o a.svg
 cat assets/sales.csv | charton render chart.json -o b.svg
 ```
 
-`--force` applies to both the emitted document and the image. Typical reasons to
-move from flags to a document: two marks on one chart (`layer`), a computed
-column (`transform`), a facet grid (`facet.row` + `facet.column`), tick label or
-legend placement, a fixed colour or opacity, KDE bandwidth, a point layout, or a
-theme the document itself carries.
+`--force` applies to both the emitted document and the image. An editor that
+reads JSON Schema gets completion and inline errors from `charton schema`.
 
-## Documents — a chart you can save and review
+---
 
-A document is a small JSON file. This is the whole of one:
+## Flag reference
 
-```json
-{
-  "$schema": "https://charton.dev/schema/charton-v0.schema.json",
-  "data": { "url": "assets/sales.csv" },
-  "mark": "bar",
-  "encoding": {
-    "x": { "field": "region" },
-    "y": { "field": "revenue", "aggregate": "sum" }
-  },
-  "title": "Revenue by region"
-}
-```
+One rule covers every flag in this table: **a channel flag names a column**.
+`--size` is a column, `--shape` is a column, `-c` is a column — exactly as
+`encoding.size.field` is a column in a chart document. A *fixed* value for the
+same channel is written in the document's `mark` object, one level above the
+channels. Only five flags carry a short form — `-x`, `-y`, `-c`, `-o`, `-t` — so
+a short letter always means the same thing. The full rule set is
+[One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md).
 
-| Key | Meaning |
+### Encodings
+
+| Flag | Meaning |
 |---|---|
-| `data` | `values` (inline rows) or `url` (a local path, or `-` for stdin). |
-| `mark` | A Vega-Lite mark (`"bar"`, `{"type": "line", "color": "red"}`), or `charton.mark` for a Charton mark (`"violin"`, `"density_2d"`, …). Exactly one of the two. |
-| `encoding` | One object per channel — `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup` — each with `field` plus optional `aggregate`, `bin`, `stack`, `scale`, `title`, `type`. |
-| `charton` | Charton's own namespace: `mark`, `z`, `gridSize`, `levels`, `coord`, `innerRadius`. |
-| `transform` | `filter`, `fold`, `aggregate`, `bin`, `window`, applied in order before the mark. |
-| `layer` | More marks on the same axes and data. |
-| `facet` | `field` (wrap, with `columns`) or `row` + `column` (grid). |
-| `title`, `description`, `theme` | Text and a built-in colour scheme. |
+| `-x, --x <COLUMN>` | Column for the x axis. |
+| `-y, --y <COLUMN>` | Column for the y axis (`hist` uses a generated count, `density` a generated density, `violin` needs only this one). |
+| `-c, --color <COLUMN>` | Column mapped to colour / grouping (required for `rect`). |
+| `--path-group <COLUMN>` | Column grouping rows into one `path` / `polygon`. |
+| `--y2 <COLUMN>` | Second y value: the upper bound for `errorbar`/`rule`, or a floating `bar`. |
+| `--text <COLUMN>` | Label column for `text`. |
+| `--size <COLUMN>`, `--shape <COLUMN>` | Point size / shape channels (`point`). |
+| `--z <COLUMN>` | Value column for `contour`. |
 
-A document is data, not a program: no expressions, no closures, no file or
-network access from inside it. Reading data is the entry point's job, so the
-engine only ever sees a normalised table.
+### Statistics
 
-```sh
-charton plot assets/data.csv --mark line -x date -y value --emit-spec chart.json
-$EDITOR chart.json         # add a theme, a log scale, a layer…
-charton render chart.json -o chart.svg
+| Flag | Meaning |
+|---|---|
+| `--stack <MODE>` | Bar/area stacking: `none` \| `zero` \| `normalize` \| `center`. `stacked` is another name for `zero`, which is what the document says. |
+| `--aggregate <OP>` | Aggregate y per x group: `sum` \| `mean` \| `median` \| `min` \| `max` \| `count` (`avg` and `average` mean `mean`). |
+| `--bins <N>` | Bin count for `hist` and `rect`; an alias for `--grid-size` on `density_2d` and `--levels` on `contour`. |
+| `--grid-size <N>` | Cells per axis for `density_2d`. |
+| `--levels <N>` | Iso-lines for `contour`. |
+
+Levels 2–4 — `layer`, `transform` — are document fields, not flags; see
+[Level 2](#level-2--compose-marks-layer), [Level 3](#level-3--transform-the-table-transform)
+and [Level 4](#level-4--compose-and-transform-recipes).
+
+### Scales, axes, and layout
+
+| Flag | Meaning |
+|---|---|
+| `--x-scale`, `--y-scale` | Axis scale: `linear` \| `log` \| `band` \| `point` \| `ordinal` \| `time` \| `utc`. |
+| `--x-min`, `--x-max`, `--y-min`, `--y-max` | Fix an axis bound (min and max go together). |
+| `--x-label`, `--y-label` | Axis titles. |
+| `--color-label`, `--size-label`, `--shape-label` | Legend titles. |
+| `--facet-wrap <COLUMN>`, `--facet-columns <N>` | Wrap panels by a column, in N columns. |
+| `--coord <COORD>` | `cartesian` (default) \| `polar` \| `geo`. |
+| `--inner-radius <RATIO>` | Polar radius `0.0`–`1.0`; turns a pie into a donut. |
+
+### Appearance
+
+| Flag | Meaning |
+|---|---|
+| `-t, --title <TEXT>` | Chart title. |
+| `--description <TEXT>` | Describes the chart for assistive technology; exported as the SVG `<desc>` and the PDF figure's alternative text, never drawn. |
+| `--theme <THEME>` | `auto` (default) \| `light` \| `dark`. |
+| `--width`, `--height` | Pixel canvas size (default 800×600). |
+| `--font-scale <FACTOR>` | Multiply every chart font and its spacing; default 1.5. |
+
+### The document and the destination
+
+| Flag | Meaning |
+|---|---|
+| `--emit-spec <FILE>` | Also write the equivalent document (`-` for stdout). |
+| `-o, --output <FILE>` | Save a copy to `.svg`, `.png` or `.pdf`, and draw nothing. |
+| `--force` | Overwrite existing files (the image and the emitted document). |
+| `--raw` | Write the chart to stdout for a pipe (SVG; PNG with `--png`). |
+| `--png` | With `--raw`, PNG bytes instead of SVG text. |
+| `--inline [STYLE]` | Also draw the chart in the terminal. A style after a space chooses the renderer for this command; bare `--inline` uses `CHARTON_INLINE_STYLE`. |
+| `--scale <FACTOR>` | Raster pixel density; `>1` gives a higher-density asset. |
+
+An unknown value is refused with the whole vocabulary, not a guess:
+
+```text
+$ charton plot assets/sales.csv -x region -y revenue --stack wobble
+charton: unknown stack mode `wobble`; expected one of none, zero, normalize, center
 ```
 
-An editor that reads JSON Schema gets completion and inline errors from
-`charton schema`.
+---
 
-## `validate` — check before you draw
+## Commands
+
+| Command | What it takes | What it does |
+|---|---|---|
+| `plot` | a table (`INPUT`, or stdin) | builds a document from flags, renders it |
+| `render` | a document (`SPEC`, or `-` for stdin) | validates it, renders it |
+| `validate` | a document (+ optional `--data`) | reports every problem, draws nothing |
+| `schema` | — | prints the JSON Schema of this build |
+| `mcp` | — | serves the same operations to an agent over stdio |
+
+`plot` and `render` share one build path — flags become a document, and a
+document is validated and lowered the same way — so `--emit-spec` is not a
+description of a parallel code path, it is the chart.
+
+### `validate` — check before you draw
 
 ```sh
 charton validate chart.json
@@ -491,7 +705,7 @@ field names, value types and row-shape checks.
 | `E_NAME_CLASH` | A transform output would overwrite an existing column. |
 | `E_INTERNAL` | A bug in Charton. Every occurrence gets a new check and a test. |
 
-## `schema` — the document format, for tools
+### `schema` — the document format, for tools
 
 ```sh
 charton schema > charton.schema.json
@@ -503,7 +717,7 @@ Prints the JSON Schema of this build. It is the same schema the `$schema` URL
 names, generated from the same types the validator uses, so an editor's
 completion, an agent's tool call and `charton render` cannot disagree.
 
-## `mcp` — agents
+### `mcp` — agents
 
 ```sh
 charton mcp --root ./data
@@ -553,14 +767,7 @@ resolved against `--root`, not against the document file.
 The tools are ordered for how a model actually works: `get_schema`, then
 `profile_data`, then write the document, then `validate_spec` with `data`, then
 `render_spec`, then `export_spec`. `profile_data` defaults to 5 sample rows (max
-50); a PNG comes back as a base64 `image` content block; the presentation
-arguments use the same defaults as `charton render`.
-
-```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"example","version":"0.1"}}}
-{"jsonrpc":"2.0","id":2,"method":"tools/list"}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"validate_spec","arguments":{"spec":{"data":{"values":[{"region":"north","sales":12}]},"mark":"bar","encoding":{"x":{"field":"region"},"y":{"field":"sales"}}}}}}
-```
+50); a PNG comes back as a base64 `image` content block.
 
 Supported revisions: `2024-11-05`, `2025-03-26`, `2025-06-18`. The server
 advertises only the `tools` capability; `ping` and `shutdown` return `{}`;
@@ -716,7 +923,7 @@ drawing inline it assumes dark when the terminal says nothing.
 ## Environment variables
 
 Two variables; everything else is a flag. There is no config file to read, so a
-shell alias (below) is how a default persists.
+shell alias is how a default persists.
 
 | Variable | Effect |
 |---|---|
@@ -775,6 +982,9 @@ ls | select name size | to json | charton plot - --mark bar -x name -y size
 open sales.csv | to json | charton plot - --mark line -x month -y revenue -o revenue.svg
 ```
 
+The [command line](../docs/src/getting_started/cli.md#nushell) chapter has the
+rest: `--raw | save`, and replaying a document against another table.
+
 ## Scripting and CI
 
 Exit codes are fixed, because scripts branch on them.
@@ -825,7 +1035,7 @@ PowerShell: redirection rewrites the bytes into UTF-16.
 | Labels overlap | A wider canvas (`--width 1200`), smaller text (`--font-scale 1`), or fewer ticks in a document. |
 | `… already exists; pass --force to overwrite it` | Add `--force`, or pick another name. |
 | `no input: pass a CSV, JSON or GeoJSON file, or pipe data on stdin` | No file was given and stdin is a terminal. |
-| `unexpected argument '--layout'` | `plot` does not offer that styling flag. Write it in a chart document and draw it with `charton render`. |
+| `unexpected argument '--layer'` | Composition is a document field, not a flag. See [Level 2](#level-2--compose-marks-layer). |
 | ``bar` needs a categorical `x`; `x` is continuous`` (exit 4) | A bar is drawn over a band. Use a category column, `hist`, or `bin` in a document. |
 | `found record with 4 fields, but the previous record has 3 fields` | The CSV is ragged; fix the file (exit 3). |
 | Empty charts or missing points | A column may have been read as text because one cell was a word. `charton mcp` + `profile_data` shows what was read. |
@@ -867,10 +1077,9 @@ no config file, no cache, no data directory. If an MCP client still points at
 
 - [The command line](../docs/src/getting_started/cli.md) — why the CLI is five commands and how a chart is built.
 - [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md) — the rule behind every flag name, and the generated table.
-- [The command line § Nushell](../docs/src/getting_started/cli.md#nushell) — `to json`, and what it keeps.
+- [Writing a chart document](../docs/src/spec/index.md) — the grammar behind Levels 2–4.
+- [Field reference](../docs/src/spec/lowering-map.md) — every field and transform.
 - [Agents (MCP)](../docs/src/getting_started/mcp.md) — the agent loop, error handling, and the sandbox.
-- [Writing a chart document](../docs/src/spec/index.md) — the document format.
-- [Field reference](../docs/src/spec/lowering-map.md) — every field.
 - [charton library docs](https://docs.rs/charton) — the plotting engine.
 
 ## License
