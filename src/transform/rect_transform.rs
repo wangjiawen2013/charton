@@ -4,7 +4,7 @@ use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::scale::Scale;
 use crate::transform::bin_transform::BinEdges;
-use ahash::{AHashMap, AHashSet};
+use std::collections::{HashMap, HashSet};
 
 impl<T: Mark> Chart<T> {
     /// Handles grouping, binning, and aggregation for Rect/Heatmap marks.
@@ -57,9 +57,9 @@ impl<T: Mark> Chart<T> {
 
         // --- STEP 4: Grouping Pass ---
         let row_count = self.data.height();
-        let mut groups: AHashMap<(String, String), Vec<usize>> = AHashMap::new();
+        let mut groups: HashMap<(String, String), Vec<usize>> = HashMap::new();
         let mut appearance_order = Vec::new();
-        let mut seen_coords = AHashSet::new();
+        let mut seen_coords = HashSet::new();
 
         for i in 0..row_count {
             // A missing x or y coordinate drops the cell (Vega-Lite/ggplot2),

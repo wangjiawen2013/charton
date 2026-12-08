@@ -16,10 +16,10 @@ use crate::chart::Chart;
 use crate::core::data::{AggregateOp, ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// Group keys in first-appearance order, plus the rows of each group.
-type Grouped = (Vec<Vec<String>>, AHashMap<Vec<String>, Vec<usize>>);
+type Grouped = (Vec<Vec<String>>, HashMap<Vec<String>, Vec<usize>>);
 
 /// One measure: what to compute, from which column, under which name.
 #[derive(Debug, Clone, PartialEq)]
@@ -180,7 +180,7 @@ impl Aggregate {
 
     /// Group row indices by the group columns, in first-appearance order.
     fn group_rows(&self, group_columns: &[&ColumnVector], height: usize) -> Grouped {
-        let mut groups: AHashMap<Vec<String>, Vec<usize>> = AHashMap::new();
+        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
         let mut order: Vec<Vec<String>> = Vec::new();
 
         if self.groupby.is_empty() {

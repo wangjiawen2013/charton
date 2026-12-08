@@ -72,6 +72,21 @@ predate this file.
   `quantile_box` is no longer a mark (the `quantile-box` transform on a
   `polygon` layer). `calculate` is not in the vocabulary: a document is data,
   not a program.
+- **The internal hash maps are `std`'s own.** `ahash` seeded itself from the OS
+  (`runtime-rng`) and needed a second, `compile-time-rng` declaration for
+  `wasm32`, where there is no entropy source — so `Cargo.toml` carried a
+  per-target block just for a hasher, and every key these maps hold is already
+  chosen by the caller, so the hash-flooding defence bought nothing. The crate
+  now uses `std::collections::HashMap` / `HashSet` throughout, which need no
+  entropy: one declaration compiles for native and for `wasm32`. Default
+  dependencies drop from 24 crates to 19 (`ahash`, `getrandom`, `zerocopy`,
+  `once_cell`, `cfg-if` out, nothing in).
+- **No field name is hashed per row.** Three loops resolved a column by name
+  inside the row loop, paying a string hash per row for an answer that cannot
+  change: `transform::bar_transform` (category and colour), `lane_layout`
+  (category and lane) and `render::text_renderer` (the label column). Each now
+  resolves its columns once before the loop. On a 200k-row bar chart that alone
+  is worth more than the hasher change cost.
 
 ### Added
 

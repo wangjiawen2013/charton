@@ -4,7 +4,7 @@ use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
 use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -30,7 +30,7 @@ impl<T: Mark> Chart<T> {
         let color_field = color_enc_opt.map(|ce| &ce.field);
 
         // --- STEP 2: Unified Grouping ---
-        let mut group_map: AHashMap<(String, Option<String>), Vec<usize>> = AHashMap::new();
+        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let x_col = self.data.column(x_field)?;
         let y_col = self.data.column(y_field)?;
 
@@ -92,7 +92,7 @@ impl<T: Mark> Chart<T> {
             .collect();
 
         // --- STEP 4: Cartesian Product & Gap Filling ---
-        let lookup: AHashMap<(String, Option<String>), (f64, f64, f64)> =
+        let lookup: HashMap<(String, Option<String>), (f64, f64, f64)> =
             aggregated_results.into_iter().collect();
 
         let x_uniques = self.data.column(x_field)?.unique_values();

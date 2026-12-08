@@ -19,7 +19,7 @@ use crate::core::data::{ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::stats::contour::contours;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// How many iso-levels to draw, or which ones.
 #[derive(Debug, Clone)]
@@ -162,12 +162,12 @@ impl<T: Mark> Chart<T> {
             ));
         }
 
-        let x_index: AHashMap<u64, usize> = xs
+        let x_index: HashMap<u64, usize> = xs
             .iter()
             .enumerate()
             .map(|(i, v)| (v.to_bits(), i))
             .collect();
-        let y_index: AHashMap<u64, usize> = ys
+        let y_index: HashMap<u64, usize> = ys
             .iter()
             .enumerate()
             .map(|(j, v)| (v.to_bits(), j))

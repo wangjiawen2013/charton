@@ -3,23 +3,14 @@ members = [".", "charton-cli"]
 # Build only the library unless a package is named explicitly.
 default-members = ["."]
 
-# Shared by both crates; name, description, keywords and categories stay per crate.
-[workspace.package]
+[package]
+name = "charton"
 version = "0.9.2"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/wangjiawen2013/charton"
 homepage = "https://wangjiawen2013.github.io/charton"
 authors = ["Jiawen Wang <wangjiawen2013@163.com>"]
-
-[package]
-name = "charton"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
-homepage.workspace = true
-authors.workspace = true
 description = "A declarative plotting engine for Rust, the shell, and AI agents. Polars-friendly, with SVG/PNG/PDF export, Wasm, a CLI, and an MCP server."
 documentation = "https://docs.rs/charton"
 readme = "README.md"
@@ -61,7 +52,6 @@ arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
 # --- Core Dependencies ---
 thiserror = "2.0"
 time = { version = "0.3", features = ["macros", "formatting"] }
-ahash = { version = "0.8", default-features = false, features = ["std"] }
 csscolorparser = { version = "0.8", default-features = false, features = ["std"] }
 
 # --- Optional Dependencies ---
@@ -90,23 +80,9 @@ unicode-width = { version = "0.2", optional = true }
 
 # --- WASM32 Target Specific Dependencies ---
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-ahash = { version = "0.8", default-features = false, features = ["std", "compile-time-rng"] }
 # Browser DOM/canvas bindings for the `wgpu` path.
 wasm-bindgen = { version = "0.2", optional = true }
 web-sys = { version = "0.3", optional = true, features = ["CssStyleDeclaration", "HtmlCanvasElement", "CanvasRenderingContext2d"] }
-
-# --- Native Target Specific Dependencies ---
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-ahash = { version = "0.8", default-features = false, features = ["std", "runtime-rng"] }
-
-# --- Examples ---
-[[example]]
-name = "world_map"
-required-features = ["geo"]
-
-[dev-dependencies]
-# Used directly by the spec tests.
-serde_json = "1.0"
 
 # Release profile for shipped binaries.
 [profile.release]

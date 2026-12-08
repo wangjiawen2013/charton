@@ -1,4 +1,4 @@
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// Estimates the pixel width of `text` drawn at `font_size` em.
 ///
@@ -192,9 +192,9 @@ impl<'a, T: Sync + Send + 'a> Parallelizable for &'a mut Vec<T> {
     }
 }
 
-// --- Implementation for AHashMap (Shared) ---
+// --- Implementation for HashMap (Shared) ---
 
-impl<'a, K: Sync + Send + 'a, V: Sync + Send + 'a> Parallelizable for &'a AHashMap<K, V> {
+impl<'a, K: Sync + Send + 'a, V: Sync + Send + 'a> Parallelizable for &'a HashMap<K, V> {
     type Item = (&'a K, &'a V);
 
     #[cfg(feature = "parallel")]
@@ -214,9 +214,9 @@ impl<'a, K: Sync + Send + 'a, V: Sync + Send + 'a> Parallelizable for &'a AHashM
     }
 }
 
-// --- Implementation for AHashMap (Mutable) ---
+// --- Implementation for HashMap (Mutable) ---
 
-impl<'a, K: Sync + Send + 'a, V: Sync + Send + 'a> Parallelizable for &'a mut AHashMap<K, V> {
+impl<'a, K: Sync + Send + 'a, V: Sync + Send + 'a> Parallelizable for &'a mut HashMap<K, V> {
     type Item = (&'a K, &'a mut V);
 
     #[cfg(feature = "parallel")]
@@ -292,7 +292,7 @@ use geojson::{GeoJson, GeometryValue};
 #[cfg(feature = "geo")]
 use serde_json::Value;
 #[cfg(feature = "geo")]
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 #[cfg(feature = "geo")]
 /// Convert a GeoJSON FeatureCollection into a Charton Dataset.

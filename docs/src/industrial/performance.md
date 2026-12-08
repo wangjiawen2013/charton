@@ -16,9 +16,21 @@ There is no per-row object and no JSON round-trip between ingestion and drawing.
 ## Grouping and binning
 
 Categorical work — box plots, KDE groups, faceted panels, discrete scales — uses
-`ahash` (`AHashMap` / `AHashSet`) instead of the standard hasher. Grouping is the
-common cost in statistical marks, and a non-cryptographic hasher is the right
-trade for a local plotting process.
+`std::collections::HashMap` / `HashSet`. A third-party hasher buys nothing here:
+the keys are column names and group labels the caller chose, so the
+hash-flooding defence a seeded hasher exists for has no attacker to defend
+against, and it would need an entropy source `wasm32` does not have — a second,
+`compile-time-rng` declaration in `Cargo.toml` and two dependency lists that can
+drift. Plain `std` maps need no entropy, so native and `wasm32` build from one
+list.
+
+That is affordable because the hasher never runs per row. A column is resolved
+once by name and then indexed, so grouping hashes the group key — which allocates
+anyway, and `String` and `Vec<String>` keys sit within a few percent of a faster
+hasher. Every loop that reads a field by name resolves it outside the loop
+(`transform::bar_transform`, `transform::lane_layout`, `render::text_renderer`).
+The one hash left per row is `lane_layout`'s label-to-index lookup, which costs
+about 3 ms per 400k rows — all of it on a 200k-row box plot.
 
 Histogram edges have one implementation, `BinEdges`, shared by `hist`, `rect` and
 the `bin` transform. A pre-binned chart and a mark that bins internally therefore

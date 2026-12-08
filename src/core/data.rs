@@ -1,5 +1,5 @@
 use crate::error::ChartonError;
-use ahash::{AHashMap, AHashSet};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use time::{Date, Duration, OffsetDateTime, Time};
@@ -864,21 +864,20 @@ impl ColumnVector {
 
         #[cfg(feature = "parallel")]
         {
-            use ahash::AHashSet;
             use rayon::prelude::*;
 
             macro_rules! parallel_unique_impl {
                 ($data:expr, $validity:expr) => {
                     (0..$data.len())
                         .into_par_iter()
-                        .fold(AHashSet::new, |mut set, i| {
+                        .fold(HashSet::new, |mut set, i| {
                             // Bitmask is the source of truth for Null
                             if Self::is_valid_in_mask($validity, i) {
                                 set.insert($data[i].clone());
                             }
                             set
                         })
-                        .reduce(AHashSet::new, |mut s1, s2| {
+                        .reduce(HashSet::new, |mut s1, s2| {
                             s1.extend(s2);
                             s1
                         })
@@ -894,7 +893,7 @@ impl ColumnVector {
                 // so they are not counted as two different unique values.
                 ColumnVector::Float64 { data, validity } => (0..data.len())
                     .into_par_iter()
-                    .fold(AHashSet::new, |mut set, i| {
+                    .fold(HashSet::new, |mut set, i| {
                         if Self::is_valid_in_mask(validity, i) {
                             let v = data[i];
                             let norm = if v == 0.0 { 0.0 } else { v };
@@ -902,7 +901,7 @@ impl ColumnVector {
                         }
                         set
                     })
-                    .reduce(AHashSet::new, |mut s1, s2| {
+                    .reduce(HashSet::new, |mut s1, s2| {
                         s1.extend(s2);
                         s1
                     })
@@ -910,7 +909,7 @@ impl ColumnVector {
 
                 ColumnVector::Float32 { data, validity } => (0..data.len())
                     .into_par_iter()
-                    .fold(AHashSet::new, |mut set, i| {
+                    .fold(HashSet::new, |mut set, i| {
                         if Self::is_valid_in_mask(validity, i) {
                             let v = data[i];
                             let norm = if v == 0.0 { 0.0 } else { v };
@@ -918,7 +917,7 @@ impl ColumnVector {
                         }
                         set
                     })
-                    .reduce(AHashSet::new, |mut s1, s2| {
+                    .reduce(HashSet::new, |mut s1, s2| {
                         s1.extend(s2);
                         s1
                     })
@@ -956,11 +955,9 @@ impl ColumnVector {
             return values.len();
         }
 
-        use ahash::AHashSet;
-
         macro_rules! serial_unique_impl {
             ($data:expr, $validity:expr) => {{
-                let mut seen = AHashSet::with_capacity(($data.len() / 4).max(10));
+                let mut seen = HashSet::with_capacity(($data.len() / 4).max(10));
                 for (i, v) in $data.iter().enumerate() {
                     if Self::is_valid_in_mask($validity, i) {
                         seen.insert(v);
@@ -974,7 +971,7 @@ impl ColumnVector {
             ColumnVector::Categorical { .. } => unreachable!(),
 
             ColumnVector::Float64 { data, validity } => {
-                let mut seen = AHashSet::with_capacity(data.len() / 4);
+                let mut seen = HashSet::with_capacity(data.len() / 4);
                 for (i, &v) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) {
                         let norm = if v == 0.0 { 0.0 } else { v };
@@ -984,7 +981,7 @@ impl ColumnVector {
                 seen.len()
             }
             ColumnVector::Float32 { data, validity } => {
-                let mut seen = AHashSet::with_capacity(data.len() / 4);
+                let mut seen = HashSet::with_capacity(data.len() / 4);
                 for (i, &v) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) {
                         let norm = if v == 0.0 { 0.0 } else { v };
@@ -1064,7 +1061,7 @@ impl ColumnVector {
             // We trust the validity mask. NaNs are included if valid.
             // We normalize -0.0 and 0.0 to prevent duplicate string entries.
             ColumnVector::Float64 { data, validity } => {
-                let mut seen = AHashSet::new();
+                let mut seen = HashSet::new();
                 for (i, &v) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) {
                         let norm = if v == 0.0 { 0.0 } else { v };
@@ -1075,7 +1072,7 @@ impl ColumnVector {
                 }
             }
             ColumnVector::Float32 { data, validity } => {
-                let mut seen = AHashSet::new();
+                let mut seen = HashSet::new();
                 for (i, &v) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) {
                         let norm = if v == 0.0 { 0.0 } else { v };
@@ -1088,7 +1085,7 @@ impl ColumnVector {
 
             // --- STRING PATH ---
             ColumnVector::String { data, validity } => {
-                let mut seen = AHashSet::new();
+                let mut seen = HashSet::new();
                 for (i, s) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) && seen.insert(s) {
                         result.push(s.clone());
@@ -1107,7 +1104,7 @@ impl ColumnVector {
     /// Internal helper that uses i128 casting to deduplicate various integer and
     /// temporal types into a single stable String vector.
     fn collect_unique_primitives_as_strings(&self, result: &mut Vec<String>) {
-        let mut seen = AHashSet::<i128>::new();
+        let mut seen = HashSet::<i128>::new();
 
         macro_rules! collect_cast {
             ($data:expr, $validity:expr) => {
@@ -2268,7 +2265,7 @@ impl FromColumnVector for String {
 pub struct FacetPartition {
     /// Key = facet values in the same order as the `columns` that built it.
     /// Value = ascending row indices belonging to that key.
-    groups: AHashMap<Vec<String>, Vec<usize>>,
+    groups: HashMap<Vec<String>, Vec<usize>>,
 }
 
 impl FacetPartition {
@@ -2313,7 +2310,7 @@ enum InternalKey {
 #[derive(Clone, Default)]
 pub struct Dataset {
     /// Maps column names to their index in the `columns` vector.
-    pub(crate) schema: AHashMap<String, usize>,
+    pub(crate) schema: HashMap<String, usize>,
     /// Arc-wrapped columns for zero-copy sharing and threading safety.
     pub(crate) columns: Vec<Arc<ColumnVector>>,
     /// Total row count. Must be consistent across all columns.
@@ -2648,7 +2645,7 @@ impl Dataset {
         }
 
         // 4. Construct the new Dataset directly to bypass redundant validations
-        let mut new_schema = AHashMap::with_capacity(self.columns.len());
+        let mut new_schema = HashMap::with_capacity(self.columns.len());
         for (i, name) in self.get_column_names().into_iter().enumerate() {
             new_schema.insert(name, i);
         }
@@ -2679,7 +2676,7 @@ impl Dataset {
             .map(|name| self.column(name))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let mut groups: AHashMap<Vec<String>, Vec<usize>> = AHashMap::new();
+        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
         let mut key: Vec<String> = Vec::with_capacity(cols.len());
 
         for row in 0..self.row_count {
@@ -2747,7 +2744,7 @@ impl Dataset {
         let groups_map = (0..self.row_count)
             .into_par_iter()
             .fold(
-                || AHashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128),
+                || HashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128),
                 |mut local_map, i| {
                     let key = self.get_internal_key(vector, i);
                     local_map
@@ -2757,7 +2754,7 @@ impl Dataset {
                     local_map
                 },
             )
-            .reduce(AHashMap::default, |mut map1, mut map2| {
+            .reduce(HashMap::default, |mut map1, mut map2| {
                 // Optimization: Always merge the smaller map into the larger one.
                 if map1.len() < map2.len() {
                     std::mem::swap(&mut map1, &mut map2);
@@ -2780,7 +2777,7 @@ impl Dataset {
 
     #[cfg(not(feature = "parallel"))]
     fn group_by_serial(&self, vector: &ColumnVector) -> GroupedIndices {
-        let mut groups_map = AHashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128);
+        let mut groups_map = HashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128);
 
         for i in 0..self.row_count {
             let key = self.get_internal_key(vector, i);
@@ -2822,7 +2819,7 @@ impl Dataset {
     /// and sorting by the first-seen index to preserve input order.
     fn finalize_groups(
         &self,
-        groups_map: AHashMap<InternalKey, (usize, Vec<usize>)>,
+        groups_map: HashMap<InternalKey, (usize, Vec<usize>)>,
         vector: &ColumnVector,
     ) -> GroupedIndices {
         // 1. Convert HashMap to Vec for sorting.
@@ -2931,7 +2928,7 @@ impl Dataset {
             .collect();
 
         Self {
-            schema: self.schema.clone(), // Shallow clone of the AHashMap
+            schema: self.schema.clone(), // Shallow clone of the HashMap
             columns: new_columns,
             row_count: len,
         }

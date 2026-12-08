@@ -469,7 +469,7 @@ mod tests {
     use crate::chart::Chart;
     use crate::core::data::{ColumnVector, Dataset};
     use crate::mark::no_mark::NoMark;
-    use ahash::AHashMap;
+    use std::collections::HashMap;
 
     fn chart(value: Vec<f64>, width: Vec<f64>) -> Chart<NoMark> {
         let mut ds = Dataset::new();
@@ -537,9 +537,9 @@ mod tests {
     /// The x centre of every `(category, group)` cell: the midpoint of the
     /// cell's extreme x values. Both a symmetric band and a box straddle their
     /// centre, so this recovers the lane centre the layout chose.
-    fn centres(ds: &Dataset, category: &str, group: &str) -> AHashMap<(String, String), f64> {
+    fn centres(ds: &Dataset, category: &str, group: &str) -> HashMap<(String, String), f64> {
         let xs = ds.column("x").unwrap().to_f64_vec();
-        let mut bounds: AHashMap<(String, String), (f64, f64)> = AHashMap::new();
+        let mut bounds: HashMap<(String, String), (f64, f64)> = HashMap::new();
         for (i, &x) in xs.iter().enumerate() {
             let key = (
                 ds.get(category, i).to_string().unwrap_or_default(),

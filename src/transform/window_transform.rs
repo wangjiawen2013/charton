@@ -21,7 +21,7 @@ use crate::chart::Chart;
 use crate::core::data::{ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// Window-specific operations for computing window functions
 ///
@@ -288,7 +288,7 @@ impl WindowTransform {
             .map(|field| data.column(field))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let mut groups: AHashMap<Vec<String>, Vec<usize>> = AHashMap::new();
+        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
         let group_order: Vec<Vec<String>> = if self.groupby.is_empty() {
             // No groupby: the whole table is a single window.
             groups.insert(Vec::new(), (0..n).collect());
@@ -415,7 +415,7 @@ impl WindowTransform {
     fn ecdf_with_padding(
         &self,
         data: &Dataset,
-        mut groups: AHashMap<Vec<String>, Vec<usize>>,
+        mut groups: HashMap<Vec<String>, Vec<usize>>,
         group_order: Vec<Vec<String>>,
     ) -> Result<Dataset, ChartonError> {
         let field_name = &self.window.field;

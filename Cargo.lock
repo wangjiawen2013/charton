@@ -342,7 +342,6 @@ name = "charton"
 version = "0.9.2"
 dependencies = [
  "ab_glyph",
- "ahash",
  "arrow-array",
  "arrow-schema",
  "arrow-select",
@@ -371,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "charton-cli"
-version = "0.9.2"
+version = "0.1.0"
 dependencies = [
  "base64",
  "charton",

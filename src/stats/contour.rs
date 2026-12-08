@@ -11,7 +11,7 @@
 //! turned into contours, which is why a single transform can serve contour
 //! plots, density plots and any other iso-line chart.
 
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// One extracted polyline: a constant `level` and the ordered vertices that
 /// trace it, in data coordinates.
@@ -158,7 +158,7 @@ fn chain(level: f64, segments: Vec<Segment>, out: &mut Vec<ContourLine>) {
         return;
     }
 
-    let mut adjacency: AHashMap<PointKey, Vec<usize>> = AHashMap::new();
+    let mut adjacency: HashMap<PointKey, Vec<usize>> = HashMap::new();
     for (index, (a, b)) in segments.iter().enumerate() {
         adjacency.entry(key(*a)).or_default().push(index);
         adjacency.entry(key(*b)).or_default().push(index);

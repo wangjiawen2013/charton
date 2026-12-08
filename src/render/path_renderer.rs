@@ -23,7 +23,7 @@ use crate::mark::Mark;
 use crate::mark::path::MarkPath;
 use crate::mark::polygon::MarkPolygon;
 use crate::visual::color::SingleColor;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -305,7 +305,7 @@ fn split_subpaths(ds: &Dataset, rows: &[usize], field: Option<&str>) -> Vec<Vec<
     };
 
     let mut groups: Vec<Vec<usize>> = Vec::new();
-    let mut slot_by_key: AHashMap<String, usize> = AHashMap::new();
+    let mut slot_by_key: HashMap<String, usize> = HashMap::new();
 
     for &idx in rows {
         let key = ds.get(field, idx).to_string().unwrap_or_default();

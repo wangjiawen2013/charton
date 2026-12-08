@@ -19,7 +19,7 @@ use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
     /// Aggregates, lays out the lanes and carries the floating `y2` bound.
@@ -60,50 +60,45 @@ impl<T: Mark> Chart<T> {
         };
 
         // Capture prototypes for categorical restoration. Only the type metadata
-        // is copied, never the row data.
-        let x_col_proto = if !is_pie {
-            Some(self.data.column(&x_field)?.type_prototype())
-        } else {
+        // is copied, never the row data. Both columns are resolved here, once:
+        // looking a field up by name inside the loop would hash the name on
+        // every row.
+        let x_col = if is_pie {
             None
-        };
-        let c_col_proto = if has_grouping_color {
-            Some(self.data.column(color_field.unwrap())?.type_prototype())
         } else {
-            None
+            Some(self.data.column(&x_field)?)
         };
+        let x_col_proto = x_col.as_ref().map(|col| col.type_prototype());
+        let c_col = match color_field {
+            Some(cf) if has_grouping_color => Some(self.data.column(cf)?),
+            _ => None,
+        };
+        let c_col_proto = c_col.as_ref().map(|col| col.type_prototype());
 
         // --- STEP 2: Aggregate Data ---
-        let mut group_map: AHashMap<(String, Option<String>), Vec<usize>> = AHashMap::new();
+        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let row_count = self.data.height();
 
         for i in 0..row_count {
             // Positional x drops a missing row; colour keeps it as the reserved
             // grey "NA" level so no valid observation is lost.
-            let x_val = if is_pie {
-                "all".to_string()
-            } else {
-                match self.data.get(&x_field, i).to_string() {
+            let x_val = match &x_col {
+                None => "all".to_string(),
+                Some(col) => match col.get(i).to_string() {
                     Some(value) => value,
                     None => continue,
-                }
+                },
             };
-            let c_val = if has_grouping_color {
-                Some(match color_field {
-                    Some(cf) => self
-                        .data
-                        .get(cf, i)
-                        .to_string()
-                        .unwrap_or_else(|| MISSING_CATEGORY.to_string()),
-                    None => MISSING_CATEGORY.to_string(),
-                })
-            } else {
-                None
-            };
+            let c_val = c_col.as_ref().map(|col| {
+                col.get(i)
+                    .to_string()
+                    .unwrap_or_else(|| MISSING_CATEGORY.to_string())
+            });
             group_map.entry((x_val, c_val)).or_default().push(i);
         }
 
         let y_col = self.data.column(&y_field)?;
-        let mut lookup: AHashMap<(String, Option<String>), f64> = group_map
+        let mut lookup: HashMap<(String, Option<String>), f64> = group_map
             .iter()
             .map(|(key, indices)| (key.clone(), agg_op.aggregate_by_index(y_col, indices)))
             .collect();
@@ -116,7 +111,7 @@ impl<T: Mark> Chart<T> {
                 group_map
                     .iter()
                     .map(|(key, indices)| (key.clone(), agg_op.aggregate_by_index(col, indices)))
-                    .collect::<AHashMap<_, _>>(),
+                    .collect::<HashMap<_, _>>(),
             )
         } else {
             None
@@ -124,7 +119,7 @@ impl<T: Mark> Chart<T> {
 
         // --- STEP 3: Normalization ---
         if y_enc.normalize || y_enc.stack == StackMode::Normalize {
-            let mut x_sums: AHashMap<String, f64> = AHashMap::new();
+            let mut x_sums: HashMap<String, f64> = HashMap::new();
             for ((x, _), val) in &lookup {
                 *x_sums.entry(x.clone()).or_insert(0.0) += val;
             }
@@ -229,7 +224,7 @@ impl<T: Mark> Chart<T> {
         } else {
             let x_cv = match x_col_proto {
                 Some(ColumnVector::Categorical { values, .. }) => {
-                    let val_map: AHashMap<&str, u32> = values
+                    let val_map: HashMap<&str, u32> = values
                         .iter()
                         .enumerate()
                         .map(|(idx, s)| (s.as_str(), idx as u32))
@@ -256,7 +251,7 @@ impl<T: Mark> Chart<T> {
         if has_grouping_color {
             let c_cv = match c_col_proto {
                 Some(ColumnVector::Categorical { values, .. }) => {
-                    let val_map: AHashMap<&str, u32> = values
+                    let val_map: HashMap<&str, u32> = values
                         .iter()
                         .enumerate()
                         .map(|(idx, s)| (s.as_str(), idx as u32))

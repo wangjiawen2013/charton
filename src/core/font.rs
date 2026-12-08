@@ -49,10 +49,10 @@ use std::sync::OnceLock;
 use crate::error::ChartonError;
 #[cfg(any(feature = "png", feature = "pdf"))]
 use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont};
-#[cfg(feature = "png")]
-use ahash::AHashMap;
 #[cfg(any(feature = "png", feature = "pdf"))]
 use fontdb::{Database, Family, ID, Query, Stretch, Style, Weight};
+#[cfg(feature = "png")]
+use std::collections::HashMap;
 
 /// Process-wide font database: every system font plus the bundled Inter face.
 ///
@@ -332,14 +332,14 @@ use std::sync::{Arc, RwLock};
 /// Resolved chains keyed by family stack and then face request, so a stack is
 /// only parsed, queried and loaded once per weight/style combination.
 #[cfg(feature = "png")]
-type RasterStacks = AHashMap<String, AHashMap<FontRequest, Arc<RasterFontStack>>>;
+type RasterStacks = HashMap<String, HashMap<FontRequest, Arc<RasterFontStack>>>;
 
 #[cfg(feature = "png")]
 static RASTER_STACKS: OnceLock<RwLock<RasterStacks>> = OnceLock::new();
 
 #[cfg(feature = "png")]
 fn raster_stacks() -> &'static RwLock<RasterStacks> {
-    RASTER_STACKS.get_or_init(|| RwLock::new(AHashMap::new()))
+    RASTER_STACKS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
 /// Loads one face as an `ab_glyph` font, honouring the face index inside a

@@ -6,7 +6,8 @@ use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::scale::Scale;
-use ahash::{AHashMap, AHashSet};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 #[cfg(feature = "parallel")]
@@ -62,8 +63,8 @@ impl<T: Mark> Chart<T> {
 
         // --- STEP 3: Build the Alignment Grid ---
         let mut x_ticks_num: Vec<f64> = Vec::new();
-        let mut x_set = AHashSet::new();
-        let mut grid: AHashMap<u64, AHashMap<String, f64>> = AHashMap::new();
+        let mut x_set = HashSet::new();
+        let mut grid: HashMap<u64, HashMap<String, f64>> = HashMap::new();
         let row_count = self.data.height();
         let y_col = self.data.column(y_field)?;
 
@@ -82,7 +83,7 @@ impl<T: Mark> Chart<T> {
                 v.to_bits()
             } else {
                 let s = x_col.get(i).to_string().unwrap_or_default();
-                let mut hasher = ahash::AHasher::default();
+                let mut hasher = DefaultHasher::new();
                 s.hash(&mut hasher);
                 hasher.finish()
             };
@@ -132,7 +133,7 @@ impl<T: Mark> Chart<T> {
                     (v.to_bits(), Some(v), None)
                 } else {
                     let s = &x_ticks_str[idx];
-                    let mut hasher = ahash::AHasher::default();
+                    let mut hasher = DefaultHasher::new();
                     s.hash(&mut hasher);
                     (hasher.finish(), None, Some(s.clone()))
                 };
@@ -241,7 +242,7 @@ impl<T: Mark> Chart<T> {
             let restored_x = match x_prototype {
                 // If original was Categorical, re-encode to preserve memory and speed
                 ColumnVector::Categorical { values, .. } => {
-                    let val_map: AHashMap<&str, u32> = values
+                    let val_map: HashMap<&str, u32> = values
                         .iter()
                         .enumerate()
                         .map(|(idx, s)| (s.as_str(), idx as u32))

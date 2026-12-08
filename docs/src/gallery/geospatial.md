@@ -15,7 +15,7 @@ backend.
 <img src="../images/world_map.svg" width="600">
 
 ```rust
-{{#include ../../../examples/world_map.rs}}
+{{#include ../../../examples/world_map.rs:example}}
 ```
 
 ## See also

@@ -1,5 +1,5 @@
 use super::{ExplicitTick, Scale, ScaleDomain, ScaleTrait, Tick, mapper::VisualMapper};
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// A scale for categorical data that maps discrete values to normalized slots.
 ///
@@ -29,7 +29,7 @@ pub struct DiscreteScale {
     domain: Vec<String>,
 
     /// A lookup map to provide O(1) performance when finding a category's index.
-    index_map: AHashMap<String, usize>,
+    index_map: HashMap<String, usize>,
 
     /// The range in index space that the axis displays.
     ///
@@ -79,7 +79,7 @@ impl DiscreteScale {
         position_extent: Option<(f64, f64)>,
         mapper: Option<VisualMapper>,
     ) -> Self {
-        let mut index_map = AHashMap::with_capacity(domain.len());
+        let mut index_map = HashMap::with_capacity(domain.len());
         for (i, val) in domain.iter().enumerate() {
             index_map.insert(val.clone(), i);
         }

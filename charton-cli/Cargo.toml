@@ -1,11 +1,11 @@
 [package]
 name = "charton-cli"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
-homepage.workspace = true
-authors.workspace = true
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/wangjiawen2013/charton"
+homepage = "https://wangjiawen2013.github.io/charton"
+authors = ["Jiawen Wang <wangjiawen2013@163.com>"]
 description = "Command-line interface for charton: turn a table into a chart in one command"
 keywords = ["charts", "plotting", "cli", "terminal", "mcp"]
 categories = ["command-line-utilities", "visualization"]
@@ -15,7 +15,6 @@ name = "charton"
 path = "src/main.rs"
 
 [dependencies]
-# The charton library, with spec, PNG, PDF, terminal and geo support.
 charton = { path = "..", version = "0.9", features = ["spec", "png", "pdf", "terminal", "geo"] }
 # Base64 for MCP image responses.
 base64 = "0.22"

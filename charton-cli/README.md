@@ -1162,11 +1162,15 @@ PowerShell: redirection rewrites the bytes into UTF-16.
 
 ## Compatibility
 
-`charton-cli` and `charton` (the engine) share one version and ship as one
-`vX.Y.Z` release. `charton-cli` requires the `0.9` line of the library, so a
-`charton` patch reaches the CLI through the caret requirement. A document
-written by an older release keeps working: the dialect is versioned by the
-`$schema` URL, and an unknown version is refused rather than reinterpreted.
+`charton-cli` has its own version line and is released on its own schedule; the
+only thing tying it to the engine is the `charton` requirement in its manifest,
+the `0.9` line today. A `charton` patch reaches the CLI through that caret
+requirement, so a CLI release is needed only when the CLI itself changes. A
+document written by an older release keeps working: the dialect is versioned by
+the `$schema` URL, and an unknown version is refused rather than reinterpreted.
+
+CLI releases are tagged `charton-cli-vX.Y.Z`. The bare `vX.Y.Z` tags up to
+v0.9.2 predate the split.
 
 ## Development
 

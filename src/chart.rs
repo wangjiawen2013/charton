@@ -30,7 +30,7 @@ use crate::mark::{
     rect::MarkRect, rule::MarkRule, text::MarkText, tick::MarkTick, violin::MarkViolin,
 };
 use crate::scale::{Expansion, Scale, ScaleDomain};
-use ahash::AHashMap;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Generic Chart structure representing a single visualization layer.
@@ -751,8 +751,8 @@ impl<T: Mark> Chart<T> {
     /// Returns the required Scale types for specific channels based on the mark type.
     /// This ensures the chosen visualization (Mark) is mathematically compatible
     /// with how the data is being projected (Scale).
-    fn get_expected_scale_types(&self, mark_type: &str) -> AHashMap<Channel, Vec<Scale>> {
-        let mut expected = AHashMap::new();
+    fn get_expected_scale_types(&self, mark_type: &str) -> HashMap<Channel, Vec<Scale>> {
+        let mut expected = HashMap::new();
 
         // --- GLOBAL CONSTRAINTS ---
         // Shape encoding is fundamentally categorical.
@@ -1197,7 +1197,7 @@ where
                         let x_series = self.data.column(x_field)?;
                         let y_series = self.data.column(y_field)?;
 
-                        let mut stacks: AHashMap<String, f64> = AHashMap::new();
+                        let mut stacks: HashMap<String, f64> = HashMap::new();
                         for i in 0..x_series.len() {
                             if let (Some(x_val), Some(y_val)) =
                                 (x_series.get(i).to_string(), y_series.get(i).to_f64())

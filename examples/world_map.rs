@@ -1,8 +1,18 @@
-use charton::prelude::*;
-use std::error::Error;
+//! The world map: GeoJSON polygons projected with `CoordSystem::Geo`.
+//!
+//! GeoJSON ingestion is the `geo` feature, so this needs it:
+//! `cargo run --example world_map --features geo`. Without the feature `main`
+//! only prints that line, which keeps the file compiling in a default build —
+//! `cargo check --examples` covers every example, and one that needs a feature
+//! would otherwise fail it.
 
-fn main() -> Result<(), Box<dyn Error>> {
-    // World map geojson was downloaed from "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson";
+// ANCHOR: example
+#[cfg(feature = "geo")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use charton::prelude::*;
+
+    // Downloaded from:
+    // https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson
     let world_map = std::path::Path::new("assets/ne_110m_admin_0_countries.geojson");
 
     let geojson_str = std::fs::read_to_string(world_map)?;
@@ -38,4 +48,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .save("docs/src/images/world_map.svg")?;
 
     Ok(())
+}
+// ANCHOR_END: example
+
+#[cfg(not(feature = "geo"))]
+fn main() {
+    eprintln!("`world_map` reads GeoJSON, which the `geo` feature provides:");
+    eprintln!("  cargo run --example world_map --features geo");
 }
