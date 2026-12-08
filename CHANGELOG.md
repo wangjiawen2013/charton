@@ -87,6 +87,16 @@ predate this file.
   (category and lane) and `render::text_renderer` (the label column). Each now
   resolves its columns once before the loop. On a 200k-row bar chart that alone
   is worth more than the hasher change cost.
+- **`thiserror` is gone.** `ChartonError` has eleven variants and `CliError`
+  four, so both now write `Display`, `std::error::Error` and the two `From`
+  conversions the `?` operator needs by hand, some fifty lines in all. That
+  removes the last proc macro from the default build: `thiserror`,
+  `thiserror-impl`, `proc-macro2`, `quote`, `syn` and `unicode-ident` out of the
+  tree, sixteen crates down to ten, and the default build expands no macros. The
+  printed messages and the `source()` chain are unchanged, and the two impls are
+  covered by unit tests so the strings stay a contract. `thiserror` still appears
+  in `Cargo.lock` — `geojson`, `wgpu` and `icy_sixel` use it — but only when those
+  optional features are on.
 
 ### Added
 

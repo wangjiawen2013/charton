@@ -50,7 +50,6 @@ arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
 
 [dependencies]
 # --- Core Dependencies ---
-thiserror = "2.0"
 time = { version = "0.3", features = ["macros", "formatting"] }
 csscolorparser = { version = "0.8", default-features = false, features = ["std"] }
 

@@ -359,7 +359,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
- "thiserror",
  "time",
  "tiny-skia",
  "unicode-width",
@@ -380,7 +379,6 @@ dependencies = [
  "serde",
  "serde_json",
  "terminal_size",
- "thiserror",
 ]
 
 [[package]]
