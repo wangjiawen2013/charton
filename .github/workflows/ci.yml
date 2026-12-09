@@ -65,22 +65,19 @@ jobs:
         run: cargo check --examples --verbose
 
       - name: Run tests
-        # Adding --lib only runs unit tests inside src/.
-        # `--tests` also runs the integration tests, including the public-API
-        # baseline check and the schema drift check, so contract changes cannot
-        # land without a diff.
+        # Adding --lib only runs unit tests inside src/. `--tests` also runs the
+        # integration tests: the spec corpus and the render comparisons.
         run: cargo test --lib --tests --verbose
 
       - name: Test the JSON spec layer
         # `spec` is an opt-in feature, so its tests are invisible to the step
-        # above. `spec_parse` and `spec_schema` cover the types and the drift
-        # guard (the committed schema must match the Rust types); `spec_corpus`
-        # walks the 20 accept / 59 reject documents, and `spec_lower` proves a
-        # document and the typed API render identical bytes. Without the last
-        # two, the corpus that defines the dialect boundary would never run.
+        # above. `spec_parse` covers the types, `spec_corpus` walks the accept
+        # and reject documents, and `spec_lower` proves a document and the typed
+        # API render identical bytes. Without the last two, the corpus that
+        # defines the dialect boundary would never run.
         run: >
           cargo test --features spec
-          --test spec_parse --test spec_schema
+          --test spec_parse
           --test spec_corpus --test spec_lower --verbose
 
 
@@ -113,25 +110,6 @@ jobs:
         # These drive the real binary: exit codes, stdout/stderr, and the
         # "emitted spec renders to the same image" invariant.
         run: cargo test -p charton-cli
-
-  # `release.yml` is generated from `dist-workspace.toml`, and nothing else
-  # would notice if the two drifted: the release workflow reads the config, not
-  # the script it was generated into. Regenerating here keeps the committed file
-  # honest, at the cost of one `cargo dist generate --check`.
-  release_config:
-    name: Release pipeline
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Check the release workflow matches dist-workspace.toml
-        run: |
-          version=$(sed -n 's/^cargo-dist-version = "\(.*\)"$/\1/p' dist-workspace.toml)
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/axodotdev/cargo-dist/releases/download/v${version}/cargo-dist-installer.sh" | sh
-          cargo dist generate --check
 
   # The raster (PNG) backend is only compiled behind `--features png`, so it is
   # invisible to the default-feature job above. Text rendering is inherently

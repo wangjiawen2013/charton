@@ -1427,7 +1427,7 @@ impl ColumnVector {
                         )));
                     }
                 };
-                let factor = Self::arrow_time_unit_factor(unit) as i64;
+                let factor = Self::arrow_time_unit_factor(unit);
                 let data: Vec<i64> = raw.into_iter().map(|v| v as i64 * factor).collect();
                 Ok(ColumnVector::Time { data, validity })
             }

@@ -249,7 +249,7 @@ fn draw_title(backend: &mut dyn RenderBackend, axis: &AxisView<'_>) -> Result<()
 /// The grid is the labelled ticks extended across the panel, so it is built from
 /// the same [`AxisView`]s as the axes. That keeps grid lines, tick marks and
 /// labels on exactly the same values, including explicit tick lists.
-pub fn render_grid(
+pub(crate) fn render_grid(
     backend: &mut dyn RenderBackend,
     theme: &Theme,
     panel: &Rect,

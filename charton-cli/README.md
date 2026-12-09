@@ -822,9 +822,10 @@ charton schema -o charton.schema.json --force
 charton schema -o - | jq '.properties.mark'
 ```
 
-Prints the JSON Schema of this build. It is the same schema the `$schema` URL
-names, generated from the same types the validator uses, so an editor's
-completion, an agent's tool call and `charton render` cannot disagree.
+Prints the JSON Schema of this build, generated from the types the validator
+uses, so an editor's completion, an agent's tool call and `charton render`
+cannot disagree. Nothing commits or publishes it: run this command when you
+want the file.
 
 ### The MCP server
 
@@ -1167,7 +1168,7 @@ only thing tying it to the engine is the `charton` requirement in its manifest,
 the `0.9` line today. A `charton` patch reaches the CLI through that caret
 requirement, so a CLI release is needed only when the CLI itself changes. A
 document written by an older release keeps working: the dialect is versioned by
-the `$schema` URL, and an unknown version is refused rather than reinterpreted.
+the `$schema` field, and an unknown version is refused rather than reinterpreted.
 
 CLI releases are tagged `charton-cli-vX.Y.Z`. The bare `vX.Y.Z` tags up to
 v0.9.2 predate the split.

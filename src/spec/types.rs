@@ -15,10 +15,13 @@ use serde::{Deserialize, Serialize};
 
 /// The schema URL this build writes into newly emitted specs.
 ///
-/// The URL is Charton's own, not Vega-Lite's: pointing at the official schema
-/// would make editors and agents validate against the *full* language and then
-/// fail inside Charton. The string also carries the spec version, which is
-/// intentionally decoupled from the crate version.
+/// Charton's own, not Vega-Lite's: a document that named the official schema
+/// would be validated against the *full* language and then fail here. The
+/// string also carries the spec version, which is decoupled from the crate
+/// version.
+///
+/// A version token, not a download: nothing commits the schema or serves this
+/// path. `charton schema` prints the schema this build reads.
 pub const SPEC_SCHEMA_URL: &str = "https://charton.dev/schema/charton-v0.schema.json";
 
 /// The spec version this build understands.
@@ -28,7 +31,6 @@ pub const SUPPORTED_SPEC_VERSION: &str = "v0";
 ///
 /// ```json
 /// {
-///   "$schema": "https://charton.dev/schema/charton-v0.schema.json",
 ///   "data": { "url": "sales.csv" },
 ///   "mark": "line",
 ///   "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }

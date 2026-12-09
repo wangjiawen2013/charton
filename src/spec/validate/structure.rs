@@ -192,9 +192,7 @@ pub(super) fn check_version(spec: &Spec, errors: &mut Vec<SpecError>) {
                 "/$schema",
                 "This is Vega-Lite's schema URL, which describes more than Charton implements",
             )
-            .with_hint(format!(
-                "Charton validates a subset with its own schema: `{SPEC_SCHEMA_URL}`"
-            ))
+            .with_hint("Remove `$schema`: Charton reads a subset, and `charton schema` prints it.")
             .with_expected([SPEC_SCHEMA_URL]),
         );
         return;
@@ -220,7 +218,9 @@ pub(super) fn check_version(spec: &Spec, errors: &mut Vec<SpecError>) {
         ),
         None => errors.push(
             SpecError::new(codes::SPEC_VERSION, "/$schema", "Unrecognised `$schema` URL")
-                .with_hint("Use Charton's schema URL; it is the only version carrier.")
+                .with_hint(
+                    "`$schema` is a version gate: use Charton's, or remove the field.",
+                )
                 .with_expected([SPEC_SCHEMA_URL]),
         ),
     }

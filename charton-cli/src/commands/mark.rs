@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use charton::spec::{SPEC_SCHEMA_URL, Spec, from_value};
+use charton::spec::{Spec, from_value};
 use serde_json::{Map, Value, json};
 
 use crate::cli::MarkArgs;
@@ -73,7 +73,6 @@ fn load(args: &MarkArgs) -> Result<Loaded, CliError> {
 fn spec_from(args: &MarkArgs, loaded: &Loaded) -> Result<Spec, CliError> {
     let mark = args.mark();
     let mut document = Map::new();
-    document.insert("$schema".to_owned(), json!(SPEC_SCHEMA_URL));
 
     // The rows. `--geojson` fills `data.url` from its own row below, so the
     // skeleton leaves the block empty in that case and the document names a

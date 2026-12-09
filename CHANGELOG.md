@@ -31,6 +31,29 @@ predate this file.
 - **A two-word mark accepts the hyphen spelling.** `charton density-2d` is the
   same command as `charton density_2d`; help lists the document's name.
 
+### Removed
+
+- **The public-API baseline is gone.** `docs/api-baseline.txt` and
+  `tests/api_baseline.rs` recorded every `pub` line under `src/` and failed the
+  build when the file and the source disagreed. It was a line-level text scan,
+  so it could not see the changes that actually break a caller — a struct field
+  or an enum variant typed differently did not appear in the diff — while an
+  intended addition had to be re-committed by hand. One file and one test that
+  watched the wrong thing. What is left watching the surface is the compiler,
+  the code review, and `cargo public-api` when 1.0 makes stability a promise.
+- **The committed JSON Schema and its drift test are gone.** `schema/charton-v0.schema.json`
+  was 2733 generated lines kept in step with the types by `tests/spec_schema.rs`,
+  for a file nothing in the repository ever published. The generator stays —
+  `charton schema` prints the same document from the same types — so the schema
+  is now exactly as current as the binary you are running, and there is no
+  second copy to drift. `$schema` in a document is still a version gate, and
+  documents this crate emits no longer stamp a URL that resolved nowhere.
+- **The CI job that checked the release workflow.** `release_config` downloaded
+  the `cargo-dist` installer from the network on every push to run
+  `cargo dist generate --check`, guarding a drift that only matters at release
+  time. `cargo dist generate` is run by hand when `dist-workspace.toml` changes;
+  the config and the workflow it generates stay.
+
 ### Changed
 
 - **`SingleColor` can no longer be built from a string that is not a colour.**

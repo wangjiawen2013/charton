@@ -696,8 +696,8 @@ mod downsample_tests {
 
         let dst = downsample_premultiplied(&src, 2).unwrap();
         assert_eq!((dst.width(), dst.height()), (2, 2));
-        for px in dst.data().chunks_exact(4) {
-            assert_eq!(px, [10, 20, 30, 255]);
+        for px in dst.data().as_chunks::<4>().0 {
+            assert_eq!(px, &[10, 20, 30, 255]);
         }
     }
 

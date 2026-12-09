@@ -5,7 +5,6 @@ its data, the mark to draw and which column goes where:
 
 ```json
 {
-  "$schema": "https://charton.dev/schema/charton-v0.schema.json",
   "data": { "url": "sales.csv" },
   "mark": "bar",
   "encoding": {
@@ -117,9 +116,11 @@ the exit codes.
 
 ## Versioning
 
-The `$schema` string is the only version carrier, and it is Charton's own URL —
-not Vega-Lite's. Pointing at the Vega-Lite schema would make an editor accept the
-whole language and then fail here.
+`$schema` is a version gate, not a download: it names the version this build
+reads (`v0`) and is refused when it names another one, Vega-Lite's included.
+Optional — a document without it is read as the current version. Run
+`charton schema` for the schema itself; nothing is committed or published, so
+the file can never be older than the binary that printed it.
 
 Charton implements a **subset** of Vega-Lite v5 and says so. Fields outside the
 subset are refused, so a document that validates is a document that renders. The

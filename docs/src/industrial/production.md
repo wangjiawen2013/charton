@@ -48,8 +48,6 @@ The repository already runs the checks a downstream project would write:
 
 | Guard | Where |
 |---|---|
-| Public API surface | `tests/api_baseline.rs` vs `docs/api-baseline.txt` |
-| Dialect schema | `tests/spec_schema.rs` vs `schema/charton-v0.schema.json` |
 | Accept / reject corpus | `tests/spec_corpus.rs` vs `tests/spec/{accept,reject}/` |
 | Document == typed API bytes | `tests/spec_lower.rs` |
 | CLI and MCP behaviour | `charton-cli/tests/{cli,mcp}.rs` |
