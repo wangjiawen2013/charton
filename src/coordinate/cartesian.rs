@@ -131,7 +131,7 @@ impl CoordinateTrait for Cartesian2D {
     /// Returns layout hints optimized for rectangular grids.
     fn layout_hints(&self) -> CoordLayout {
         CoordLayout {
-            default_bar_stroke: SingleColor::new("black"),
+            default_bar_stroke: SingleColor::literal("black"),
 
             default_bar_stroke_width: 1.0,
             // Bars occupy 50% of the available slot width by default.

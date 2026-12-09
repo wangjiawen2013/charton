@@ -210,7 +210,7 @@ impl MarkRenderer for Chart<MarkLine> {
                 }
 
                 backend.draw_path(PathConfig {
-                    fill: "none".into(),
+                    fill: SingleColor::literal("none"),
                     stroke: color,
                     stroke_width: mark_config.stroke_width as Precision,
                     opacity: mark_config.opacity as Precision,

@@ -36,14 +36,15 @@ png = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
 # JSON chart documents (`charton::spec`).
 spec = ["dep:serde", "dep:serde_json", "dep:schemars", "dep:serde_path_to_error"]
 
-# Terminal renderers: Kitty, iTerm2, Sixel and truecolor half-blocks.
-terminal = ["dep:base64", "dep:png", "dep:icy_sixel", "dep:unicode-width"]
+# Terminal renderers: the character grid, Kitty, iTerm2, Sixel and truecolor
+# half-blocks. Only the bitmap renderers need a codec, which is `png`.
+terminal = ["dep:png"]
 
 # GPU rendering (wgpu).
 wgpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster", "dep:wasm-bindgen", "dep:web-sys"]
 
 # GeoJSON ingestion.
-geo = ["dep:geojson", "dep:serde_json"]
+geo = ["dep:serde_json"]
 
 # Apache Arrow ingestion.
 arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
@@ -51,7 +52,6 @@ arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
 [dependencies]
 # --- Core Dependencies ---
 time = { version = "0.3", features = ["macros", "formatting"] }
-csscolorparser = { version = "0.8", default-features = false, features = ["std"] }
 
 # --- Optional Dependencies ---
 rayon = { version = "1.11", optional = true }
@@ -62,7 +62,6 @@ fontdb = { version = "0.23", optional = true }
 arrow-array = { version = "58.1", default-features = false, optional = true }
 arrow-schema = { version = "58.1", default-features = false, optional = true }
 arrow-select = { version = "58.1", default-features = false, optional = true }
-geojson = { version = "1.0.0", optional = true }
 serde_json = { version = "1.0", optional = true }
 serde = { version = "1.0", features = ["derive"], optional = true }
 schemars = { version = "1.2", optional = true }
@@ -72,10 +71,6 @@ bytemuck = { version = "1.25", features = ["derive"], optional = true }
 pollster = { version = "0.4", optional = true }
 # PNG encode/decode for the terminal renderers.
 png = { version = "0.18", optional = true }
-base64 = { version = "0.22", optional = true }
-icy_sixel = { version = "0.7.0", optional = true }
-# Terminal display width (CJK-aware).
-unicode-width = { version = "0.2", optional = true }
 
 # --- WASM32 Target Specific Dependencies ---
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -6,6 +6,12 @@
     "why": "not JSON at all"
   },
   {
+    "file": "color-invalid.json",
+    "code": "E_COLOR",
+    "at": "/mark/color",
+    "why": "a bare hex value is not a colour: `facade` was pink before this check"
+  },
+  {
     "file": "unknown-field.json",
     "code": "E_UNKNOWN_FIELD",
     "at": "/encodng",

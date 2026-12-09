@@ -43,6 +43,30 @@ Every field is checked. An unsupported key is an error, never a silent no-op.
 The full per-field reference — what each field becomes in the engine, and where
 it is refused — is [the field reference](lowering-map.md).
 
+## Colours
+
+Every colour in a document is one of these, and nothing else:
+
+| Form | Example |
+|---|---|
+| A named colour | `"steelblue"` |
+| Hex, 3, 4, 6 or 8 digits | `"#4c78a8"`, `"#4c78a880"` |
+| `rgb()` / `rgba()` | `"rgb(76 120 168)"`, `"rgba(76, 120, 168, 0.5)"` |
+| `hsl()` / `hsla()` | `"hsl(207 43% 48%)"` |
+| `hwb()` | `"hwb(207 30% 34%)"` |
+| `oklab()` / `oklch()` | `"oklch(0.63 0.11 246)"` |
+| The absent colour | `"none"`, `"transparent"` |
+
+A `#` is required: `"4c78a8"` is an error, not a colour. So are `lab()`,
+`lch()`, `hsv()`, the relative-colour syntax (`rgb(from …)`), and mixing the
+comma and slash spellings inside one function. A misspelling is `E_COLOR` and
+comes with the nearest names; a valid CSS form this build does not read is
+`E_UNSUPPORTED_FIELD`. Either way the pointer names the colour, so
+`{"config": {"palette": ["#4c78a8", "facade"]}}` fails at `/config/palette/1`.
+
+The document keeps the spelling it was given: a saved document round-trips to
+the same bytes.
+
 ## How a document is processed
 
 ```text

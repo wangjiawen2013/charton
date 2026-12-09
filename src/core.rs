@@ -9,6 +9,9 @@ pub mod data;
 pub(crate) mod flow;
 /// Font resolution shared by the raster (PNG) and PDF backends.
 pub(crate) mod font;
+/// GeoJSON ingestion: a FeatureCollection read as vertex rows.
+#[cfg(feature = "geo")]
+pub(crate) mod geojson;
 pub mod guide;
 pub mod layer;
 pub mod layout;

@@ -48,7 +48,7 @@ fn test_palette_3() -> Result<(), Box<dyn Error>> {
             alt::y("mpg"),
             alt::color("gear").with_scale(Scale::Discrete),
         ))?
-        .configure_theme(|t| t.with_palette(vec![SingleColor::none(), SingleColor::new("red")]))
+        .configure_theme(|t| t.with_palette(vec![SingleColor::none(), SingleColor::from("red")]))
         .save("./target/test-output/palette3.svg")?;
 
     Ok(())

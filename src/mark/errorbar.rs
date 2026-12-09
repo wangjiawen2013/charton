@@ -23,7 +23,7 @@ impl MarkErrorBar {
     pub(crate) fn new() -> Self {
         Self {
             // (0.000, 1.000, 0.961, 0.922), // #fff5eb
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             opacity: 1.0,
             stroke_width: 1.0,
             cap_length: 3.0,

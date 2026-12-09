@@ -28,9 +28,9 @@ pub struct MarkPolygon {
 impl MarkPolygon {
     pub(crate) fn new() -> Self {
         Self {
-            fill: SingleColor::new("gray"),
+            fill: SingleColor::literal("gray"),
             opacity: 1.0,
-            stroke: SingleColor::new("#333333"),
+            stroke: SingleColor::literal("#333333"),
             stroke_width: 0.5,
             dash: vec![],
         }

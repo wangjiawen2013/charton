@@ -22,7 +22,7 @@ impl MarkRect {
     pub(crate) fn new() -> Self {
         Self {
             // (0.500, 0.992, 0.553, 0.235), // #fd8d3c
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             opacity: 1.0,
             // No outline by default; a real colour at width 0 is contradictory
             // and lets a rasterizer leave a hairline between tiles.

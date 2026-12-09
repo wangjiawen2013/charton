@@ -304,29 +304,26 @@ fn at_line(error: &serde_json::Error, line: Option<usize>) -> String {
 /// makes it text. Deciding per column rather than per cell is what keeps an id
 /// column of "1", "2", "n/a" readable instead of half-numeric.
 fn table_from_csv(text: &str, label: &str, delimiter: u8) -> Result<InlineTable, CliError> {
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(delimiter)
-        .has_headers(true)
-        .flexible(false)
-        .from_reader(text.as_bytes());
+    let mut records = records(text, delimiter)
+        .map_err(|error| CliError::data(format!("{label}: {error}")))?
+        .into_iter();
 
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|error| CliError::data(format!("{label}: cannot read the header row: {error}")))?
-        .iter()
-        .map(str::to_owned)
-        .collect();
-
-    if headers.is_empty() {
-        return Err(CliError::data(format!("{label}: the header row is empty")));
-    }
+    let headers = records
+        .next()
+        .ok_or_else(|| CliError::data(format!("{label}: the header row is empty")))?;
 
     // One column at a time, so a column's type is decided from all its cells
     // rather than from the first one.
     let mut columns: Vec<Vec<Option<String>>> = vec![Vec::new(); headers.len()];
-    for (index, record) in reader.records().enumerate() {
-        let record = record
-            .map_err(|error| CliError::data(format!("{label}: row {}: {error}", index + 2)))?;
+    for (index, record) in records.enumerate() {
+        if record.len() != headers.len() {
+            return Err(CliError::data(format!(
+                "{label}: row {}: the header names {} columns, this row has {}",
+                index + 2,
+                headers.len(),
+                record.len()
+            )));
+        }
         for (position, cell) in record.iter().enumerate() {
             columns[position].push(Some(cell.to_owned()).filter(|cell| !cell.is_empty()));
         }
@@ -359,6 +356,75 @@ fn table_from_csv(text: &str, label: &str, delimiter: u8) -> Result<InlineTable,
         }
     }
     Ok(table)
+}
+
+/// The records of a delimited text, one `Vec` of fields per record.
+///
+/// RFC 4180: a field may be quoted, a quoted field may hold the delimiter and
+/// line breaks, `""` inside a quoted field is one quote, and a record ends at an
+/// unquoted line break. A blank line is not a record, so a file that ends in a
+/// newline does not gain an empty row.
+///
+/// The only malformed input is a quote that never closes, and its error names
+/// the row the way a person counting lines would: the header is row 1, so the
+/// first record is row 2.
+fn records(text: &str, delimiter: u8) -> Result<Vec<Vec<String>>, String> {
+    let delimiter = char::from(delimiter);
+    let mut records: Vec<Vec<String>> = Vec::new();
+    let mut record: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+
+    while let Some(character) = chars.next() {
+        if quoted {
+            match character {
+                '"' if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    field.push('"');
+                }
+                '"' => quoted = false,
+                _ => field.push(character),
+            }
+            continue;
+        }
+        match character {
+            // A quote only opens a field at its start; anywhere else it is a
+            // character like any other, so `4'7"` stays one field.
+            '"' if field.is_empty() => quoted = true,
+            '"' => field.push('"'),
+            character if character == delimiter => {
+                record.push(std::mem::take(&mut field));
+            }
+            '\r' | '\n' => {
+                if character == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                record.push(std::mem::take(&mut field));
+                keep(&mut records, std::mem::take(&mut record));
+            }
+            _ => field.push(character),
+        }
+    }
+
+    if quoted {
+        return Err(format!(
+            "row {}: a quoted field is never closed",
+            records.len() + 1
+        ));
+    }
+    if !field.is_empty() || !record.is_empty() {
+        record.push(field);
+        keep(&mut records, record);
+    }
+    Ok(records)
+}
+
+/// Add a finished record unless it is the empty line a trailing newline leaves.
+fn keep(records: &mut Vec<Vec<String>>, record: Vec<String>) {
+    if record.len() != 1 || !record[0].is_empty() {
+        records.push(record);
+    }
 }
 
 #[cfg(test)]
@@ -402,6 +468,70 @@ mod tests {
         let error = table_from_json(document, "chart.json").expect_err("not a table");
         let text = format!("{error}");
         assert!(text.contains("charton render"), "{text}");
+    }
+
+    #[test]
+    fn a_quoted_cell_may_hold_the_delimiter_and_a_line_break() {
+        let table = table_from_csv("a,b\n\"x,y\",\"one\ntwo\"\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 1);
+        assert_eq!(dataset.get("a", 0).to_string().as_deref(), Some("x,y"));
+        assert_eq!(dataset.get("b", 0).to_string().as_deref(), Some("one\ntwo"));
+    }
+
+    #[test]
+    fn a_doubled_quote_is_one_quote() {
+        let table = table_from_csv("a\n\"say \"\"hi\"\"\"\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(
+            dataset.get("a", 0).to_string().as_deref(),
+            Some("say \"hi\"")
+        );
+    }
+
+    #[test]
+    fn a_quote_inside_a_field_is_literal() {
+        let table = table_from_csv("a\n4'7\"\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.get("a", 0).to_string().as_deref(), Some("4'7\""));
+    }
+
+    #[test]
+    fn crlf_and_a_trailing_newline_do_not_add_a_row() {
+        let table = table_from_csv("a,b\r\n1,2\r\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 1);
+        assert_eq!(dataset.get("b", 0).to_string().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn a_blank_line_is_not_a_row() {
+        let table = table_from_csv("a\n1\n\n2\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 2);
+    }
+
+    #[test]
+    fn a_tab_separates_fields_like_a_comma() {
+        let table = table_from_csv("a\tb\n1\t2\n", "test", b'\t').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.get("b", 0).to_string().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn a_row_with_the_wrong_number_of_cells_is_refused_by_row() {
+        let error = table_from_csv("a,b\n1,2\n3\n", "test", b',').expect_err("not a table");
+        let text = format!("{error}");
+        assert!(text.contains("row 3"), "{text}");
+        assert!(text.contains("2 columns"), "{text}");
+    }
+
+    #[test]
+    fn an_unclosed_quote_is_refused_by_row() {
+        let error = table_from_csv("a\n\"open\n", "test", b',').expect_err("not a table");
+        let text = format!("{error}");
+        assert!(text.contains("row 2"), "{text}");
+        assert!(text.contains("never closed"), "{text}");
     }
 
     #[test]

@@ -318,7 +318,7 @@ impl Chart<MarkBar> {
                 text: label_text,
                 font_size: (theme.tick_label_size - 1.0) as Precision,
                 font_family: theme.tick_label_family.clone(),
-                color: SingleColor::new("white"),
+                color: SingleColor::literal("white"),
                 text_anchor: "middle".into(),
                 dominant_baseline: "middle".into(),
                 font_weight: "bold".into(),

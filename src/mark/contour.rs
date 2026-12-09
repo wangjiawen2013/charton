@@ -48,7 +48,7 @@ pub struct MarkContour {
 impl MarkContour {
     pub(crate) fn new(z: impl Into<String>) -> Self {
         Self {
-            stroke: SingleColor::new("black"),
+            stroke: SingleColor::literal("black"),
             opacity: 1.0,
             stroke_width: 1.0,
             dash: Vec::new(),
@@ -113,7 +113,7 @@ impl MarkContour {
 impl Default for MarkContour {
     fn default() -> Self {
         Self {
-            stroke: SingleColor::new("black"),
+            stroke: SingleColor::literal("black"),
             opacity: 1.0,
             stroke_width: 1.0,
             dash: Vec::new(),

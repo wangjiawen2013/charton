@@ -17,6 +17,7 @@ use crate::core::semantic::{AxisKind, Element, Group, Role};
 use crate::error::ChartonError;
 use crate::scale::ExplicitTick;
 use crate::theme::Theme;
+use crate::visual::color::SingleColor;
 
 /// Renders both value axes of one panel.
 ///
@@ -87,7 +88,7 @@ fn draw_spine(
     };
 
     backend.draw_path(PathConfig {
-        fill: "none".into(),
+        fill: SingleColor::literal("none"),
         stroke: theme.axes_color,
         stroke_width: theme.axis_width as Precision,
         opacity: 1.0,
@@ -144,7 +145,7 @@ fn draw_ticks(backend: &mut dyn RenderBackend, axis: &AxisView<'_>) -> Result<()
     backend.begin_group(&Group::new(Role::Tick));
     for (px, py) in &positions {
         backend.draw_path(PathConfig {
-            fill: "none".into(),
+            fill: SingleColor::literal("none"),
             stroke: theme.tick_color,
             stroke_width: theme.tick_width as Precision,
             opacity: 1.0,

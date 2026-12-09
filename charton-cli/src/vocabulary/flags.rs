@@ -314,7 +314,8 @@ pub const FLAGS: &[Flag] = &[
         .sample("false"),
     Flag::text("background", None, "/config/background", ALL)
         .doc("Canvas background colour, overriding the theme's")
-        .sample("white"),
+        .sample("white")
+        .note("a named colour, #hex, or rgb()/hsl()/hwb()/oklab()/oklch()"),
     Flag::value("color-map", None, "/config/colorMap", ALL)
         .doc("Continuous colour map, e.g. viridis")
         .sample("magma"),
@@ -327,7 +328,7 @@ pub const FLAGS: &[Flag] = &[
     Flag::value("mark-color", None, "/mark/color", ALL)
         .doc("Fixed mark colour")
         .sample("steelblue")
-        .note("a fixed value, unlike the -c column"),
+        .note("a named colour, #hex, or rgb()/hsl()/hwb()/oklab()/oklch(); a fixed value, unlike the -c column"),
     Flag::number("opacity", None, "/mark/opacity", ALL)
         .doc("Fixed mark opacity, 0.0-1.0")
         .sample("0.5"),

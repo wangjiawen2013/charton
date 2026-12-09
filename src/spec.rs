@@ -40,6 +40,7 @@
 //!     normalised `Dataset`.
 //!
 //! [Vega-Lite v5]: https://vega.github.io/vega-lite/docs/
+mod color;
 mod data;
 mod error;
 mod lower;
@@ -48,6 +49,7 @@ mod transforms;
 mod types;
 mod validate;
 
+pub use color::CssColor;
 pub use data::{InlineTable, inline_dataset, inline_dataset_of};
 pub use error::{ErrorReport, SpecError, codes};
 pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};

@@ -1,0 +1,8 @@
+{
+  "data": { "url": "sales.csv" },
+  "mark": { "type": "bar", "color": "facade" },
+  "encoding": {
+    "x": { "field": "month" },
+    "y": { "field": "revenue" }
+  }
+}

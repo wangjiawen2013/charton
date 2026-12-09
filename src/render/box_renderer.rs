@@ -172,7 +172,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                                 y: oy as Precision,
                                 radius: mark_config.outlier_size as Precision,
                                 fill: mark_config.outlier_color,
-                                stroke: SingleColor::new("none"),
+                                stroke: SingleColor::literal("none"),
                                 stroke_width: 0.0,
                                 opacity: mark_config.opacity as Precision, // fill opacity
                             });

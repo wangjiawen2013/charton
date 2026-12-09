@@ -5,6 +5,15 @@
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{AggregateSpec, ExtensionMark, MarkType, ScaleTypeSpec};
 
+/// The colour forms a document may use, for the hint that says so.
+const COLOUR_FORMS: &[&str] = &[
+    "a named colour",
+    "`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`",
+    "`rgb()`, `hsl()`, `hwb()`, `oklab()`, `oklch()`",
+    "`none`",
+    "`transparent`",
+];
+
 /// Convert the first structural failure into a located diagnostic.
 pub(super) fn structural(err: &serde_path_to_error::Error<serde_json::Error>) -> SpecError {
     use serde_json::error::Category;
@@ -31,6 +40,26 @@ pub(super) fn structural(err: &serde_path_to_error::Error<serde_json::Error>) ->
     // deeper than where the outer deserialiser stopped.
     let suffix = last_segment(&located).to_owned();
     let path = located;
+
+    // Colours carry their own two families. A misspelling gets the candidates
+    // the named-colour table can offer; a form Charton does not implement is
+    // `E_UNSUPPORTED_FIELD`, because "fix the spelling" and "this is valid CSS
+    // and not for us" are different answers. Both are checked before the
+    // `unsupported ` prefix below, which they would otherwise match.
+    if let Some(value) = quoted_after(&message, "invalid colour ") {
+        let error = SpecError::new(codes::COLOR, &at, format!("`{value}` is not a colour"))
+            .with_hint(reason_after_colon(&message))
+            .with_expected(colour_candidates(&value));
+        return with_suggestion(error, &value);
+    }
+    if let Some(value) = quoted_after(&message, "unsupported colour ") {
+        return SpecError::new(
+            codes::UNSUPPORTED_FIELD,
+            &at,
+            format!("`{value}` is a colour this build does not read"),
+        )
+        .with_hint(format!("Supported forms: {}", COLOUR_FORMS.join(", ")));
+    }
 
     // Transform entries are hand-deserialised, so these messages are ours and
     // the prefixes are a stable internal contract (asserted by the corpus).
@@ -282,6 +311,14 @@ pub(super) fn strip_location(message: &str) -> String {
     }
 }
 
+/// Everything after the first `": "`, which is how a hand-written
+/// deserialiser attaches a reason to a message of its own.
+fn reason_after_colon(message: &str) -> String {
+    message
+        .split_once(": ")
+        .map_or_else(String::new, |(_, reason)| reason.to_owned())
+}
+
 /// Extract `` `name` `` after a known serde prefix.
 pub(super) fn quoted_after(message: &str, prefix: &str) -> Option<String> {
     let rest = message.strip_prefix(prefix)?;
@@ -300,6 +337,25 @@ pub(super) fn expected_values(message: &str) -> Vec<String> {
         .map(|part| part.trim().trim_matches('`').trim())
         .filter(|part| !part.is_empty() && !part.contains(' '))
         .map(ToOwned::to_owned)
+        .collect()
+}
+
+/// Named colours a misspelled colour string is probably reaching for.
+///
+/// Only the near misses: three at most, two edits at most. A list of all 148
+/// names would bury the one that matters.
+fn colour_candidates(value: &str) -> Vec<String> {
+    let lower = value.to_ascii_lowercase();
+    let mut scored: Vec<(usize, &str)> = crate::visual::named_colors::NAMED_COLORS
+        .iter()
+        .map(|(name, _)| (edit_distance(&lower, name), *name))
+        .filter(|(distance, _)| *distance <= 2)
+        .collect();
+    scored.sort_unstable();
+    scored.truncate(3);
+    scored
+        .into_iter()
+        .map(|(_, name)| name.to_owned())
         .collect()
 }
 

@@ -31,13 +31,13 @@
 //! Enabled by the `terminal` feature. The bitmap renderers start from a PNG, so
 //! they also need `png`.
 
-use base64::Engine as _;
-use icy_sixel::{BackgroundMode, PixelAspectRatio, SixelImage};
 use std::io::{Cursor, Write};
 
 use crate::core::composite::LayeredChart;
 use crate::core::conversion::IntoLayered;
 use crate::theme::ThemeMode;
+
+mod sixel;
 
 /// Assumed terminal cell width in device pixels.
 ///
@@ -451,7 +451,7 @@ impl Frame {
 /// Every optional parameter a payload omits is one less thing a terminal's
 /// parser can get wrong.
 fn iterm2_image(png_bytes: &[u8], cols: usize, rows: usize) -> String {
-    let payload = base64::engine::general_purpose::STANDARD.encode(png_bytes);
+    let payload = crate::base64::encode(png_bytes);
     format!(
         "\x1b]1337;File=inline=1;width={};height={};preserveAspectRatio=1:{}\x07",
         cols, rows, payload
@@ -466,7 +466,7 @@ fn iterm2_image(png_bytes: &[u8], cols: usize, rows: usize) -> String {
 /// [`Frame::advancing`]). `q=2` keeps the terminal from answering on the shell's
 /// input stream.
 fn kitty_image(png_bytes: &[u8], cols: usize, rows: usize) -> String {
-    let payload = base64::engine::general_purpose::STANDARD.encode(png_bytes);
+    let payload = crate::base64::encode(png_bytes);
     let bytes = payload.as_bytes();
 
     let mut out = String::with_capacity(payload.len() + 128);
@@ -514,14 +514,7 @@ fn sixel_image(
         max_rows.max(1) * cell_h.max(1),
     );
     let resized = resize_nearest_rgba(&rgba, w, h, dw, dh);
-
-    let image = SixelImage::try_from_rgba(resized, dw, dh)
-        .map_err(|e| format!("sixel: {e}"))?
-        .with_aspect_ratio(PixelAspectRatio::Square)
-        .with_background_mode(BackgroundMode::Transparent);
-
-    let out = image.encode().map_err(|e| format!("sixel: {e}"))?;
-    Ok(out)
+    Ok(sixel::encode(&resized, dw, dh))
 }
 
 /// Scale an image to fit within a pixel box, preserving aspect ratio.
@@ -602,7 +595,7 @@ fn halfblock_image(png_bytes: &[u8], max_cols: usize, max_rows: usize) -> Result
 ///
 /// # Errors
 ///
-/// Fails when the PNG cannot be decoded, or when Sixel encoding fails.
+/// Fails when the PNG cannot be decoded.
 pub fn frame_for(
     style: InlineStyle,
     png_bytes: &[u8],

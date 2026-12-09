@@ -36,6 +36,10 @@ pub mod codes {
     pub const UNKNOWN_OPERATOR: &str = "E_UNKNOWN_OPERATOR";
     /// A value has the wrong JSON type for its field.
     pub const TYPE_MISMATCH: &str = "E_TYPE_MISMATCH";
+    /// A colour string is not one this build can read. A colour that is valid
+    /// CSS but outside Charton's grammar is `E_UNSUPPORTED_FIELD` instead: a
+    /// misspelling and an unimplemented form need different fixes.
+    pub const COLOR: &str = "E_COLOR";
     /// A required field is missing.
     pub const MISSING_FIELD: &str = "E_MISSING_FIELD";
     /// The data source is missing, doubled, or of an unsupported kind.
@@ -66,6 +70,7 @@ pub mod codes {
     /// Every code the crate can emit. Kept in sync with the constants above and
     /// asserted by the test corpus.
     pub const ALL: &[&str] = &[
+        COLOR,
         INTERNAL,
         JSON_SYNTAX,
         MARK_CHANNEL,

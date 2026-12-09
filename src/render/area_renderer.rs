@@ -274,7 +274,7 @@ impl Chart<MarkArea> {
 
             backend.draw_path(PathConfig {
                 fill: SingleColor::none(),
-                stroke: SingleColor::from("#888888"),
+                stroke: SingleColor::literal("#888888"),
                 stroke_width: 1.0,
                 opacity: 0.5,
                 dash: vec![4.0, 4.0],

@@ -47,7 +47,7 @@ pub struct MarkDensity2D {
 impl MarkDensity2D {
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             opacity: 1.0,
             stroke: SingleColor::none(),
             stroke_width: 0.0,

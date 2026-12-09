@@ -5,7 +5,6 @@
 //! chart. Tool failures come back in band (`isError: true` with a readable
 //! message), because the caller has to decide what to try next; JSON-RPC errors
 //! are for protocol mistakes only.
-use base64::Engine as _;
 use charton::core::data::Dataset;
 use charton::spec::{
     ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json, inline_dataset_of,
@@ -392,7 +391,7 @@ fn render_spec(call: Call<'_>) -> Outcome {
         return match chart.to_png() {
             Ok(bytes) => Outcome {
                 content: vec![Content::Image {
-                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
+                    data: charton::base64::encode(&bytes),
                     mime: "image/png".to_owned(),
                 }],
                 is_error: false,

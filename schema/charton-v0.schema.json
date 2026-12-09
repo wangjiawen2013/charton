@@ -2161,6 +2161,7 @@
         {
           "description": "Explicit colours, in order.",
           "items": {
+            "description": "A colour in a document, checked when the document is read.\n\nAny of: a named colour (`\"steelblue\"`), a hex value (`\"#4c78a8\"`,\n`\"#4c78a880\"`), or an `rgb()`, `hsl()`, `hwb()`, `oklab()` or `oklch()`\nfunction, with `none` and `transparent` for the absent colour. Anything else\n— a bare hex value without `#`, `lab()`, `hsv()` — is refused where it is\nwritten, so a typo becomes a diagnostic instead of a wrong colour.\n\nThe text the author wrote is what is kept: a document round-trips to the\nsame bytes, so `\"steelblue\"` does not come back as\n`\"rgba(70,130,180,1.000)\"`.",
             "type": "string"
           },
           "type": "array"

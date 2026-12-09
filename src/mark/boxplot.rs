@@ -24,11 +24,11 @@ impl MarkBoxplot {
     pub(crate) fn new() -> Self {
         Self {
             // (0.125, 0.996, 0.902, 0.808), // #fee6ce
-            color: SingleColor::new("none"),
+            color: SingleColor::literal("none"),
             opacity: 1.0,
-            stroke: SingleColor::new("black"),
+            stroke: SingleColor::literal("black"),
             stroke_width: 1.0,
-            outlier_color: SingleColor::new("black"),
+            outlier_color: SingleColor::literal("black"),
             outlier_size: 3.0,
             show_outliers: true,
             // span = width + spacing

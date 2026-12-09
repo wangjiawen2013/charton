@@ -21,7 +21,7 @@ pub struct MarkLine {
 impl MarkLine {
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             stroke_width: 1.0,
             dash: vec![],
             opacity: 1.0,

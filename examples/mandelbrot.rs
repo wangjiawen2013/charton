@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .filter(|(_, rectangles)| !rectangles.is_empty())
         .map(|(iterations, _)| {
             if iterations == MAX_ITER {
-                SingleColor::new("#000000")
+                SingleColor::from("#000000")
             } else {
                 mandelbrot_hsl(iterations as f64 / MAX_ITER as f64)
             }

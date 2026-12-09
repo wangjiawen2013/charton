@@ -454,7 +454,7 @@ mod tests {
     fn path(points: Vec<(Precision, Precision)>, topology: PathTopology) -> PathConfig {
         PathConfig {
             fill: SingleColor::none(),
-            stroke: SingleColor::new("black"),
+            stroke: SingleColor::literal("black"),
             stroke_width: 1.0,
             ..PathConfig::new(points)
         }

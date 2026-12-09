@@ -8,6 +8,7 @@
 use std::fmt;
 
 use crate::core::data::SemanticType;
+use crate::spec::color::CssColor;
 use schemars::JsonSchema;
 use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
@@ -136,8 +137,8 @@ impl Spec {
 
     /// The fixed mark colour, from either spelling of `mark`.
     #[must_use]
-    pub fn mark_color(&self) -> Option<&str> {
-        self.mark_def().and_then(|def| def.color.as_deref())
+    pub fn mark_color(&self) -> Option<&CssColor> {
+        self.mark_def().and_then(|def| def.color.as_ref())
     }
 
     /// The object form of `mark`, when the document uses it.
@@ -469,15 +470,35 @@ impl<'de> Deserialize<'de> for Mark {
                     ))
                 })
             }
-            value @ serde_json::Value::Object(_) => serde_json::from_value(value)
-                .map(Mark::Def)
-                .map_err(D::Error::custom),
+            value @ serde_json::Value::Object(_) => {
+                located(value).map(Mark::Def).map_err(D::Error::custom)
+            }
             other => Err(D::Error::custom(format!(
                 "`mark` must be a mark name or an object, found {}",
                 json_type_name(&other)
             ))),
         }
     }
+}
+
+/// Read a nested object, keeping the path of the field that failed.
+///
+/// The outer deserialiser's path stops at the key it just read (`mark`), so a
+/// statement about one property inside the object would lose its address. The
+/// `at <path>: ` prefix is the contract `validate::messages` unwraps again.
+fn located<T>(value: serde_json::Value) -> Result<T, String>
+where
+    T: serde::de::DeserializeOwned,
+{
+    serde_path_to_error::deserialize(value).map_err(|error| {
+        let path = error.path().to_string();
+        let message = error.inner().to_string();
+        if path.is_empty() || path == "." {
+            message
+        } else {
+            format!("at {path}: {message}")
+        }
+    })
 }
 
 /// Rendering helper shared by the hand-written deserializers.
@@ -583,7 +604,7 @@ pub struct MarkDef {
 
     /// Fixed fill/stroke colour, e.g. `"#4c78a8"` or `"steelblue"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
+    pub color: Option<CssColor>,
 
     /// Fixed mark size: radius for points, width for bars, stroke width for lines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -595,7 +616,7 @@ pub struct MarkDef {
 
     /// Outline colour, for the marks that draw an outline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stroke: Option<String>,
+    pub stroke: Option<CssColor>,
 
     /// Outline width in device pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -778,9 +799,9 @@ impl<'de> Deserialize<'de> for ExtensionMarkSpec {
                         candidate_list(ExtensionMark::ALL.iter().map(|mark| mark.as_str()))
                     ))
                 }),
-            value @ serde_json::Value::Object(_) => serde_json::from_value(value)
-                .map(Self::Def)
-                .map_err(D::Error::custom),
+            value @ serde_json::Value::Object(_) => {
+                located(value).map(Self::Def).map_err(D::Error::custom)
+            }
             other => Err(D::Error::custom(format!(
                 "`charton.mark` must be a mark name or an object, found {}",
                 json_type_name(&other)
@@ -802,7 +823,7 @@ pub struct ExtensionMarkDef {
 
     /// Fixed fill/stroke colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
+    pub color: Option<CssColor>,
 
     /// Fixed mark size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -814,7 +835,7 @@ pub struct ExtensionMarkDef {
 
     /// Outline colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stroke: Option<String>,
+    pub stroke: Option<CssColor>,
 
     /// Outline width in device pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1022,7 +1043,7 @@ pub struct MarkParams {
     pub outliers: Option<bool>,
     /// Outlier point colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub outlier_color: Option<String>,
+    pub outlier_color: Option<CssColor>,
     /// Outlier point size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outlier_size: Option<f64>,
@@ -1851,7 +1872,7 @@ pub enum DomainSpec {
 pub struct Config {
     /// Canvas background colour. Overrides the theme's background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background: Option<String>,
+    pub background: Option<CssColor>,
     /// Discrete colour palette, by name or as an explicit list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette: Option<PaletteSpec>,
@@ -1876,13 +1897,63 @@ pub struct Config {
 }
 
 /// Which palette a chart draws its categories with.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum PaletteSpec {
     /// A built-in palette name.
     Named(PaletteName),
     /// Explicit colours, in order.
-    Colors(Vec<String>),
+    Colors(Vec<CssColor>),
+}
+
+// Hand-written for the same reason as `Mark`: `untagged` buffers the value and
+// then reports "data did not match any variant", naming the palette instead of
+// the colour inside it. One entry per colour is worth the visitor.
+impl<'de> Deserialize<'de> for PaletteSpec {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::value::SeqAccessDeserializer;
+        use serde::de::{SeqAccess, Visitor};
+
+        struct PaletteVisitor;
+
+        impl<'de> Visitor<'de> for PaletteVisitor {
+            type Value = PaletteSpec;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a palette name or a list of colours")
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                PaletteName::ALL
+                    .iter()
+                    .copied()
+                    .find(|name| name.as_str() == value)
+                    .map(PaletteSpec::Named)
+                    .ok_or_else(|| {
+                        E::custom(format!(
+                            "unknown variant `{value}`, expected one of {}",
+                            candidate_list(PaletteName::ALL.iter().map(|name| name.as_str()))
+                        ))
+                    })
+            }
+
+            fn visit_seq<A>(self, sequence: A) -> Result<Self::Value, A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                Vec::<CssColor>::deserialize(SeqAccessDeserializer::new(sequence))
+                    .map(PaletteSpec::Colors)
+            }
+        }
+
+        deserializer.deserialize_any(PaletteVisitor)
+    }
 }
 
 /// The built-in categorical palettes.

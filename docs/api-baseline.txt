@@ -3,6 +3,7 @@
 # together with the change and say why in the PR description.
 #
 # Format: <file>\t<item declaration>
+src/base64.rs	pub fn encode(bytes: &[u8]) -> String {
 src/chart.rs	pub fn build<S>(source: S) -> Result<Self, ChartonError>
 src/chart.rs	pub fn encode<U>(mut self, enc: U) -> Result<Self, ChartonError>
 src/chart.rs	pub fn mark_area(self) -> Result<Chart<MarkArea>, ChartonError> {
@@ -405,6 +406,7 @@ src/facets/facet_wrap.rs	pub struct FacetWrapImpl {
 src/lib.rs	pub mod alt {
 src/lib.rs	pub mod array {
 src/lib.rs	pub mod arrow {
+src/lib.rs	pub mod base64;
 src/lib.rs	pub mod chart;
 src/lib.rs	pub mod composition;
 src/lib.rs	pub mod compute {
@@ -469,7 +471,7 @@ src/lib.rs	pub use crate::scale::formatter::{Abbreviation, LabelFormat};
 src/lib.rs	pub use crate::scale::{Expansion, Scale};
 src/lib.rs	pub use crate::theme::{Theme, ThemeMode, TitleAnchor, TitleFrame};
 src/lib.rs	pub use crate::transform::{
-src/lib.rs	pub use crate::visual::color::{ColorMap, ColorPalette, SingleColor};
+src/lib.rs	pub use crate::visual::color::{
 src/lib.rs	pub use crate::visual::shape::PointShape;
 src/lib.rs	pub use crate::{chart, load_polars_df, load_polars_v44_52};
 src/lib.rs	pub use time as ctime;
@@ -737,12 +739,17 @@ src/scale/mapper.rs	pub fn map_to_size(&self, norm: f64) -> f64 {
 src/scale/mapper.rs	pub fn new_color_default(scale_type: &Scale, theme: &Theme) -> Self {
 src/scale/temporal.rs	pub const fn new(domain: (i64, i64), mapper: Option<VisualMapper>) -> Self {
 src/scale/temporal.rs	pub struct TemporalScale {
+src/spec.rs	pub use color::CssColor;
 src/spec.rs	pub use data::{InlineTable, inline_dataset, inline_dataset_of};
 src/spec.rs	pub use error::{ErrorReport, SpecError, codes};
 src/spec.rs	pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
 src/spec.rs	pub use schema::{schema, schema_json};
 src/spec.rs	pub use types::{
 src/spec.rs	pub use validate::{
+src/spec/color.rs	pub fn as_str(&self) -> &str {
+src/spec/color.rs	pub fn new(text: impl Into<String>) -> Result<Self, ColorParseError> {
+src/spec/color.rs	pub fn to_single_color(&self) -> SingleColor {
+src/spec/color.rs	pub struct CssColor(String);
 src/spec/data.rs	pub const fn is_empty(&self) -> bool {
 src/spec/data.rs	pub const fn len(&self) -> usize {
 src/spec/data.rs	pub fn column_names(&self) -> &[String] {
@@ -841,7 +848,7 @@ src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
 src/spec/types.rs	pub fn from_wire(text: &str) -> Option<Self> {
 src/spec/types.rs	pub fn is_empty(&self) -> bool {
 src/spec/types.rs	pub fn is_implemented(self) -> bool {
-src/spec/types.rs	pub fn mark_color(&self) -> Option<&str> {
+src/spec/types.rs	pub fn mark_color(&self) -> Option<&CssColor> {
 src/spec/types.rs	pub fn mark_def(&self) -> Option<&MarkDef> {
 src/spec/types.rs	pub fn mark_params(&self) -> Option<&MarkParams> {
 src/spec/types.rs	pub fn new(field: impl Into<String>) -> Self {
@@ -1088,8 +1095,13 @@ src/visual/color.rs	pub const fn rgba(&self) -> [Precision; 4] {
 src/visual/color.rs	pub enum ColorMap {
 src/visual/color.rs	pub enum ColorPalette {
 src/visual/color.rs	pub fn is_none(&self) -> bool {
-src/visual/color.rs	pub fn new(color_str: &str) -> Self {
+src/visual/color.rs	pub fn new(color_str: &str) -> Result<Self, ColorParseError> {
 src/visual/color.rs	pub fn to_css_string(&self) -> String {
 src/visual/color.rs	pub struct SingleColor {
+src/visual/color.rs	pub use crate::visual::css_color::{ColorErrorKind, ColorParseError};
+src/visual/css_color.rs	pub const fn kind(self) -> ColorErrorKind {
+src/visual/css_color.rs	pub const fn message(self) -> &'static str {
+src/visual/css_color.rs	pub enum ColorErrorKind {
+src/visual/css_color.rs	pub struct ColorParseError {
 src/visual/shape.rs	pub const fn gpu_id(&self) -> u32 {
 src/visual/shape.rs	pub enum PointShape {

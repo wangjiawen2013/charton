@@ -115,6 +115,7 @@ use crate::render::offset::OffsetBackend;
 use crate::render::svg::{SvgDocument, SvgOptions};
 use crate::scale::{Expansion, ScaleDomain};
 use crate::theme::{Theme, TitleAnchor};
+use crate::visual::color::SingleColor;
 
 mod view;
 
@@ -1644,7 +1645,7 @@ impl Composition {
             width: self.width as Precision,
             height: self.height as Precision,
             fill: self.theme.background_color,
-            stroke: "none".into(),
+            stroke: SingleColor::literal("none"),
             stroke_width: 0.0,
             opacity: 1.0,
         });

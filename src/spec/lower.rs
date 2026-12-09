@@ -35,7 +35,7 @@ use crate::spec::types::{
     MarkParams, MarkType, PaletteSpec, PointLayoutSpec, ScaleTypeSpec, Spec, SpecMark, StackSpec,
     ThemeName,
 };
-use crate::visual::color::ColorPalette;
+use crate::visual::color::{ColorPalette, SingleColor};
 
 /// Extension marks this build can lower.
 ///
@@ -381,7 +381,7 @@ fn with_config(chart: LayeredChart, config: &Config) -> LayeredChart {
     }
     chart.configure_theme(|mut theme| {
         if let Some(background) = config.background.as_ref() {
-            theme = theme.with_background_color(background.as_str());
+            theme = theme.with_background_color(SingleColor::from(background));
         }
         if let Some(palette) = config.palette.as_ref() {
             theme = theme.with_palette(palette_of(palette));
@@ -410,12 +410,9 @@ fn with_config(chart: LayeredChart, config: &Config) -> LayeredChart {
 fn palette_of(palette: &PaletteSpec) -> ColorPalette {
     match palette {
         PaletteSpec::Named(name) => name.to_core(),
-        PaletteSpec::Colors(colors) => ColorPalette::Custom(
-            colors
-                .iter()
-                .map(|color| crate::visual::color::SingleColor::new(color))
-                .collect(),
-        ),
+        PaletteSpec::Colors(colors) => {
+            ColorPalette::Custom(colors.iter().map(|color| color.to_single_color()).collect())
+        }
     }
 }
 
@@ -506,10 +503,10 @@ fn expansion(expand: ExpandSpec) -> Expansion {
 /// the mark's own default.
 #[derive(Debug, Clone, Default)]
 struct Style {
-    color: Option<String>,
+    color: Option<SingleColor>,
     opacity: Option<f64>,
     size: Option<f64>,
-    stroke: Option<String>,
+    stroke: Option<SingleColor>,
     stroke_width: Option<f64>,
     stroke_dash: Option<Vec<f64>>,
     shape: Option<String>,
@@ -524,8 +521,9 @@ impl Style {
         let charton = spec.extension_mark_def();
         Self {
             color: vega
-                .and_then(|def| def.color.clone())
-                .or_else(|| charton.and_then(|def| def.color.clone())),
+                .and_then(|def| def.color.as_ref())
+                .or_else(|| charton.and_then(|def| def.color.as_ref()))
+                .map(SingleColor::from),
             opacity: vega
                 .and_then(|def| def.opacity)
                 .or_else(|| charton.and_then(|def| def.opacity)),
@@ -533,8 +531,9 @@ impl Style {
                 .and_then(|def| def.size)
                 .or_else(|| charton.and_then(|def| def.size)),
             stroke: vega
-                .and_then(|def| def.stroke.clone())
-                .or_else(|| charton.and_then(|def| def.stroke.clone())),
+                .and_then(|def| def.stroke.as_ref())
+                .or_else(|| charton.and_then(|def| def.stroke.as_ref()))
+                .map(SingleColor::from),
             stroke_width: vega
                 .and_then(|def| def.stroke_width)
                 .or_else(|| charton.and_then(|def| def.stroke_width)),
@@ -555,7 +554,7 @@ impl Style {
 
 fn style_point(mut mark: MarkPoint, style: &Style, params: &MarkParams) -> MarkPoint {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
@@ -564,7 +563,7 @@ fn style_point(mut mark: MarkPoint, style: &Style, params: &MarkParams) -> MarkP
         mark = mark.with_size(size);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -592,7 +591,7 @@ fn style_point(mut mark: MarkPoint, style: &Style, params: &MarkParams) -> MarkP
 
 fn style_line(mut mark: MarkLine, style: &Style, params: &MarkParams) -> MarkLine {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
@@ -617,13 +616,13 @@ fn style_line(mut mark: MarkLine, style: &Style, params: &MarkParams) -> MarkLin
 
 fn style_bar(mut mark: MarkBar, style: &Style) -> MarkBar {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -633,13 +632,13 @@ fn style_bar(mut mark: MarkBar, style: &Style) -> MarkBar {
 
 fn style_area(mut mark: MarkArea, style: &Style) -> MarkArea {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -652,13 +651,13 @@ fn style_area(mut mark: MarkArea, style: &Style) -> MarkArea {
 
 fn style_rect(mut mark: MarkRect, style: &Style) -> MarkRect {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -668,7 +667,7 @@ fn style_rect(mut mark: MarkRect, style: &Style) -> MarkRect {
 
 fn style_rule(mut mark: MarkRule, style: &Style) -> MarkRule {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
@@ -681,7 +680,7 @@ fn style_rule(mut mark: MarkRule, style: &Style) -> MarkRule {
 
 fn style_text(mut mark: MarkText, style: &Style, params: &MarkParams) -> MarkText {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
@@ -703,13 +702,13 @@ fn style_text(mut mark: MarkText, style: &Style, params: &MarkParams) -> MarkTex
 
 fn style_tick(mut mark: MarkTick, style: &Style, params: &MarkParams) -> MarkTick {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(thickness) = style.size {
         mark = mark.with_thickness(thickness);
@@ -725,19 +724,19 @@ fn style_tick(mut mark: MarkTick, style: &Style, params: &MarkParams) -> MarkTic
 
 fn style_boxplot(mut mark: MarkBoxplot, style: &Style, params: &MarkParams) -> MarkBoxplot {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
     }
     if let Some(color) = params.outlier_color.as_ref() {
-        mark = mark.with_outlier_color(color.as_str());
+        mark = mark.with_outlier_color(SingleColor::from(color));
     }
     if let Some(show) = params.outliers {
         mark = mark.with_outliers(show);
@@ -759,7 +758,7 @@ fn style_boxplot(mut mark: MarkBoxplot, style: &Style, params: &MarkParams) -> M
 
 fn style_errorbar(mut mark: MarkErrorBar, style: &Style, params: &MarkParams) -> MarkErrorBar {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
@@ -787,13 +786,13 @@ fn style_errorbar(mut mark: MarkErrorBar, style: &Style, params: &MarkParams) ->
 
 fn style_violin(mut mark: MarkViolin, style: &Style, params: &MarkParams) -> MarkViolin {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -836,13 +835,13 @@ fn style_violin(mut mark: MarkViolin, style: &Style, params: &MarkParams) -> Mar
 
 fn style_density(mut mark: MarkDensity, style: &Style, params: &MarkParams) -> MarkDensity {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -877,10 +876,10 @@ fn style_density_2d(
     cell_padding: Option<f64>,
 ) -> MarkDensity2D {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(grid) = grid {
         mark = mark.with_grid_size(grid);
@@ -893,13 +892,13 @@ fn style_density_2d(
 
 fn style_hist(mut mark: MarkHist, style: &Style) -> MarkHist {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_color(color.as_str());
+        mark = mark.with_color(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -909,13 +908,13 @@ fn style_hist(mut mark: MarkHist, style: &Style) -> MarkHist {
 
 fn style_polygon(mut mark: MarkPolygon, style: &Style) -> MarkPolygon {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_fill(color.as_str());
+        mark = mark.with_fill(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -928,13 +927,13 @@ fn style_polygon(mut mark: MarkPolygon, style: &Style) -> MarkPolygon {
 
 fn style_path(mut mark: MarkPath, style: &Style) -> MarkPath {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_stroke(color.as_str());
+        mark = mark.with_stroke(*color);
     }
     if let Some(opacity) = style.opacity {
         mark = mark.with_opacity(opacity);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);
@@ -947,10 +946,10 @@ fn style_path(mut mark: MarkPath, style: &Style) -> MarkPath {
 
 fn style_contour(mut mark: MarkContour, style: &Style, levels: Option<&LevelsSpec>) -> MarkContour {
     if let Some(color) = style.color.as_ref() {
-        mark = mark.with_stroke(color.as_str());
+        mark = mark.with_stroke(*color);
     }
     if let Some(stroke) = style.stroke.as_ref() {
-        mark = mark.with_stroke(stroke.as_str());
+        mark = mark.with_stroke(*stroke);
     }
     if let Some(width) = style.stroke_width {
         mark = mark.with_stroke_width(width);

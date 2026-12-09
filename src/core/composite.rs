@@ -19,6 +19,7 @@ use crate::scale::{
     mapper::VisualMapper,
 };
 use crate::theme::{Theme, TitleAnchor};
+use crate::visual::color::SingleColor;
 use std::sync::Arc;
 
 /// A complete specification for a visual channel before the final Scale object is created.
@@ -1585,7 +1586,7 @@ impl LayeredChart {
                 width: self.width as Precision,
                 height: self.height as Precision,
                 fill: self.theme.background_color,
-                stroke: "none".into(),
+                stroke: SingleColor::literal("none"),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
@@ -1635,7 +1636,7 @@ impl LayeredChart {
                 width: self.width as Precision,
                 height: self.height as Precision,
                 fill: self.theme.background_color,
-                stroke: "none".into(),
+                stroke: SingleColor::literal("none"),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
@@ -1776,7 +1777,7 @@ impl LayeredChart {
         // with its background. Theme text, axes and the default mark colour are
         // therefore emitted as the default foreground; series colours and grid
         // lines keep their RGB values.
-        let black = crate::visual::color::SingleColor::new("black");
+        let black = crate::visual::color::SingleColor::literal("black");
         let ink = [
             chart.theme.title_color,
             chart.theme.label_color,
@@ -1963,7 +1964,7 @@ impl LayeredChart {
             width: self.width as Precision,
             height: self.height as Precision,
             fill: self.theme.background_color,
-            stroke: "none".into(),
+            stroke: SingleColor::literal("none"),
             stroke_width: 0.0,
             opacity: 1.0,
         });
@@ -2211,17 +2212,19 @@ impl LayeredChart {
                 backend: RefCell<WgpuBackend>,
             }
 
-            let window =
-                web_sys::window().ok_or_else(|| ChartonError::Render("No window found".into()))?;
+            let window = web_sys::window()
+                .ok_or_else(|| ChartonError::Render(SingleColor::literal("No window found")))?;
             let document = window
                 .document()
-                .ok_or_else(|| ChartonError::Render("No document found".into()))?;
+                .ok_or_else(|| ChartonError::Render(SingleColor::literal("No document found")))?;
 
             let host_canvas = document
                 .get_element_by_id(canvas_id)
                 .ok_or_else(|| ChartonError::Render(format!("Canvas {} not found", canvas_id)))?
                 .dyn_into::<HtmlCanvasElement>()
-                .map_err(|_| ChartonError::Render("Element is not a canvas".into()))?;
+                .map_err(|_| {
+                    ChartonError::Render(SingleColor::literal("Element is not a canvas"))
+                })?;
 
             let dpr = window.device_pixel_ratio();
             let display_width = (self.width as f64 * dpr).round() as u32;
@@ -2236,7 +2239,9 @@ impl LayeredChart {
                 host_canvas
                     .dyn_ref::<web_sys::HtmlElement>()
                     .ok_or_else(|| {
-                        ChartonError::Render("Failed to cast host canvas to HtmlElement".into())
+                        ChartonError::Render(SingleColor::literal(
+                            "Failed to cast host canvas to HtmlElement",
+                        ))
                     })?;
             host_html_element
                 .style()
@@ -2245,7 +2250,9 @@ impl LayeredChart {
                     &self.theme.background_color.to_css_string(),
                 )
                 .map_err(|_| {
-                    ChartonError::Render("Failed to set CSS background property".into())
+                    ChartonError::Render(SingleColor::literal(
+                        "Failed to set CSS background property",
+                    ))
                 })?;
 
             let state = if let Some(cached) =
@@ -2256,15 +2263,24 @@ impl LayeredChart {
                 // Initialize text overlay canvas if a cache miss occurs
                 let text_canvas = document
                     .create_element("canvas")
-                    .map_err(|_| ChartonError::Render("Failed to create text canvas".into()))?
+                    .map_err(|_| {
+                        ChartonError::Render(SingleColor::literal("Failed to create text canvas"))
+                    })?
                     .dyn_into::<HtmlCanvasElement>()
-                    .map_err(|_| ChartonError::Render("Text element is not a canvas".into()))?;
+                    .map_err(|_| {
+                        ChartonError::Render(SingleColor::literal("Text element is not a canvas"))
+                    })?;
 
                 text_canvas.set_id(&format!("{}_text_layer", canvas_id));
 
-                let html_element = text_canvas
-                    .dyn_ref::<web_sys::HtmlElement>()
-                    .ok_or_else(|| ChartonError::Render("Failed to cast to HtmlElement".into()))?;
+                let html_element =
+                    text_canvas
+                        .dyn_ref::<web_sys::HtmlElement>()
+                        .ok_or_else(|| {
+                            ChartonError::Render(SingleColor::literal(
+                                "Failed to cast to HtmlElement",
+                            ))
+                        })?;
 
                 // Style configurations for matching overlay alignment and blending
                 html_element
@@ -2392,9 +2408,13 @@ impl LayeredChart {
                 .text_canvas
                 .get_context("2d")
                 .map_err(|e| ChartonError::Render(format!("Could not get 2D context: {:?}", e)))?
-                .ok_or_else(|| ChartonError::Render("2D context unavailable".into()))?
+                .ok_or_else(|| {
+                    ChartonError::Render(SingleColor::literal("2D context unavailable"))
+                })?
                 .dyn_into::<CanvasRenderingContext2d>()
-                .map_err(|_| ChartonError::Render("Failed to cast 2D context".into()))?;
+                .map_err(|_| {
+                    ChartonError::Render(SingleColor::literal("Failed to cast 2D context"))
+                })?;
 
             ctx.clear_rect(0.0, 0.0, display_width as f64, display_height as f64);
             ctx.save();

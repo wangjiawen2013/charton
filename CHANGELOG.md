@@ -8,6 +8,15 @@ predate this file.
 
 ### Added
 
+- **Colours are checked where they are written.** A colour in a document is now
+  a validated type rather than a string, so `"color": "facade"` is `E_COLOR` at
+  `/mark/color` instead of a pink mark: six hex digits without a `#` used to be
+  a colour. The grammar is published and closed — a named colour, `#rgb`,
+  `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `hsl()`, `hwb()`, `oklab()`,
+  `oklch()`, `none`, `transparent` — and `lab()`, `lch()`, `hsv()` and the
+  relative-colour syntax are `E_UNSUPPORTED_FIELD`, because a misspelling and a
+  form this build does not implement need different fixes. A bad palette entry
+  is reported at its own `/config/palette/3`, not at the palette.
 - **`charton recipe <name>`**, the discovery half of the ladder: ten named charts
   (`dumbbell`, `candlestick`, `range`, `lollipop`, `slope`, `ecdf`, `bump`,
   `ridgeline`, `violin-box`, `raincloud`) drawn from the columns they need.
@@ -24,6 +33,28 @@ predate this file.
 
 ### Changed
 
+- **`SingleColor` can no longer be built from a string that is not a colour.**
+  `SingleColor::new` returns `Result<Self, ColorParseError>` instead of silently
+  becoming black, and `From<&str>`/`From<String>` are gone: a string that comes
+  from data has to say what to do when it is not a colour. A colour *literal* is
+  code, so it keeps the short spelling — `with_color("steelblue")` still
+  compiles, through `From<&'static str>`, and panics on a typo the way
+  `Uri::from_static` does, because the nearest test run should be the one to
+  find it. `"#4c78a8".parse::<SingleColor>()`, `SingleColor::try_from(String)`
+  and `SingleColor::from([76, 120, 168])` cover the rest. A pre-1.0 break, made
+  now because the alternative is a class of bug that never reports itself.
+- **`csscolorparser` is gone; the colour grammar is Charton's own.** The crate
+  was one call that turned a string into four `f32`s, and it accepted syntax
+  nothing documented (`hsv()`, a bare `ff0000`). `src/visual/css_color.rs` is that
+  call, written out: about four hundred lines for the forms the docs publish,
+  with the Oklab matrices, the hwb/hsl conversions and a tokenizer that refuses
+  mixing the comma and slash spellings. Default dependencies are 8 crates
+  instead of 12 — `csscolorparser`, `num-traits`, `libm` and a build dependency
+  leave the tree — and a CLI binary carries about 26 KB less. The three browser
+  conformance suites the crate inherited are replaced by a golden table: 32 forms
+  whose expected bytes are the ones a browser computes, and 24 strings that must
+  be refused. The two parsers were compared on 96 generated colours before the
+  swap and agreed to the byte.
 - **The CLI is one command per mark, and the document is the only IR.** `charton
   plot --mark bar …` is now `charton bar …`; the 17 mark subcommands are the
   dialect's own mark list (ten Vega-Lite, seven Charton), generated from one flag
@@ -95,8 +126,45 @@ predate this file.
   tree, sixteen crates down to ten, and the default build expands no macros. The
   printed messages and the `source()` chain are unchanged, and the two impls are
   covered by unit tests so the strings stay a contract. `thiserror` still appears
-  in `Cargo.lock` — `geojson`, `wgpu` and `icy_sixel` use it — but only when those
-  optional features are on.
+  in `Cargo.lock` — `wgpu` uses it — but only when that optional feature is on.
+- **The terminal renderers carry no third-party codec.** Sixel is
+  `src/terminal/sixel.rs`: six-row bands, a median-cut palette of at most 256
+  colours, run-length encoded, with transparency left to the terminal. Base64 is
+  `charton::base64::encode` — a table and a loop — shared by the Kitty and iTerm2
+  payloads and by the MCP image blocks, and a character's cell width now comes
+  from the East Asian width table the text layout already used
+  (`core::utils::cell_width`), so the character grid and the width estimate
+  cannot disagree. `icy_sixel`, `base64` and `unicode-width` leave the manifest:
+  the `terminal` feature costs nine crates instead of thirty-eight, and the CLI's
+  tree drops from 122 to 96. On a chart-like image the palette's mean channel
+  error is 0.34 out of 255, and the encoder is deterministic — the same pixels
+  always produce the same bytes.
+- **The CLI's diagnostics are plain text.** clap's default features bring its
+  colour stack along (`anstream`, `anstyle-parse`, `anstyle-query`,
+  `anstyle-wincon`, `colorchoice`, `is_terminal_polyfill`, `utf8parse`,
+  `once_cell_polyfill`), eight crates that exist to choose escape codes for
+  stderr. Help, `--version` and the `did you mean` suggestions are unchanged;
+  the messages are just plain, which is what a pipe, a log and a snapshot test
+  want.
+- **GeoJSON is read here, not by a crate.** `geojson` and `geo-types` are gone.
+  The seven geometry kinds differ only in how deeply `coordinates` nests, so the
+  walker reads one table of nesting levels (`core::geojson::Layout`) instead of
+  matching each kind and repeating the same three loops — it is shorter than the
+  code it replaced. On the Natural Earth fixture (10 654 vertices, 175 columns)
+  the old and the new reader produce bit-identical datasets, and the five kinds
+  that had no test at all — `Point`, `MultiPoint`, `LineString`,
+  `MultiLineString`, `GeometryCollection` — now have one each, including that a
+  collection's members keep their own kind and part numbering. `geo` is now
+  `dep:serde_json` alone.
+- **The delimited reader is RFC 4180 in ninety lines.** `csv` and `csv-core` are
+  gone: quoted fields may hold the delimiter, a doubled quote and a line break;
+  CRLF and LF both end a record; a blank line is not a row; a row whose length
+  disagrees with the header is refused by the row number a person would count to.
+  A quote is special only at the start of a field, so `4'7"` stays one field. A
+  file using all of it — quoted header, `a, b`, `say ""hi""`, an empty cell, a
+  line break inside a cell, CRLF — renders to the same SVG bytes as before.
+- The CLI's dependency tree is down from 122 crates to 90, and `thiserror` no
+  longer appears in it at all: `geojson` was the last thing that pulled it in.
 
 ### Added
 

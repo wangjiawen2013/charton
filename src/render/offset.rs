@@ -238,7 +238,7 @@ mod tests {
             y,
             width: 10.0,
             height: 5.0,
-            fill: crate::visual::color::SingleColor::new("black"),
+            fill: crate::visual::color::SingleColor::literal("black"),
             stroke: crate::visual::color::SingleColor::none(),
             stroke_width: 0.0,
             opacity: 1.0,

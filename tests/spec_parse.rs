@@ -48,7 +48,7 @@ fn an_object_mark_carries_properties() {
         panic!("expected the object form");
     };
     assert_eq!(def.mark_type, MarkType::Bar);
-    assert_eq!(def.color.as_deref(), Some("#4c78a8"));
+    assert_eq!(def.color.as_ref().map(|c| c.as_str()), Some("#4c78a8"));
     assert_eq!(def.opacity, Some(0.8));
 }
 
