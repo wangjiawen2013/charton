@@ -73,9 +73,3 @@ strip = true
 # cargo-dist build profile.
 [profile.dist]
 inherits = "release"
-
-[dev-dependencies]
-# `examples/gpu_paths.rs` blocks on the two async entry points. The library
-# already depends on this under `wgpu`; naming it here lets the example compile
-# without adding a second copy to the published tree.
-pollster = "0.4"

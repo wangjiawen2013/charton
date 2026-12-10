@@ -116,11 +116,10 @@ charton point points.csv --x x --y y # 直接在终端里显示
 和 `mcp`；可读取 CSV、TSV、JSON（行数组或 NDJSON）或 GeoJSON 文件或 stdin，不需要
 Rust 工具链、Node 或 Python。在终端里运行就直接显示图表，所用渲染器不需要终端
 支持任何协议：标签就是字符本身，标记用色块和盲文点阵绘制。`-o` 存成文件，
-`--inline` 让图在终端里显示，
-`--raw` 把图写到 stdout。渲染器可用 `--inline STYLE` 为单条命令指定，
-或用 `CHARTON_INLINE_STYLE` 设置机器级默认值：`text`（默认）、`kitty`、
-`iterm2`、`sixel` 或 `halfblock`。标签和默认颜色的标记使用终端自己的前景色，
-因此浅色和深色背景都能看清。
+`--inline` 让图在终端里显示，`--raw` 把图写到 stdout。渲染器可用 `--inline STYLE`
+为单条命令指定，或用 `CHARTON_INLINE_STYLE` 设置机器级默认值：`text`（默认）、
+`kitty`、`iterm2`、`sixel` 或 `halfblock`。标签和默认颜色的标记使用终端自己的
+前景色，因此浅色和深色背景都能看清。
 
 怎么装（Linux x64、Windows x64、Apple Silicon 的预编译二进制，或
 `cargo install charton-cli`）以及全部参数都在 [CLI README](charton-cli/README.md)。
@@ -164,20 +163,20 @@ Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 
 
 ### 功能开关
 
-按需开启：
+默认构建即可绘制 SVG、读写 JSON 图表文档并接入 GeoJSON；其余后端都是按需开启的 feature：
 
 ```toml
 [dependencies]
-charton = "0.9"                                            # 标准版（SVG + JSON 图表文档 + GeoJSON）
-charton = { version = "0.9", features = ["png"] }          # 仅 CPU 的 PNG 导出（无需 GPU）
-charton = { version = "0.9", features = ["pdf"] }          # PDF 格式图表导出
-charton = { version = "0.9", features = ["wgpu", "png"] }  # 本地桌面端（GPU 加速 + PNG 导出）
-charton = { version = "0.9", features = ["wgpu"] }         # 网页浏览器（WebAssembly/Wasm 目标平台）
-charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch 数据接入
-charton = { version = "0.9", features = ["terminal"] }     # 终端协议（与 "png" 一起用于图表栅格化）
+charton = "0.9"
 ```
 
-多线程不是 feature：每张图默认单核，运行时用 `.with_threads(n)` 开启（`0` 使用所有可用核，`n` 最多使用 `n` 个核）。见[并行](docs/src/industrial/performance.md#parallelism)。
+| Feature | 增加的依赖与能力 | 什么时候需要 |
+|:--|:--|:--|
+| `png` | CPU 栅格后端（`tiny-skia`）与 `.save("out.png")` | 需要位图：报告、仪表盘或终端显示。 |
+| `pdf` | PDF 后端（`krilla`）、`.save("out.pdf")`、带标签的 PDF | 图表要进印刷品，或要过无障碍检查。 |
+| `wgpu` | GPU 渲染器：`WgpuRenderer`、`render_to_surface` | 接入 winit / Bevy / egui，做实时动画，或在浏览器里通过 Wasm 渲染。 |
+| `arrow` | Apache Arrow `RecordBatch` 数据接入（`from_arrow`、`from_record_batches`） | 数据本身就是 Arrow：Parquet、数据库、Arrow Flight。 |
+| `terminal` | 终端渲染器：字符网格、Kitty、iTerm2、Sixel、半块字符 | 想在终端里就地显示图表；位图协议还需同时开启 `png`。 |
 
 ### 从宏到生产级 API
 
@@ -219,11 +218,11 @@ Chart::build(ds)? // 等价于 chart!(ds)?
     .save("scatter.svg")?;
 ```
 
-**兼容性说明**: 由于 Polars API 变化频繁，Charton 使用带版本标记的宏来处理兼容性。不再支持 0.44 以下的版本。标准宏已针对 Polars 0.53、0.54 和 0.55 进行测试。
+**兼容性说明**: 由于 Polars API 变化频繁，Charton 使用带版本标记的宏来处理兼容性。不再支持 0.44 以下的版本。标准宏对应 Polars 0.53 及以后，旧版宏对应 0.44 – 0.52。
 
 | Polars 版本             | 使用的宏                    | 状态          |
 |:------------------------|:----------------------------|:--------------|
-| 0.53+（含 0.54/0.55）   | `load_polars_df!(df)?`      | 最新（标准）  |
+| 0.53+                   | `load_polars_df!(df)?`      | 最新（标准）  |
 | 0.44 - 0.52             | `load_polars_v44_52!(df)?`  | 旧版支持      |
 | < 0.44                  | N/A                         | 不支持        |
 
@@ -300,7 +299,7 @@ Charton 作图精准，提供对复杂标记的像素级控制。无论是用于
 
 ## 其他 Rust 绘图库
 
-[kuva](https://github.com/Psy-Fer/kuva)：一个 Rust 科学绘图库。支持多种图表类型，SVG 输出，可选的 PNG/PDF 后端，以及一个可直接在终端中渲染绘图的 CLI 工具。
+[kuva](https://github.com/Psy-Fer/kuva)：一个 Rust 科学绘图库。64 种图表类型，SVG 输出，可选的 PNG/PDF 后端，以及一个可直接在终端中渲染绘图的 CLI 工具。
 
 [charts-rs](https://github.com/vicanso/charts-rs)： ECharts 风格的 Rust 图表库，支持多种图表类型、内置主题、SVG 动画和多格式导出——更适合仪表盘和 Web 风格可视化，而非科学绘图。
 

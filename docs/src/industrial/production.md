@@ -30,17 +30,16 @@ PNGs only inside one pinned image.
 
 ## Keep the build small
 
-The default feature set has no rasterizer, no PDF encoder and no GPU backend:
+The default feature set has no rasterizer, no PDF encoder, no GPU backend and
+no terminal renderer:
 
 ```toml
-charton = { version = "0.9" }                              # SVG only
-charton = { version = "0.9", features = ["png"] }          # + CPU raster
-charton = { version = "0.9", features = ["pdf"] }          # + tagged PDF
+charton = { version = "0.9" }
 ```
 
-Build the backend in the image that uses it. A validation-only job needs no
-renderer at all; a report job needs `png`/`pdf`; a desktop or WASM build adds
-`wgpu`. The full matrix is in [Installation](../getting_started/installation.md).
+Build the backend in the image that uses it: a validation-only job needs no
+renderer, a report job adds `png`/`pdf`, a desktop or WASM build adds `wgpu`.
+The full matrix is in [Installation](../getting_started/installation.md).
 
 ## The guards that make a change reviewable
 

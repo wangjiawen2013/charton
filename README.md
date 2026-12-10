@@ -171,22 +171,20 @@ The quick start above shows the smallest possible chart. The rest of this sectio
 
 ### Feature flags
 
-Enable only what you need:
+The default build draws SVG, reads and writes chart documents (JSON) and ingests GeoJSON. Every other backend is an opt-in feature:
 
 ```toml
 [dependencies]
-charton = "0.9"                                            # Standard (SVG + JSON documents + GeoJSON)
-charton = { version = "0.9", features = ["png"] }          # PNG export on the CPU (no GPU required)
-charton = { version = "0.9", features = ["pdf"] }          # Export charts to PDF format
-charton = { version = "0.9", features = ["wgpu", "png"] }  # Local Desktop with GPU acceleration + PNG export
-charton = { version = "0.9", features = ["wgpu"] }         # Web Browsers (WebAssembly/Wasm target)
-charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch ingestion
-charton = { version = "0.9", features = ["terminal"] }     # Terminal protocols (pair with "png" to rasterize a chart)
+charton = "0.9"
 ```
 
-Threading is not a feature: every chart uses one core by default and opts in at
-runtime with `.with_threads(n)` (`0` uses every available core, `n` uses at most
-`n`). See [Parallelism](docs/src/industrial/performance.md#parallelism).
+| Feature | Adds | Reach for it when |
+|:--|:--|:--|
+| `png` | The `tiny-skia` CPU raster backend and `.save("out.png")` | You need a bitmap for a report, a dashboard or a terminal. |
+| `pdf` | The `krilla` PDF backend, `.save("out.pdf")`, tagged PDF | The figure has to survive print or a journal's accessibility check. |
+| `wgpu` | The GPU renderer: `WgpuRenderer`, `render_to_surface` | You are integrating with winit, Bevy or egui, animating a live chart, or rendering in a browser through Wasm. |
+| `arrow` | Apache Arrow `RecordBatch` ingestion (`from_arrow`, `from_record_batches`) | Your data already arrives as Arrow: Parquet, a database, Arrow Flight. |
+| `terminal` | The terminal renderers: character grid, Kitty, iTerm2, Sixel, half-blocks | You want the chart drawn inline in a terminal; the bitmap protocols also need `png`. |
 
 ### From macros to production API
 
@@ -228,11 +226,11 @@ Chart::build(ds)? // Equivalent to chart!(ds)?
     .save("scatter.svg")?;
 ```
 
-**Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported. The standard macro is tested against Polars 0.53, 0.54, and 0.55.
+**Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported. The standard macro covers Polars 0.53 and later; the legacy macro covers 0.44 – 0.52.
 
 | Polars Version           | Macro to Use               | Status            |
 |:-------------------------|:---------------------------|:------------------|
-| 0.53+ (incl. 0.54/0.55)  | `load_polars_df!(df)?`     | Latest (Standard) |
+| 0.53+                    | `load_polars_df!(df)?`     | Latest (Standard) |
 | 0.44 - 0.52              | `load_polars_v44_52!(df)?` | Legacy Support    |
 | < 0.44                   | N/A                        | Unsupported       |
 

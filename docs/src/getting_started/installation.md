@@ -15,11 +15,12 @@ encodings and the export traits into scope.
 ## Cargo features
 
 | Feature | Adds | Reach for it when |
-|---|---|---|
-| `png` (alias `raster`) | The `tiny-skia` raster backend and `.save("out.png")` | You need a bitmap for a report, a dashboard or a terminal. |
-| `pdf` | The `krilla` document backend, `.save("out.pdf")`, tagged PDF | The figure has to survive print or a journal’s accessibility check. |
-| `wgpu` | The GPU renderer (`WgpuRenderer`, `render_to_surface`) | You are integrating with winit, Bevy or egui, or animating a live chart. |
-| `arrow` | Apache Arrow `RecordBatch` ingestion (`from_arrow`, `from_record_batches`) | Your data already arrives as Arrow (Parquet, a database, Arrow Flight). |
+|:--|:--|:--|
+| `png` | The `tiny-skia` CPU raster backend and `.save("out.png")` | You need a bitmap for a report, a dashboard or a terminal. |
+| `pdf` | The `krilla` PDF backend, `.save("out.pdf")`, tagged PDF | The figure has to survive print or a journal's accessibility check. |
+| `wgpu` | The GPU renderer: `WgpuRenderer`, `render_to_surface` | You are integrating with winit, Bevy or egui, animating a live chart, or rendering in a browser through Wasm. |
+| `arrow` | Apache Arrow `RecordBatch` ingestion (`from_arrow`, `from_record_batches`) | Your data already arrives as Arrow: Parquet, a database, Arrow Flight. |
+| `terminal` | The terminal renderers: character grid, Kitty, iTerm2, Sixel, half-blocks | You want the chart drawn inline in a terminal; the bitmap protocols also need `png`. |
 
 Two things are *not* features, because they are input formats rather than
 backends: the JSON chart document (`charton::spec`, the format the CLI and the
@@ -33,9 +34,9 @@ Features compose:
 charton = { version = "0.9", features = ["png", "pdf"] }
 ```
 
-Threading is not a feature: every chart uses one worker by default and opts in
-with `with_threads` (`0` = all available cores). See
-[Parallelism](../industrial/performance.md#parallelism).
+Threading is not a feature: every chart uses one worker by default and opts in at
+runtime with `.with_threads(n)` (`0` uses every available core, `n` uses at most
+`n`). See [Parallelism](../industrial/performance.md#parallelism).
 
 ## Binaries
 
