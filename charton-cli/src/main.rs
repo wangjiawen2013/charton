@@ -9,6 +9,7 @@ mod input;
 mod mcp;
 mod output;
 mod sandbox;
+mod tty;
 
 use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;

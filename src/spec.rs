@@ -2,7 +2,7 @@
 //!
 //! A chart can be written as a document, validated, stored next to its data and
 //! replayed later. Rust users keep the typed [`crate::chart::Chart`] API; this
-//! layer is an optional feature and never the required path.
+//! layer is always compiled, but it is never the required path.
 //!
 //! ```text
 //! JSON ──deserialize──> Spec ──validate──> lower ──> Chart ──> SVG/PNG/PDF

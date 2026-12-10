@@ -8,8 +8,6 @@
 //! 3. The document and the typed API produce *identical* output — there is one
 //!    build path, not one per entry point.
 
-#![cfg(feature = "spec")]
-
 use charton::prelude::*;
 use charton::spec::{codes, from_json, inline_dataset_of, lower, validate_with_data};
 

@@ -175,13 +175,11 @@ Enable only what you need:
 
 ```toml
 [dependencies]
-charton = "0.9"                                            # Standard (Single-threaded + SVG export)
+charton = "0.9"                                            # Standard (SVG + JSON documents + GeoJSON)
 charton = { version = "0.9", features = ["png"] }          # PNG export on the CPU (no GPU required)
 charton = { version = "0.9", features = ["pdf"] }          # Export charts to PDF format
 charton = { version = "0.9", features = ["wgpu", "png"] }  # Local Desktop with GPU acceleration + PNG export
 charton = { version = "0.9", features = ["wgpu"] }         # Web Browsers (WebAssembly/Wasm target)
-charton = { version = "0.9", features = ["geo"] }          # Enable geospatial coordinate support
-charton = { version = "0.9", features = ["spec"] }         # JSON chart documents (the format used by the CLI/MCP)
 charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch ingestion
 charton = { version = "0.9", features = ["terminal"] }     # Terminal protocols (pair with "png" to rasterize a chart)
 ```

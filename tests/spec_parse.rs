@@ -4,8 +4,6 @@
 //! semantics (which mark works with which channel, whether a field exists in
 //! the data) live in the negative corpus under `tests/spec/reject/`.
 
-#![cfg(feature = "spec")]
-
 use charton::spec::{ExtensionMark, MarkType, Spec};
 
 fn parse(json: &str) -> Result<Spec, serde_json::Error> {

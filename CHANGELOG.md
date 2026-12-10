@@ -8,6 +8,15 @@ predate this file.
 
 ### Added
 
+- **`charton::wgpu`, and one example that walks every GPU path.**
+  `render_to_surface` takes a `wgpu::TextureView`, so a host application has to
+  name the same `wgpu` version; it is re-exported, and `examples/gpu_paths.rs`
+  uses it to run all three ways pixels come out (`WgpuRenderer::render`,
+  `.save("*.png")`, and the zero-copy `render_to_surface`) into files you can
+  look at. The `wgpu` backend had not compiled since the colour rewrite — three
+  `SingleColor::literal` calls sat where a `String` was wanted — and nothing
+  noticed, which is what CI's new compile step is for.
+
 - **`Chart::with_threads(n)` is the runtime threading control.** `0` uses every
   available core, `n` uses at most `n`, and an unset chart stays on one worker.
   The budget is scoped to the chart (and to a page, for compositions) rather
@@ -42,6 +51,32 @@ predate this file.
 
 ### Removed
 
+- **Nine `*_wgpu` examples.** Each was its CPU twin with the `save` path
+  swapped (2 to 9 lines of difference) and wrote to `target/`, so no book image
+  depended on them. The three without a CPU twin — `rule_wgpu`, `scatter_wgpu`,
+  `text_wgpu` — stay.
+
+- **`assets/notebook.ipynb`**, 37 KB that nothing referenced.
+
+- **The `spec` and `geo` cargo features, and the `terminal_size` dependency.**
+  A chart document and a GeoJSON file are input formats, not render backends, so
+  they are compiled in: `charton = "0.9"` now reads any `.json` chart and any
+  `.geojson` map with no switch to remember, and `spec`/`geo` no longer appear in
+  the feature matrix. The default build carries four more crates
+  (`serde_json`, `serde_core`, `memchr`, `zmij`) for that, which is the whole
+  cost; the backends (`png`, `pdf`, `wgpu`, `terminal`, `arrow`) stay opt-in.
+  What used to be a separate CI run is now part of `cargo test`: the spec corpus,
+  the parse tests and the document-equals-typed-API test were invisible to a
+  default `cargo test` before, and `tests/test_geo_holes.rs` was invisible to
+  every run.
+
+- **The `terminal_size` dependency.** It was four crates (`rustix`, `bitflags`,
+  `linux-raw-sys`, `windows-sys`) for one call. `charton-cli/src/tty.rs` is that
+  call: `ioctl(TIOCGWINSZ)` on unix, `GetConsoleScreenBufferInfo` on Windows, and
+  the library's fallback grid when stdout is not a terminal. `COLUMNS`/`LINES`
+  are deliberately still not read, so an inline chart piped into a file keeps
+  one size.
+
 - **The `parallel` cargo feature and the `rayon` dependency.** The few parallel
   shapes charton used (`map`, `filter_map`, `fold`/`reduce`) now live behind one
   internal `par` seam that is always compiled. Threading is a runtime choice
@@ -71,6 +106,16 @@ predate this file.
   the config and the workflow it generates stay.
 
 ### Changed
+
+- **CI is one job that only compiles.** `cargo check --all-features --lib` and
+  `cargo check -p charton-cli --all-targets`, on Linux, on a push to `main`.
+  Tests, examples, formatting and clippy are run by hand; what cannot be is
+  exactly this: every feature, on a platform the maintainer is not sitting in
+  front of. The `wgpu` backend had rotted for months without it.
+
+- **The penguins dataset is data again.** 2,445 lines of `Some("MALE"),` became
+  `src/datasets/penguins.tsv` — 344 tab-separated rows, 13 KB — and a twenty-line
+  reader. The table it builds is byte-identical to the one the literals built.
 
 - **Charts serial by default.** A chart now uses one worker unless it asks for
   more with `with_threads`, so a library user never gets threads they did not

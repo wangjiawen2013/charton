@@ -168,13 +168,11 @@ Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 
 
 ```toml
 [dependencies]
-charton = "0.9"                                            # 标准版 (单线程 + SVG 导出)
+charton = "0.9"                                            # 标准版（SVG + JSON 图表文档 + GeoJSON）
 charton = { version = "0.9", features = ["png"] }          # 仅 CPU 的 PNG 导出（无需 GPU）
 charton = { version = "0.9", features = ["pdf"] }          # PDF 格式图表导出
 charton = { version = "0.9", features = ["wgpu", "png"] }  # 本地桌面端（GPU 加速 + PNG 导出）
 charton = { version = "0.9", features = ["wgpu"] }         # 网页浏览器（WebAssembly/Wasm 目标平台）
-charton = { version = "0.9", features = ["geo"] }          # 地理坐标支持
-charton = { version = "0.9", features = ["spec"] }         # JSON 图表文档（CLI/MCP 使用的格式）
 charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch 数据接入
 charton = { version = "0.9", features = ["terminal"] }     # 终端协议（与 "png" 一起用于图表栅格化）
 ```

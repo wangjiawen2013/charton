@@ -1,7 +1,8 @@
 # Installation
 
 Charton is one engine with opt-in backends. The default build draws SVG and
-nothing else; every other feature adds a dependency only when you ask for it.
+reads and writes chart documents; a backend feature adds its dependency only
+when you ask for it.
 
 ```toml
 [dependencies]
@@ -15,12 +16,16 @@ encodings and the export traits into scope.
 
 | Feature | Adds | Reach for it when |
 |---|---|---|
-| `spec` | The JSON chart document: types, validation, lowering, `schema()` (`serde`, `schemars`) | You read or write a `.json` chart; the CLI and MCP server are built on this. |
 | `png` (alias `raster`) | The `tiny-skia` raster backend and `.save("out.png")` | You need a bitmap for a report, a dashboard or a terminal. |
-| `pdf` | The `krilla` document backend, `.save("out.pdf")`, tagged PDF | The figure has to survive print or a journal's accessibility check. |
+| `pdf` | The `krilla` document backend, `.save("out.pdf")`, tagged PDF | The figure has to survive print or a journal’s accessibility check. |
 | `wgpu` | The GPU renderer (`WgpuRenderer`, `render_to_surface`) | You are integrating with winit, Bevy or egui, or animating a live chart. |
-| `geo` | GeoJSON ingestion and the geographic coordinate system | You draw a map from a `.geojson` file. |
 | `arrow` | Apache Arrow `RecordBatch` ingestion (`from_arrow`, `from_record_batches`) | Your data already arrives as Arrow (Parquet, a database, Arrow Flight). |
+
+Two things are *not* features, because they are input formats rather than
+backends: the JSON chart document (`charton::spec`, the format the CLI and the
+MCP server speak) and GeoJSON ingestion (`geojson_to_dataset`) are always
+compiled. `charton = "0.9"` therefore reads any `.json` chart and any
+`.geojson` map without a switch.
 
 Features compose:
 

@@ -1,5 +1,8 @@
 //! Small shared helpers: text measurement for layout, and GeoJSON ingestion.
 
+use crate::core::data::Dataset;
+use crate::error::ChartonError;
+
 /// Estimates the pixel width of `text` drawn at `font_size` em.
 ///
 /// Layout needs a text width before a backend is chosen (title and legend
@@ -111,12 +114,6 @@ pub(crate) const fn cell_width(c: char) -> usize {
     if is_wide(c) { 2 } else { 1 }
 }
 
-#[cfg(feature = "geo")]
-use crate::core::data::Dataset;
-#[cfg(feature = "geo")]
-use crate::error::ChartonError;
-
-#[cfg(feature = "geo")]
 /// Convert a GeoJSON FeatureCollection into a Charton Dataset.
 ///
 /// This utility is intended for generic GeoJSON ingestion where the property

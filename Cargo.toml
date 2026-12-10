@@ -17,10 +17,6 @@ readme = "README.md"
 keywords = ["plotting", "visualization", "grammar-of-graphics", "ai", "mcp"]
 categories = ["visualization", "science", "graphics", "wasm"]
 
-# Features documented on docs.rs (wgpu is omitted).
-[package.metadata.docs.rs]
-features = ["png", "pdf", "geo", "arrow", "spec", "terminal"]
-
 [features]
 default = []
 
@@ -30,9 +26,6 @@ pdf = ["dep:krilla", "dep:ab_glyph", "dep:fontdb"]
 # PNG export (CPU raster).
 png = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
 
-# JSON chart documents (`charton::spec`).
-spec = ["dep:serde", "dep:serde_json", "dep:schemars", "dep:serde_path_to_error"]
-
 # Terminal renderers: the character grid, Kitty, iTerm2, Sixel and truecolor
 # half-blocks. Only the bitmap renderers need a codec, which is `png`.
 terminal = ["dep:png"]
@@ -40,15 +33,16 @@ terminal = ["dep:png"]
 # GPU rendering (wgpu).
 wgpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster", "dep:wasm-bindgen", "dep:web-sys"]
 
-# GeoJSON ingestion.
-geo = ["dep:serde_json"]
-
 # Apache Arrow ingestion.
 arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
 
 [dependencies]
 # --- Core Dependencies ---
 time = { version = "0.3", features = ["macros", "formatting"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+schemars = "1.2"
+serde_path_to_error = "0.1"
 
 # --- Optional Dependencies ---
 krilla = { version = "0.8", optional = true, default-features = false }
@@ -58,10 +52,6 @@ fontdb = { version = "0.23", optional = true }
 arrow-array = { version = "58.1", default-features = false, optional = true }
 arrow-schema = { version = "58.1", default-features = false, optional = true }
 arrow-select = { version = "58.1", default-features = false, optional = true }
-serde_json = { version = "1.0", optional = true }
-serde = { version = "1.0", features = ["derive"], optional = true }
-schemars = { version = "1.2", optional = true }
-serde_path_to_error = { version = "0.1", optional = true }
 wgpu = { version = "29", optional = true }
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
 pollster = { version = "0.4", optional = true }
@@ -83,3 +73,9 @@ strip = true
 # cargo-dist build profile.
 [profile.dist]
 inherits = "release"
+
+[dev-dependencies]
+# `examples/gpu_paths.rs` blocks on the two async entry points. The library
+# already depends on this under `wgpu`; naming it here lets the example compile
+# without adding a second copy to the published tree.
+pollster = "0.4"
