@@ -2,13 +2,9 @@ use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::rect::MarkRect;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 // ============================================================================
 // MARK RENDERING (Rect/Heatmap Implementation)
@@ -76,9 +72,8 @@ impl MarkRenderer for Chart<MarkRect> {
 
         // --- STEP 4: PARALLEL GEOMETRY GENERATION ---
         // Map normalized data to screen-space RectConfig objects
-        let render_configs: Vec<RectConfig> = (0..row_count)
-            .maybe_into_par_iter()
-            .filter_map(|i| {
+        let render_configs: Vec<RectConfig> =
+            crate::par::filter_map_collect_indexed(row_count, |i| {
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
 
@@ -106,8 +101,7 @@ impl MarkRenderer for Chart<MarkRect> {
                     stroke_width: mark_config.stroke_width as Precision,
                     opacity: mark_config.opacity as Precision,
                 })
-            })
-            .collect();
+            });
 
         // --- STEP 5: SEQUENTIAL DRAW DISPATCH ---
         // Final rendering pass to the backend. Sequential execution ensures

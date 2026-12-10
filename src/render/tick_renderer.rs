@@ -2,13 +2,9 @@ use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::tick::MarkTick;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 // ============================================================================
 // MARK RENDERING (Tick Implementation)
@@ -68,9 +64,8 @@ impl MarkRenderer for Chart<MarkTick> {
 
         // --- STEP 3: PARALLEL GEOMETRY PROJECTION ---
         // Ticks are independent rectangles; we calculate their bounds in parallel.
-        let render_configs: Vec<RectConfig> = (0..row_count)
-            .maybe_into_par_iter()
-            .filter_map(|i| {
+        let render_configs: Vec<RectConfig> =
+            crate::par::filter_map_collect_indexed(row_count, |i| {
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
 
@@ -117,8 +112,7 @@ impl MarkRenderer for Chart<MarkTick> {
                     stroke_width: 0.0,
                     opacity: mark_config.opacity as Precision,
                 })
-            })
-            .collect();
+            });
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Ticks are dispatched to the backend in deterministic data order.

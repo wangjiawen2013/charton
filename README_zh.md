@@ -173,12 +173,13 @@ charton = { version = "0.9", features = ["png"] }          # 仅 CPU 的 PNG 导
 charton = { version = "0.9", features = ["pdf"] }          # PDF 格式图表导出
 charton = { version = "0.9", features = ["wgpu", "png"] }  # 本地桌面端（GPU 加速 + PNG 导出）
 charton = { version = "0.9", features = ["wgpu"] }         # 网页浏览器（WebAssembly/Wasm 目标平台）
-charton = { version = "0.9", features = ["parallel"] }     # 多线程数据处理（基于 Rayon）
 charton = { version = "0.9", features = ["geo"] }          # 地理坐标支持
 charton = { version = "0.9", features = ["spec"] }         # JSON 图表文档（CLI/MCP 使用的格式）
 charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch 数据接入
 charton = { version = "0.9", features = ["terminal"] }     # 终端协议（与 "png" 一起用于图表栅格化）
 ```
+
+多线程不是 feature：每张图默认单核，运行时用 `.with_threads(n)` 开启（`0` 使用所有可用核，`n` 最多使用 `n` 个核）。见[并行](docs/src/industrial/performance.md#parallelism)。
 
 ### 从宏到生产级 API
 

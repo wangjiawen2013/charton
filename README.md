@@ -180,12 +180,15 @@ charton = { version = "0.9", features = ["png"] }          # PNG export on the C
 charton = { version = "0.9", features = ["pdf"] }          # Export charts to PDF format
 charton = { version = "0.9", features = ["wgpu", "png"] }  # Local Desktop with GPU acceleration + PNG export
 charton = { version = "0.9", features = ["wgpu"] }         # Web Browsers (WebAssembly/Wasm target)
-charton = { version = "0.9", features = ["parallel"] }     # Multi-threaded data processing (Rayon)
 charton = { version = "0.9", features = ["geo"] }          # Enable geospatial coordinate support
 charton = { version = "0.9", features = ["spec"] }         # JSON chart documents (the format used by the CLI/MCP)
 charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch ingestion
 charton = { version = "0.9", features = ["terminal"] }     # Terminal protocols (pair with "png" to rasterize a chart)
 ```
+
+Threading is not a feature: every chart uses one core by default and opts in at
+runtime with `.with_threads(n)` (`0` uses every available core, `n` uses at most
+`n`). See [Parallelism](docs/src/industrial/performance.md#parallelism).
 
 ### From macros to production API
 

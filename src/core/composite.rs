@@ -222,6 +222,10 @@ pub struct LayeredChart {
     pub(crate) scale_factor: f32,
 
     pub(crate) facet: Option<FacetSpec>,
+
+    /// Thread budget for this view's computation. `None` inherits the page's
+    /// budget; the root default is a single worker.
+    pub(crate) threads: Option<crate::par::Threads>,
 }
 
 impl Default for LayeredChart {
@@ -231,6 +235,14 @@ impl Default for LayeredChart {
 }
 
 impl LayeredChart {
+    /// Sets how many workers this view may use (`0` = all cores).
+    ///
+    /// Same semantics as [`Chart::with_threads`](crate::chart::Chart::with_threads).
+    pub const fn with_threads(mut self, n: usize) -> Self {
+        self.threads = Some(crate::par::Threads::from_count(n));
+        self
+    }
+
     pub fn new() -> Self {
         Self {
             width: 500,
@@ -292,6 +304,7 @@ impl LayeredChart {
             scale_factor: 1.0,
 
             facet: None,
+            threads: None,
         }
     }
 
@@ -1117,6 +1130,9 @@ impl LayeredChart {
     /// - Non-faceted charts are treated as a single-panel facet
     /// - Faceted charts render multiple panels with the same core logic
     pub fn render<B: RenderBackend>(&mut self, backend: &mut B) -> Result<(), ChartonError> {
+        // The view's worker budget covers the whole render phase.
+        let _par = crate::par::enter_scope(self.threads);
+
         // 0. Guard: Ensure there's something to render.
         if self.layers.is_empty() {
             return Ok(());

@@ -477,9 +477,22 @@ pub struct Composition {
     /// leaves the library at the same resolution whether it is one chart or
     /// several.
     scale_factor: f32,
+
+    /// Thread budget for drawing this page. `None` inherits the surrounding
+    /// budget; the root default is a single worker.
+    threads: Option<crate::par::Threads>,
 }
 
 impl Composition {
+    /// Sets how many workers drawing this page may use.
+    ///
+    /// `0` uses every available core, `n` at most `n`. A cell that set its own
+    /// budget still wins over the page's.
+    pub const fn with_threads(mut self, n: usize) -> Self {
+        self.threads = Some(crate::par::Threads::from_count(n));
+        self
+    }
+
     /// An empty grid of `rows` × `columns` tracks, every track
     /// [`TrackSize::fill(1.0)`](TrackSize::fill).
     ///
@@ -519,6 +532,7 @@ impl Composition {
             title: None,
             description: None,
             scale_factor: 1.0,
+            threads: None,
         }
     }
 
@@ -1292,6 +1306,9 @@ impl Composition {
         canvas: Rect,
         plan: &CellPlan,
     ) -> Result<(), ChartonError> {
+        // The page's worker budget; a cell's own budget narrows it further.
+        let _par = crate::par::enter_scope(self.threads);
+
         // 1. The page keeps its margins (the theme's, as a fraction of the
         //    canvas), the title takes the top of what is left, and the grid gets
         //    the rest. A page with no title and no legend therefore still has the

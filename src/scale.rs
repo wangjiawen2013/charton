@@ -10,13 +10,9 @@ use self::linear::LinearScale;
 use self::log::LogScale;
 use self::mapper::VisualMapper;
 use self::temporal::TemporalScale;
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use std::sync::{Arc, RwLock};
 use time::OffsetDateTime;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 /// Defines how much a scale's domain should be expanded beyond the data limits.
 ///
@@ -167,52 +163,44 @@ pub enum Scale {
 }
 
 impl Scale {
-    /// High-performance normalization of an entire ColumnVector into a vector of f64.
-    ///
-    /// This method maps raw data values to the normalized [0, 1] coordinate space.
-    /// It leverages `rayon` for parallel processing to ensure low latency even with
-    /// massive datasets (millions of rows).
-    /// High-performance normalization of an entire ColumnVector into a vector of f64.
+    /// Maps raw data values to the normalized `[0, 1]` coordinate space.
     pub fn normalize_column(
         &self,
         scale_trait: &dyn ScaleTrait,
         column: &crate::core::data::ColumnVector,
     ) -> Vec<Option<f64>> {
-        (0..column.len())
-            .maybe_into_par_iter()
-            .map(|i| {
-                match self {
-                    // Discrete scale.
-                    //
-                    // Prefer matching the value as a category label. When it is
-                    // not a known label, fall back to reading it as a numeric
-                    // position (an integer category plus a fractional offset).
-                    // This is what lets a discrete axis carry dodged positions
-                    // such as `1.25` while keeping integer categories.
-                    Scale::Discrete => {
-                        let value = column.get(i);
-                        // A missing value joins the reserved `MISSING_CATEGORY`
-                        // level. A positional scale does not list that level, so
-                        // `normalize_string` returns NaN and the `to_f64` fallback
-                        // yields `None` — the row is dropped, as intended.
-                        let label = value
-                            .to_string()
-                            .unwrap_or_else(|| crate::core::data::MISSING_CATEGORY.to_string());
-                        let norm = scale_trait.normalize_string(&label);
-                        let by_label = norm.is_finite().then_some(norm);
-                        by_label.or_else(|| value.to_f64().map(|f| scale_trait.normalize(f)))
-                    }
-
-                    // Continuous scales (Linear/Log): Use the numerical interface.
-                    Scale::Linear | Scale::Log => {
-                        column.get(i).to_f64().map(|v| scale_trait.normalize(v))
-                    }
-
-                    // Temporal scale: Also uses get_f64 (which returns nanoseconds).
-                    Scale::Temporal => column.get(i).to_f64().map(|v| scale_trait.normalize(v)),
+        crate::par::map_collect_indexed(column.len(), |i| {
+            match self {
+                // Discrete scale.
+                //
+                // Prefer matching the value as a category label. When it is
+                // not a known label, fall back to reading it as a numeric
+                // position (an integer category plus a fractional offset).
+                // This is what lets a discrete axis carry dodged positions
+                // such as `1.25` while keeping integer categories.
+                Scale::Discrete => {
+                    let value = column.get(i);
+                    // A missing value joins the reserved `MISSING_CATEGORY`
+                    // level. A positional scale does not list that level, so
+                    // `normalize_string` returns NaN and the `to_f64` fallback
+                    // yields `None` — the row is dropped, as intended.
+                    let label = value
+                        .to_string()
+                        .unwrap_or_else(|| crate::core::data::MISSING_CATEGORY.to_string());
+                    let norm = scale_trait.normalize_string(&label);
+                    let by_label = norm.is_finite().then_some(norm);
+                    by_label.or_else(|| value.to_f64().map(|f| scale_trait.normalize(f)))
                 }
-            })
-            .collect()
+
+                // Continuous scales (Linear/Log): Use the numerical interface.
+                Scale::Linear | Scale::Log => {
+                    column.get(i).to_f64().map(|v| scale_trait.normalize(v))
+                }
+
+                // Temporal scale: Also uses get_f64 (which returns nanoseconds).
+                Scale::Temporal => column.get(i).to_f64().map(|v| scale_trait.normalize(v)),
+            }
+        })
     }
 }
 

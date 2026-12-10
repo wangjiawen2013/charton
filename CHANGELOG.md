@@ -8,6 +8,15 @@ predate this file.
 
 ### Added
 
+- **`Chart::with_threads(n)` is the runtime threading control.** `0` uses every
+  available core, `n` uses at most `n`, and an unset chart stays on one worker.
+  The budget is scoped to the chart (and to a page, for compositions) rather
+  than to a process, so two charts rendering concurrently do not share it. It
+  covers both data preparation and rendering for work that starts after the
+  call; set it before the first `.encode(...)`/`.mark_*()` to include binning and
+  domain scans. Results are chunk-ordered, so one worker and many produce the
+  same bytes.
+
 - **Colours are checked where they are written.** A colour in a document is now
   a validated type rather than a string, so `"color": "facade"` is `E_COLOR` at
   `/mark/color` instead of a pink mark: six hex digits without a `#` used to be
@@ -33,6 +42,13 @@ predate this file.
 
 ### Removed
 
+- **The `parallel` cargo feature and the `rayon` dependency.** The few parallel
+  shapes charton used (`map`, `filter_map`, `fold`/`reduce`) now live behind one
+  internal `par` seam that is always compiled. Threading is a runtime choice
+  (`with_threads`) instead of a build-time one, so there is no second feature
+  combination to build, test or document, and the renderers no longer name a
+  rayon iterator type.
+
 - **The public-API baseline is gone.** `docs/api-baseline.txt` and
   `tests/api_baseline.rs` recorded every `pub` line under `src/` and failed the
   build when the file and the source disagreed. It was a line-level text scan,
@@ -55,6 +71,10 @@ predate this file.
   the config and the workflow it generates stay.
 
 ### Changed
+
+- **Charts serial by default.** A chart now uses one worker unless it asks for
+  more with `with_threads`, so a library user never gets threads they did not
+  request. On `wasm32` the budget is always one; the chunked path never spawns.
 
 - **`SingleColor` can no longer be built from a string that is not a colour.**
   `SingleColor::new` returns `Result<Self, ColorParseError>` instead of silently

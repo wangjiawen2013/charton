@@ -1,13 +1,9 @@
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
 use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use std::collections::HashMap;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 impl<T: Mark> Chart<T> {
     #[allow(clippy::type_complexity)]
@@ -57,14 +53,13 @@ impl<T: Mark> Chart<T> {
         // --- STEP 3: Parallel Aggregation ---
         let groups: Vec<((String, Option<String>), Vec<usize>)> = group_map.into_iter().collect();
 
-        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> = groups
-            .maybe_into_par_iter()
-            .map(|(key, indices)| {
+        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> =
+            crate::par::map_collect(&(groups), |(key, indices)| {
                 let mut sum = 0.0;
                 let mut valid_count = 0;
                 let mut vals = Vec::with_capacity(indices.len());
 
-                for idx in indices {
+                for &idx in indices {
                     if let Some(v) = y_col.get(idx).to_f64() {
                         sum += v;
                         vals.push(v);
@@ -73,7 +68,7 @@ impl<T: Mark> Chart<T> {
                 }
 
                 if valid_count == 0 {
-                    return (key, (f64::NAN, f64::NAN, f64::NAN));
+                    return (key.clone(), (f64::NAN, f64::NAN, f64::NAN));
                 }
 
                 let mean = sum / valid_count as f64;
@@ -87,9 +82,8 @@ impl<T: Mark> Chart<T> {
                     0.0
                 };
 
-                (key, (mean, mean - std, mean + std))
-            })
-            .collect();
+                (key.clone(), (mean, mean - std, mean + std))
+            });
 
         // --- STEP 4: Cartesian Product & Gap Filling ---
         let lookup: HashMap<(String, Option<String>), (f64, f64, f64)> =

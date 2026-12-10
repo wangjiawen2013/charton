@@ -2,13 +2,9 @@ use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RenderBackend, TextConfig};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::text::MarkText;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 // ============================================================================
 // MARK RENDERING (Text implementation)
@@ -74,9 +70,8 @@ impl MarkRenderer for Chart<MarkText> {
 
         // --- STEP 3: PARALLEL PROCESSING ---
         // We process rows independently to handle high-density text labels efficiently.
-        let render_configs: Vec<TextConfig> = (0..row_count)
-            .maybe_into_par_iter()
-            .filter_map(|i| {
+        let render_configs: Vec<TextConfig> =
+            crate::par::filter_map_collect_indexed(row_count, |i| {
                 // Extract normalized coordinates
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
@@ -118,8 +113,7 @@ impl MarkRenderer for Chart<MarkText> {
                     opacity: mark_config.opacity as Precision,
                     angle: 0.0, // Data labels are horizontal by default
                 })
-            })
-            .collect();
+            });
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Dispatch draw calls to the backend in deterministic data order.

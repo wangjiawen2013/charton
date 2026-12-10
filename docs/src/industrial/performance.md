@@ -51,13 +51,24 @@ adding a facet multiplies the drawn geometry but not the stored data.
 
 ## Parallelism
 
-With the `parallel` feature, the row-heavy paths (geometry, binning, aggregation)
-fan out over Rayon and collect back into a stable order. The output is identical
-to the serial path; only wall-clock time changes.
+Threading is a runtime policy: every chart uses one worker by default and opts
+in with `.with_threads(n)`. `0` uses every available core, `n` uses at most `n`,
+and omitted stays serial. The budget covers both data preparation and rendering
+for work that starts after the call, so set it before `.encode(...)` to include
+binning and domain scans.
 
-```toml
-charton = { version = "0.9", features = ["parallel"] }
+```rust
+Chart::build(ds)?
+    .with_threads(0)   // every available core
+    .mark_point()?
+    .encode((alt::x("x"), alt::y("y")))?
+    .save("out.svg")?;
 ```
+
+The row-heavy paths (geometry, binning, aggregation) fan out into chunks and
+collect back into a stable order, so the output is identical to the serial path;
+only wall-clock time changes. On a multi-view page, each cell may set its own
+budget and it wins over the page's.
 
 ## Animation
 
@@ -72,4 +83,4 @@ rebuilding it — the zero-allocation loop the GPU backends are designed around.
    `Dataset`, Polars or Arrow directly.
 3. Is the backend the cost? SVG writes every element; `png`/`wgpu` batch instead.
 4. Is a statistical mark rescaling every panel? Facet panels re-run the statistic;
-   `parallel` helps when the panels are independent.
+   `with_threads(0)` helps when the panels are independent.

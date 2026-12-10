@@ -1,7 +1,6 @@
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
 use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
-use crate::core::utils::IntoParallelizable;
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::Mark;
@@ -9,9 +8,6 @@ use crate::scale::Scale;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 impl<T: Mark> Chart<T> {
     /// Prepares data for area charts by performing stacking and imputation.
@@ -122,69 +118,66 @@ impl<T: Mark> Chart<T> {
             x_ticks_str.len()
         };
 
-        let stack_results: Vec<_> = (0..tick_count)
-            .maybe_into_par_iter()
-            .map(|idx| {
-                let mut current_y = 0.0;
-                let mut tick_data = Vec::with_capacity(color_series.len());
+        let stack_results: Vec<_> = crate::par::map_collect_indexed(tick_count, |idx| {
+            let mut current_y = 0.0;
+            let mut tick_data = Vec::with_capacity(color_series.len());
 
-                let (x_key, out_f, out_s) = if is_continuous {
-                    let v = x_ticks_num[idx];
-                    (v.to_bits(), Some(v), None)
-                } else {
-                    let s = &x_ticks_str[idx];
-                    let mut hasher = DefaultHasher::new();
-                    s.hash(&mut hasher);
-                    (hasher.finish(), None, Some(s.clone()))
-                };
+            let (x_key, out_f, out_s) = if is_continuous {
+                let v = x_ticks_num[idx];
+                (v.to_bits(), Some(v), None)
+            } else {
+                let s = &x_ticks_str[idx];
+                let mut hasher = DefaultHasher::new();
+                s.hash(&mut hasher);
+                (hasher.finish(), None, Some(s.clone()))
+            };
 
-                let series_values = grid.get(&x_key).unwrap();
-                let total: f64 = color_series
-                    .iter()
-                    .map(|c| series_values.get(c).copied().unwrap_or(0.0))
-                    .sum();
-                let offset = if matches!(mode, StackMode::Center) {
-                    -total / 2.0
-                } else {
-                    0.0
-                };
+            let series_values = grid.get(&x_key).unwrap();
+            let total: f64 = color_series
+                .iter()
+                .map(|c| series_values.get(c).copied().unwrap_or(0.0))
+                .sum();
+            let offset = if matches!(mode, StackMode::Center) {
+                -total / 2.0
+            } else {
+                0.0
+            };
 
-                for c_name in &color_series {
-                    let maybe_val = series_values.get(c_name).copied();
+            for c_name in &color_series {
+                let maybe_val = series_values.get(c_name).copied();
 
-                    // In Overlay mode (None), skip missing series to prevent visual gaps
-                    if matches!(mode, StackMode::None) && maybe_val.is_none() {
-                        continue;
-                    }
-
-                    let val = maybe_val.unwrap_or(0.0);
-
-                    let (y0, y1) = match mode {
-                        StackMode::None => (val, val),
-                        StackMode::Stacked => (current_y, current_y + val),
-                        StackMode::Normalize => {
-                            if total != 0.0 {
-                                (current_y / total, (current_y + val) / total)
-                            } else {
-                                (0.0, 0.0)
-                            }
-                        }
-                        StackMode::Center => (current_y + offset, current_y + val + offset),
-                        // Mirror: symmetric band around zero, independent per series.
-                        StackMode::Mirror => (-val / 2.0, val / 2.0),
-                    };
-
-                    tick_data.push((out_f, out_s.clone(), c_name.clone(), y0, y1));
-                    if matches!(
-                        mode,
-                        StackMode::Stacked | StackMode::Normalize | StackMode::Center
-                    ) {
-                        current_y += val;
-                    }
+                // In Overlay mode (None), skip missing series to prevent visual gaps
+                if matches!(mode, StackMode::None) && maybe_val.is_none() {
+                    continue;
                 }
-                tick_data
-            })
-            .collect();
+
+                let val = maybe_val.unwrap_or(0.0);
+
+                let (y0, y1) = match mode {
+                    StackMode::None => (val, val),
+                    StackMode::Stacked => (current_y, current_y + val),
+                    StackMode::Normalize => {
+                        if total != 0.0 {
+                            (current_y / total, (current_y + val) / total)
+                        } else {
+                            (0.0, 0.0)
+                        }
+                    }
+                    StackMode::Center => (current_y + offset, current_y + val + offset),
+                    // Mirror: symmetric band around zero, independent per series.
+                    StackMode::Mirror => (-val / 2.0, val / 2.0),
+                };
+
+                tick_data.push((out_f, out_s.clone(), c_name.clone(), y0, y1));
+                if matches!(
+                    mode,
+                    StackMode::Stacked | StackMode::Normalize | StackMode::Center
+                ) {
+                    current_y += val;
+                }
+            }
+            tick_data
+        });
 
         // --- STEP 5: Reconstruction & Physical Type Restoration ---
         let mut final_x_f = Vec::new();

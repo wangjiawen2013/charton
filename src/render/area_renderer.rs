@@ -11,14 +11,10 @@ use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, PathConfig, PathTopology, RenderBackend};
 use crate::core::semantic::{Group, Role};
-use crate::core::utils::Parallelizable;
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::area::MarkArea;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 impl MarkRenderer for Chart<MarkArea> {
     fn render_marks(
@@ -115,10 +111,8 @@ impl MarkRenderer for Chart<MarkArea> {
             .map(|c| c.field.as_str());
         let grouped_data = ds.group_by(color_field);
 
-        let area_render_data: Vec<_> = grouped_data
-            .groups
-            .maybe_par_iter()
-            .filter_map(|(group_key, row_indices)| {
+        let area_render_data: Vec<_> =
+            crate::par::filter_map_collect(&(grouped_data.groups), |(group_key, row_indices)| {
                 if row_indices.is_empty() {
                     return None;
                 }
@@ -205,8 +199,7 @@ impl MarkRenderer for Chart<MarkArea> {
                     .collect();
 
                 Some((group_key.clone(), segments, group_color))
-            })
-            .collect();
+            });
 
         // --- STEP 5: Final Dispatch to Backend ---
         for (group_key, segments, group_color) in area_render_data {

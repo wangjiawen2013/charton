@@ -41,6 +41,11 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
             lc.y_label = other_lc.y_label;
         }
 
+        // Left side owns the thread budget; an unset left inherits the right.
+        if lc.threads.is_none() {
+            lc.threads = other_lc.threads;
+        }
+
         lc
     }
 
@@ -503,6 +508,8 @@ where
     /// # Returns
     /// A new [LayeredChart] instance with the input chart as its first layer
     fn from(val: Chart<T>) -> Self {
-        LayeredChart::new().add_layer(val)
+        let mut lc = LayeredChart::new();
+        lc.threads = val.threads;
+        lc.add_layer(val)
     }
 }

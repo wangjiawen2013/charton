@@ -2,13 +2,9 @@ use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{LineConfig, MarkRenderer, RenderBackend};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::rule::MarkRule;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 // ============================================================================
 // MARK RENDERING (Rule Implementation)
@@ -78,9 +74,8 @@ impl MarkRenderer for Chart<MarkRule> {
         let is_flipped = context.coord.is_flipped();
 
         // --- STEP 3: PARALLEL GEOMETRY PROJECTION ---
-        let render_configs: Vec<LineConfig> = (0..row_count)
-            .maybe_into_par_iter()
-            .filter_map(|i| {
+        let render_configs: Vec<LineConfig> =
+            crate::par::filter_map_collect_indexed(row_count, |i| {
                 let x_n = x_norms[i]?;
                 let yn1 = y1_norms[i]?;
                 let yn2 = y2_norms.as_ref().and_then(|ns| ns[i]).unwrap_or(1.0);
@@ -115,8 +110,7 @@ impl MarkRenderer for Chart<MarkRule> {
                     opacity: mark_config.opacity as Precision,
                     dash: vec![],
                 })
-            })
-            .collect();
+            });
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Lines are drawn in original data order to maintain deterministic Z-indexing.

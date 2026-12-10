@@ -32,6 +32,7 @@ impl MarkRenderer for Chart<MarkDensity> {
             encoding: self.encoding.clone(),
             mark: Some(area),
             source_data: None,
+            threads: self.threads,
         };
 
         as_area.render_marks(backend, context)

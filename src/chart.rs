@@ -61,6 +61,12 @@ pub struct Chart<T: Mark = NoMark> {
     /// so a stat never mixes data across panels. It is `None` for charts that
     /// have no statistical transform (or that were built directly as a subset).
     pub(crate) source_data: Option<Dataset>,
+
+    /// How many workers this chart's computation may use.
+    ///
+    /// `None` means "not set": the chart inherits the budget of the scope it is
+    /// rendered in, which defaults to a single worker.
+    pub(crate) threads: Option<crate::par::Threads>,
 }
 
 /// Returns `true` when a mark runs a statistical transform whose result must be
@@ -107,6 +113,7 @@ impl Chart<NoMark> {
             encoding: Encoding::new(),
             mark: None,
             source_data: None,
+            threads: None,
         })
     }
 
@@ -119,6 +126,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkPoint::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         // If the user called .encode() before .mark_point(),
@@ -143,6 +151,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkLine::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -159,6 +168,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkBar::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -175,6 +185,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkArea::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -191,6 +202,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkText::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -207,6 +219,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkRule::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -223,6 +236,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkBoxplot::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -250,6 +264,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkViolin::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -278,6 +293,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkContour::new(z)),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -303,6 +319,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkDensity::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -329,6 +346,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkDensity2D::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -345,6 +363,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkHist::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -361,6 +380,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkRect::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -377,6 +397,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkErrorBar::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -406,6 +427,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkPolygon::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -430,6 +452,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkPath::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -446,6 +469,7 @@ impl Chart<NoMark> {
             encoding: self.encoding,
             mark: Some(MarkTick::default()),
             source_data: self.source_data,
+            threads: self.threads,
         };
 
         if !chart.encoding.is_empty() {
@@ -457,6 +481,21 @@ impl Chart<NoMark> {
 }
 
 impl<T: Mark> Chart<T> {
+    /// Sets how many workers this chart's computation may use.
+    ///
+    /// `0` uses every available core, `1` stays serial (the default), and `n`
+    /// uses at most `n`. Data preparation (binning, density, domain scans) runs
+    /// when the chart is first encoded, so call this before `.encode(...)` or
+    /// the first `.mark_*()` to cover it; a later call still governs rendering.
+    ///
+    /// ```rust,ignore
+    /// Chart::build(ds)?.with_threads(0).mark_point()?.encode(...)?.save("out.svg")?;
+    /// ```
+    pub const fn with_threads(mut self, n: usize) -> Self {
+        self.threads = Some(crate::par::Threads::from_count(n));
+        self
+    }
+
     /// Apply encoding mappings to the chart.
     ///
     /// This method defines how data fields map to visual properties (channels).
@@ -511,6 +550,9 @@ impl<T: Mark> Chart<T> {
     /// 5. **Final Resolution**: Resolves types for newly generated/transformed columns.
     /// 6. **Visual Refinement**: Applies final aesthetic defaults (zero-baselines, padding).
     pub(crate) fn validate_and_transform(mut self) -> Result<Self, ChartonError> {
+        // The chart's worker budget covers the whole preparation phase.
+        let _par = crate::par::enter_scope(self.threads);
+
         // --- Step 1: Mark Identification ---
         let mark_type = self
             .mark
@@ -1366,6 +1408,7 @@ where
             encoding: self.encoding.clone(),
             mark: self.mark.clone(),
             source_data: None,
+            threads: self.threads,
         };
 
         // Re-apply the mark-implied statistic on the panel subset. The resolved

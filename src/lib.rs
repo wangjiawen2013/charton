@@ -39,6 +39,7 @@ pub mod encode;
 pub mod error;
 pub mod facets;
 pub mod mark;
+pub(crate) mod par;
 pub mod position;
 pub mod render;
 pub mod scale;

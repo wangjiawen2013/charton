@@ -19,13 +19,10 @@ categories = ["visualization", "science", "graphics", "wasm"]
 
 # Features documented on docs.rs (wgpu is omitted).
 [package.metadata.docs.rs]
-features = ["png", "pdf", "geo", "arrow", "parallel", "spec", "terminal"]
+features = ["png", "pdf", "geo", "arrow", "spec", "terminal"]
 
 [features]
 default = []
-
-# Multi-threaded data processing (Rayon).
-parallel = ["dep:rayon"]
 
 # PDF export.
 pdf = ["dep:krilla", "dep:ab_glyph", "dep:fontdb"]
@@ -54,7 +51,6 @@ arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-select"]
 time = { version = "0.3", features = ["macros", "formatting"] }
 
 # --- Optional Dependencies ---
-rayon = { version = "1.11", optional = true }
 krilla = { version = "0.8", optional = true, default-features = false }
 tiny-skia = { version = "0.12", optional = true }
 ab_glyph = { version = "0.2", optional = true }

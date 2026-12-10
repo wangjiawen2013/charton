@@ -11,13 +11,9 @@ use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, PathConfig, PathTopology, RenderBackend};
 use crate::core::semantic::{Group, Role};
-use crate::core::utils::Parallelizable;
 use crate::error::ChartonError;
 use crate::mark::line::MarkLine;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 /// Interpolation methods for line paths
 #[derive(Debug, Clone, Default)]
@@ -118,10 +114,9 @@ impl MarkRenderer for Chart<MarkLine> {
         let grouped_indices = ds.group_by(group_field.map(|s| s.as_str()));
 
         // --- STEP 3: PARALLEL PATH CALCULATION ---
-        let line_render_data: Vec<_> = grouped_indices
-            .groups
-            .maybe_par_iter()
-            .filter_map(|(group_key, row_indices)| {
+        let line_render_data: Vec<_> = crate::par::filter_map_collect(
+            &(grouped_indices.groups),
+            |(group_key, row_indices)| {
                 let first_idx = *row_indices.first()?;
 
                 // 3.1 Split into contiguous segments at missing x/y values. A
@@ -195,8 +190,8 @@ impl MarkRenderer for Chart<MarkLine> {
                     .collect();
 
                 Some((group_key.clone(), segments, final_color))
-            })
-            .collect();
+            },
+        );
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Lines are drawn in sequence to respect the Z-order established by grouping.

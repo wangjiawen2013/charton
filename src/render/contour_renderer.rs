@@ -32,6 +32,7 @@ impl MarkRenderer for Chart<MarkContour> {
             encoding: self.encoding.clone(),
             mark: Some(path),
             source_data: None,
+            threads: self.threads,
         };
 
         as_path.render_marks(backend, context)

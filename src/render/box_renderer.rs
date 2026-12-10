@@ -1,15 +1,11 @@
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{CircleConfig, LineConfig, MarkRenderer, RectConfig, RenderBackend};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::boxplot::MarkBoxplot;
 use crate::position::Position;
 use crate::visual::color::SingleColor;
 use crate::{Precision, TEMP_SUFFIX};
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 impl MarkRenderer for Chart<MarkBoxplot> {
     /// Renders Boxplots using high-performance parallel geometry generation.
@@ -79,9 +75,8 @@ impl MarkRenderer for Chart<MarkBoxplot> {
         let x_col = df_source.column(&x_enc.field)?;
         let boundary_tag = format!("{}_boundary", TEMP_SUFFIX);
 
-        let box_elements: Vec<BoxElement> = (0..row_count)
-            .maybe_into_par_iter()
-            .filter_map(|i| {
+        let box_elements: Vec<BoxElement> =
+            crate::par::filter_map_collect_indexed(row_count, |i| {
                 // 1. Ghost/Boundary Check
                 let x_val = x_col.get(i).to_string()?;
                 if x_val == boundary_tag {
@@ -196,8 +191,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                     median_line: [m1x, m1y, m2x, m2y],
                     outliers: outlier_circles,
                 })
-            })
-            .collect();
+            });
 
         // --- STEP 4: SEQUENTIAL RENDERING ---
         // Backend draw calls are executed on the main thread.
