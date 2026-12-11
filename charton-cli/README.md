@@ -9,8 +9,9 @@ shell-agnostic: one static binary meant to behave the same in any shell —
 Bash, PowerShell and Nushell are the ones tested so far — or to be driven by an
 AI agent. It reads CSV, TSV, JSON or GeoJSON from a file or stdin, and draws
 the table, or writes the same JSON chart document (a Vega-Lite v5 subset) that
-the library and the MCP server use. One binary: a subcommand per mark, plus five
-for everything else.
+the library and the MCP server use. One binary does it all: a subcommand per
+mark, and five more — `recipe`, `render`, `validate`, `schema` and `mcp` — for
+everything that is not a mark.
 
 ```text
 charton point     a table and a few flags (line, bar, hist, violin, … are siblings)
@@ -19,11 +20,6 @@ charton render    a chart document
 charton validate  check a document before you draw
 charton schema    the document format, for editors and agents
 charton mcp       the same operations over the Model Context Protocol
-```
-
-```sh
-charton point assets/data.csv -x a -y b -c group # drawn where you are looking
-charton line assets/data.csv -x date -y value -o trend.svg
 ```
 
 <p align="center">
