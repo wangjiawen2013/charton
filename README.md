@@ -211,7 +211,7 @@ Chart::build(ds)? // Equivalent to chart!(ds)?
     .save("scatter.svg")?;
 ```
 
-**Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported. The standard macro covers Polars 0.53 and later; the legacy macro covers 0.44 – 0.52.
+**Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported.
 
 | Polars Version           | Macro to Use               | Status            |
 |:-------------------------|:---------------------------|:------------------|
