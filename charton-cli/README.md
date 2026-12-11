@@ -31,12 +31,6 @@ charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
   --title 'charton - bubble scatter in your terminal'
 ```
 
-One line reads the table, infers the column types, builds the chart, and draws it
-in the terminal. The recording shows the sharp bitmap that the Kitty, iTerm2 or
-Sixel image protocol carries; name one with `--inline kitty` (or set
-`CHARTON_INLINE_STYLE`) in a terminal that implements it — see
-[Inline rendering](#inline-rendering).
-
 ---
 
 ## Install
