@@ -94,14 +94,7 @@ explicit: the first level is a one-liner, the last levels ask you to know the
 pieces — but the vocabulary never grows, and a brand-new chart type needs no
 release.
 
-```sh
-charton line assets/data.csv -x t -y v --emit-spec chart.json
-$EDITOR chart.json          # change anything, or keep the flags as they are
-charton render chart.json -o chart.svg
-```
-
-Most charts are Level 1. Levels 2–4 exist so that "not a built-in chart type"
-never means "not possible".
+Most charts are Level 1.
 
 ---
 
@@ -142,14 +135,6 @@ charton bar assets/data.csv -x group -y score -o chart.png
 # Or return the image to the pipeline
 charton point assets/data.csv -x a -y b --raw | head -n 3
 charton point assets/data.csv -x a -y b --raw --png | gzip > chart.png.gz
-```
-
-Everything else is optional:
-
-```sh
-# Colour / group, stack, aggregate
-charton bar assets/sales.csv -x region -y revenue -c quarter --stack stacked
-charton bar assets/sales.csv -x region -y revenue --aggregate mean
 ```
 
 Every chart type has its one-liner in [Recipes by chart type](#recipes-by-chart-type)
@@ -344,20 +329,6 @@ channel: `--cell-padding` on `point`, `--y2` on `line`, `--interpolation` on
 of marks is the document dialect's, so the subcommand and `"mark"`/
 `"charton": {"mark": …}` are the same word.
 
-### Why the vocabulary stops here
-
-The subcommands are Marks, and the two ways to combine them are `--layer` and
-`--transform` — Levels 2 and 3. There is deliberately no command for a chart
-*type*: a candlestick, a ridgeline or a raincloud is a composition of marks and
-transforms, and naming it would make the command table grow forever while the
-engine stayed the same. What the flags do cover is everything a reader cannot
-guess from a document: polar coordinates, a GeoJSON map, stacking, aggregation,
-bin counts, small multiples, axis bounds and scale types, axis titles and
-formats, legends and grids, per-mark styling, and the light/dark theme.
-
-A chart that needs one of those is still a document — `--emit-spec` prints the
-one you drew, and `render` draws the one you edited.
-
 ---
 
 ## Level 2 — Compose marks (`--layer`)
@@ -517,10 +488,6 @@ so a shared `--layer point` sees the same `rank` column. A layer record that
 states its own `transforms` rewrites the table for that layer only — which is how
 a violin's outline and its box read different tables from one document.
 
-Because a transform is a record and a layer is a record, the same pieces recombine
-into new charts, and nothing has to be added to the CLI when the next one comes
-along. A chart type the command does not name is a composition, not a release.
-
 ---
 
 ## Recipes — the same pieces, named
@@ -549,9 +516,7 @@ charton render bump.json -o bump.svg
 
 The catalogue is deliberately short and closed: `dumbbell`, `candlestick`,
 `range`, `lollipop`, `slope`, `ecdf`, `bump`, `ridgeline`, `violin-box`,
-`raincloud`. A chart that is not there is a composition of Levels 2–4 — writing
-the recipe is adding a row to the table, not a new code path, and the document it
-expands to is one you could have written yourself.
+`raincloud`.
 
 ---
 
@@ -605,8 +570,8 @@ cat assets/sales.csv | charton point - --x region --y revenue --emit-spec chart.
 cat assets/sales.csv | charton render chart.json -o b.svg
 ```
 
-`--force` applies to both the emitted document and the image. An editor that
-reads JSON Schema gets completion and inline errors from `charton schema`.
+An editor that reads JSON Schema gets completion and inline errors from
+`charton schema`.
 
 ---
 
@@ -732,15 +697,6 @@ error: invalid value 'wobble' for '--stack <VALUE>'
 ---
 
 ## Commands
-
-| Command | What it takes | What it does |
-|---|---|---|
-| `<mark>` (17 of them) | a table (`INPUT`, or stdin) | builds a document from flags, renders it |
-| `recipe <name>` | a table and the columns named by its flags | expands a named chart's template, renders it |
-| `render` | a document (`SPEC`, or `-` for stdin) | validates it, renders it |
-| `validate` | a document (+ optional `--data`) | reports every problem, draws nothing |
-| `schema` | — | prints the JSON Schema of this build |
-| `mcp` | — | serves the same operations to an agent over stdio |
 
 A mark command and `render` share one build path — flags become a document, and a
 document is validated and lowered the same way — so `--emit-spec` is not a
@@ -929,17 +885,6 @@ An existing file is kept unless `--force` is given (exit 2, with the path
 named). The same rule covers `--emit-spec`. `--raw --inline` and
 `--inline --emit-spec -` are contradictions and are refused with the reason.
 
-```sh
-# a report-sized chart
-charton point assets/data.csv -x a -y b --width 1200 --height 800 -o wide.svg
-
-# a high-density PNG for a slide
-charton point assets/data.csv -x a -y b --scale 2 -o slide.png
-
-# smaller text when the labels collide
-charton bar assets/data.csv -x group -y score --font-scale 1 -o tight.svg
-```
-
 ### Inline rendering
 
 ```sh
@@ -983,18 +928,6 @@ never changes the structure of a chart.
 | `light` | Light background, dark text, the light series palette | A chart for a white page, a slide, or a light terminal |
 | `dark` | Dark background, light text, the dark series palette | A chart for a dark page, a dark slide, or a dark terminal |
 
-```sh
-# explicitly: a dark chart for a dark slide
-charton line assets/data.csv -x date -y value --theme dark -o dark.svg
-
-# the same rows, the light preset, saved for a white report
-charton line assets/data.csv -x date -y value --theme light -o light.svg
-
-# auto: the terminal's own background when drawn, COLORFGBG when saved
-charton line assets/data.csv -x date -y value --inline
-charton line assets/data.csv -x date -y value -o auto.svg
-```
-
 The precedence is `--theme` > the document's own `theme` > `auto`. The flag is a
 choice for that command, so `--emit-spec` does not store it; when the chart
 itself should carry the choice, name the theme in the document.
@@ -1015,8 +948,7 @@ drawing inline it assumes dark when the terminal says nothing.
 
 ## Environment variables
 
-Two variables; everything else is a flag. There is no config file to read, so a
-shell alias is how a default persists.
+Two variables; everything else is a flag. There is no config file to read.
 
 | Variable | Effect |
 |---|---|
@@ -1067,9 +999,7 @@ A per-command flag still wins: `chart … --width 800` uses 800.
 
 A Nushell pipeline is a table, and `to json` turns it into the JSON array a mark
 command reads from `-` — one step, then the same binary and the same flags as
-any other shell. Use
-`to json` rather than `to csv`, which writes display strings (`118.2 kB`) that
-read as text and plot as categories.
+any other shell.
 
 ```nu
 ls | select name size | to json | charton bar - -x name -y size
@@ -1121,8 +1051,6 @@ PowerShell: redirection rewrites the bytes into UTF-16.
 
 | Symptom | Try |
 |---|---|
-| A `chart.svg` appeared instead of a chart in the terminal | stdout is not a TTY (a pipe), or `-o` was given. Run it directly, or add `--inline`. |
-| The chart is missing | `-o` saves the file and draws nothing. Add `--inline` to see it as well. |
 | The chart looks like coloured noise | `--inline halfblock` samples the bitmap per cell. Use `--inline text`, or unset `CHARTON_INLINE_STYLE`. |
 | The chart is garbled or invisible inline | `kitty`, `iterm2` and `sixel` are not supported by every terminal. Use `--inline text`. |
 | The PNG is soft | `--scale 2` (or more) raises the raster density. |
