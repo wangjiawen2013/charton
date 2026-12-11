@@ -114,6 +114,17 @@ Vega-Lite that Charton does not implement. `E_DATA_*` means the document is fine
 and the data is not. See the [command line guide](../getting_started/cli.md) for
 the exit codes.
 
+| Code | Meaning |
+|---|---|
+| `E_JSON_SYNTAX`, `E_SPEC_VERSION` | Not JSON, or a `$schema` this build does not read. |
+| `E_UNKNOWN_FIELD`, `E_UNKNOWN_MARK`, `E_UNKNOWN_CHANNEL`, `E_UNKNOWN_AGGREGATE`, `E_UNKNOWN_SCALE`, `E_UNKNOWN_OPERATOR` | A name that does not exist; `expected` lists the candidates. |
+| `E_MISSING_FIELD`, `E_MARK_SOURCE`, `E_TYPE_MISMATCH` | A required key is absent, two marks compete, or a value has the wrong JSON type. |
+| `E_MARK_CHANNEL` | A mark is paired with a channel it cannot draw. |
+| `E_UNSUPPORTED_FIELD`, `E_UNSUPPORTED_EXPRESSION` | Valid Vega-Lite (or a request for code) that Charton deliberately does not do. |
+| `E_DATA_SOURCE`, `E_DATA_FIELD`, `E_DATA_TYPE`, `E_DATA_SHAPE` | `--data` found a missing file, unknown column, unusable type, or rows the mark would misrepresent. |
+| `E_NAME_CLASH` | A transform output would overwrite an existing column. |
+| `E_INTERNAL` | A bug in Charton. Every occurrence gets a new check and a test. |
+
 ## Versioning
 
 `$schema` is a version gate, not a download: it names the version this build

@@ -137,191 +137,50 @@ charton point assets/data.csv -x a -y b --raw | head -n 3
 charton point assets/data.csv -x a -y b --raw --png | gzip > chart.png.gz
 ```
 
-Every chart type has its one-liner in [Recipes by chart type](#recipes-by-chart-type)
-below — atoms, contour, polar, facets, maps.
+Everything else is optional:
+
+```sh
+# Colour / group, stack, aggregate
+charton bar assets/sales.csv -x region -y revenue -c quarter --stack stacked
+charton bar assets/sales.csv -x region -y revenue --aggregate mean
+
+# Points and lines: a beeswarm, one line per group, an area
+charton point assets/data.csv -x group -y score --layout beeswarm
+charton line assets/data.csv -x t -y v -c group
+charton area assets/data.csv -x t -y v -c group
+
+# Atoms: a density curve, a violin, a histogram, a boxplot
+charton density assets/data.csv -x score -c group --opacity 0.5
+charton violin assets/data.csv -x category -y score -c group
+charton hist assets/grid.csv -x x --bins 20
+charton boxplot assets/data.csv -x group -y score
+
+# Ranges: a floating bar, and error bars from the raw rows
+charton bar assets/range.csv -x month -y low --y2 high
+charton errorbar assets/data.csv -x category -y score
+
+# A heatmap (the cell's value is its colour), contour, and a 2-D density
+charton rect assets/grid.csv -x x -y y -c z
+charton contour assets/grid.csv -x x -y y --z z -o contour.svg
+charton density_2d assets/data.csv -x a -y b -o density_2d.svg
+
+# Polar: pie / donut (omit -x so y is the slice size), rose (x is the angle)
+charton bar assets/data.csv -y amount -c category --coord polar --inner-radius 0.5
+charton bar assets/data.csv -x category -y amount --coord polar
+
+# Facets, a map, and labels next to points
+charton point assets/data.csv -x a -y b --facet-wrap group
+charton polygon assets/world.geojson --coord geo -c POP_EST -o world.png
+charton text assets/data.csv -x a -y b --text category
+```
+
+Run the examples from the `charton-cli/` directory; `assets/` holds the fixture
+tables they read.
 
 `INPUT` is a CSV, TSV, JSON or GeoJSON file; omit it or pass `-` to read stdin.
 A GeoJSON FeatureCollection is the data source for a `polygon` mark under
 `--coord geo`; any other use of it is refused with a hint, not a confusing
 "missing x channel".
-
-### The data used in the examples
-
-Every example reads a small table from `assets/` — the fixture files next to this
-README — so each command can be copy-pasted. Run them from the `charton-cli/`
-directory, or prefix `assets/` with its path; any table with the same column
-names works.
-
-| File | Columns | Used by |
-|---|---|---|
-| `data.csv` | `date,value,group,score,a,b,t,v,category,amount` | most marks |
-| `sales.csv` | `region,quarter,revenue` | grouped and stacked bars, aggregates |
-| `grid.csv` | `x,y,z` | `contour`, `hist`, `rect` |
-| `range.csv` | `month,low,high` | ranges: floating bars, rules, error bars |
-| `world.geojson` | GeoJSON FeatureCollection with country properties | `polygon --coord geo` |
-| `dumbbell.csv` | `country,y2011,y2021` | the dumbbell recipe (Level 2), `fold` (Level 3) |
-| `slope.csv` | `country,period,rate` | the slope recipe |
-| `lollipop.csv` | `language,share` | the lollipop recipe |
-| `ohlc.csv` | `date,open,high,low,close,direction` | the candlestick recipe |
-| `bump.csv` | `year,country,value` | the bump recipe (Level 4) |
-| `points.csv` | `x,y` | the smallest possible table |
-| `demo.csv` | `x,y,size,group` | the demo GIF at the top |
-
-### Recipes by chart type
-
-One line each; `-o` is optional (see [Output](#output)).
-
-#### Relationship
-
-```sh
-# scatter
-charton point assets/data.csv -x a -y b
-
-# bubble: size is a column, like x and y
-charton point assets/data.csv -x a -y b --size score
-
-# one colour per group, with a legend
-charton point assets/data.csv -x a -y b -c group
-
-# beeswarm: the same points, pushed apart so they do not overlap
-charton point assets/data.csv -x group -y score --layout beeswarm
-```
-
-#### Trend over an ordered axis
-
-```sh
-charton line assets/data.csv -x date -y value
-charton line assets/data.csv -x t -y v -c group # one line per group
-charton area assets/data.csv -x t -y v -c group
-charton tick assets/data.csv -x t -y v # a strip of ticks
-```
-
-#### Magnitude and composition
-
-```sh
-charton bar assets/sales.csv -x region -y revenue
-charton bar assets/sales.csv -x region -y revenue -c quarter --stack stacked
-charton bar assets/sales.csv -x region -y revenue -c quarter --stack normalize
-charton bar assets/sales.csv -x region -y revenue --aggregate mean
-```
-
-`bar` and `area` sum the rows of each `(x, colour)` cell — Charton's mark
-semantics. The document never infers that on its own, so the command writes
-`"aggregate": "sum"` into the document it emits. `--aggregate` asks for another
-operator, and `--stack` says how the colour dimension is combined.
-
-#### Distribution
-
-```sh
-charton hist assets/data.csv -x score --bins 10
-charton density assets/data.csv -x score -c group # KDE curve per group
-charton boxplot assets/data.csv -x group -y score
-charton violin assets/data.csv -x category -y score
-```
-
-`hist`, `density`, `boxplot` and `violin` compute their own statistic: `hist`
-and `density` need only `-x`, `boxplot` and `violin` take a category on x and
-the value on y. Omit `-x` on a `violin` for a single distribution.
-
-#### Ranges
-
-```sh
-# a floating bar from low to high for each month
-charton bar assets/range.csv -x month -y low --y2 high
-
-# the same span as a rule
-charton rule assets/range.csv -x month -y low --y2 high
-
-# error bars: two bounds given per row
-charton errorbar assets/range.csv -x month -y low --y2 high
-
-# error bars: the bounds computed from the raw rows (mean and spread per category)
-charton errorbar assets/data.csv -x category -y score
-```
-
-#### Grids and surfaces
-
-```sh
-# heatmap: the cell's value is its colour
-charton rect assets/grid.csv -x x -y y -c z
-
-# iso-lines of a scalar grid
-charton contour assets/grid.csv -x x -y y --z z
-
-# 2-D density of x/y points, drawn as a grid of cells
-charton density_2d assets/data.csv -x a -y b
-```
-
-`contour` requires `--z`: the CLI contours a scalar grid. A 2-D density is its
-own mark (`density_2d`), so it stays a one-liner rather than a second meaning
-for the same flag.
-
-#### Part to whole, and polar coordinates
-
-```sh
-# pie: omit -x, so -y is the slice size and -c names the slices
-charton bar assets/data.csv -y amount -c category --coord polar
-
-# donut: the same chart with the centre open
-charton bar assets/data.csv -y amount -c category --coord polar --inner-radius 0.5
-
-# rose: -x is the angle, -y the radius
-charton bar assets/data.csv -x category -y amount --coord polar
-```
-
-#### Small multiples
-
-```sh
-charton point assets/data.csv -x a -y b --facet-wrap group
-charton point assets/data.csv -x a -y b --facet-wrap group --facet-columns 2
-```
-
-#### Maps
-
-```sh
-charton polygon assets/world.geojson --coord geo -c POP_EST
-```
-
-The geometry comes from the GeoJSON file named by the positional input (or by
-`--geojson`), so there is no `-x`/`-y`; `-c` chooses the fill colour from a
-property column. `polygon` under `--coord geo` is the whole spell for a
-choropleth.
-
-#### Labels and paths
-
-```sh
-# write a column next to each point
-charton text assets/data.csv -x a -y b --text category
-
-# connect rows in file order, one path per group
-charton path assets/data.csv -x t -y v --path-group group
-
-# the same rows, closed and filled
-charton polygon assets/data.csv -x a -y b --path-group category
-```
-
-### Marks
-
-| Mark | Needs | Notes |
-|---|---|---|
-| `point` | `x`, `y` | `--size`/`--shape` add channels; `--layout beeswarm` pushes overlapping symbols apart. |
-| `line` | `x`, `y` | One line per `--color`, or per `--path-group`. |
-| `area` | `x`, `y` | `--y2` fills the band between `y` and `y2`. |
-| `bar` | `x`, `y` | `x` must be categorical. `--stack`, `--aggregate`; `--y2` for a floating bar. |
-| `rect` | `x`, `y`, `color` | A heatmap cell. |
-| `rule` | `x`, `y` | `--y2` for a span. |
-| `tick` | `x`, `y` | A short mark per row, for dense strips. |
-| `text` | `x`, `y`, `text` | `--text` is the label column. |
-| `boxplot` | `x`, `y` | Five-number summary with Tukey outliers. |
-| `errorbar` | `x`, `y` | `--y2` gives the two bounds per row. Without it the mark summarises each `x` group into mean ± std. |
-| `hist` | `x` | `--bins` sets the bin count; y is the count. |
-| `density` | `x` | A KDE curve; `-c` draws one per group. |
-| `density_2d` | `x`, `y` | A joint density on a grid of cells; `--grid-size` sets the grid. |
-| `contour` | `x`, `y`, `z` | Iso-lines of a scalar grid (`--z`); `--levels` sets how many. |
-| `violin` | `y` | `x` adds the category axis; `-c` groups. |
-| `path` | `x`, `y`, `path-group` | Rows in file order, one open path per group. |
-| `polygon` | `x`, `y`, `path-group` | The same rows, closed and filled. |
-| `polygon` + `--coord geo` | the GeoJSON input | The geometry comes from the file; only `-c` is set. |
 
 Anything the mark cannot render is an error rather than a silently dropped
 channel: `--cell-padding` on `point`, `--y2` on `line`, `--interpolation` on
@@ -357,22 +216,8 @@ short spelling above (`"y": "y2011"`) is expanded to
 inherits only the channels its mark can draw, which is why the points in the
 dumbbell do not inherit the rule's `y2`.
 
-The document equivalent is a `layer` list, and the primary mark becomes its
-first element:
-
-```json
-{
-  "data": { "url": "assets/dumbbell.csv" },
-  "encoding": { "x": { "field": "country" } },
-  "charton": { "flip": true },
-  "layer": [
-    { "mark": "rule", "encoding": { "y": { "field": "y2011" },
-                                    "y2": { "field": "y2021" } } },
-    { "mark": "point", "encoding": { "y": { "field": "y2011" } } },
-    { "mark": "point", "encoding": { "y": { "field": "y2021" } } }
-  ]
-}
-```
+The document equivalent is a `layer` list whose first element is the primary
+mark.
 
 Other one-liners at this level:
 
@@ -532,27 +377,8 @@ charton render chart.json                     # inline in a terminal
 charton render - -o report.svg < chart.json   # a document from stdin
 ```
 
-| Key | Meaning |
-|---|---|
-| `data` | `values` (inline rows) or `url` (a local path, or `-` for stdin). |
-| `mark` | A Vega-Lite mark (`"bar"`, `{"type": "line", "color": "red"}`), or `charton.mark` for a Charton mark (`"violin"`, `"density_2d"`, …). Exactly one of the two. |
-| `encoding` | One object per channel — `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup` — each with `field` plus optional `aggregate`, `bin`, `stack`, `scale`, `title`, `type`. |
-| `charton` | Charton's own namespace: `mark`, `z`, `coord`, `innerRadius`, `startAngle`, `endAngle`, `flip`, `facetStrategy`, and `params` (mark-specific knobs such as `gridSize`, `levels`, `bandwidth`). |
-| `transform` | Row operations, applied in order before the mark: Vega-Lite's `filter`, `fold`, `aggregate`, `bin`, `window`, plus Charton's `density`, `density-2d`, `contour`, `band`, `quantile-box`. |
-| `layer` | Several marks on one set of axes. Each layer inherits and overrides. |
-| `facet` | `field` (wrap, with `columns`) or `row` + `column` (grid). |
-| `config` | Chart-wide appearance: background, palette, colour map, legend, grid, tick count, label angle, margins. |
-| `title`, `description`, `theme` | Text and a built-in colour scheme. |
-
-A document names its rows one of three ways: inline `values`; a local `url`
-path, resolved against the document's directory first and the working directory
-second (a URL with a scheme is refused); or `url: "-"`, which is stdin — the
-same spelling a mark command uses. A `.geojson` path (or a `.json` FeatureCollection) is
-geometry for a `polygon` mark under `charton.coord: geo`.
-
-A document is data, not a program: no expressions, no closures, no file or
-network access from inside it. Reading data is the entry point's job, so the
-engine only ever sees a normalised table.
+Every key — `data`, `mark`, `encoding`, `charton`, `transform`, `layer`, `facet`,
+`config` — is in [Writing a chart document](../docs/src/spec/index.md).
 
 A mark command's `--emit-spec` writes the chart you just drew as a document:
 
@@ -732,18 +558,8 @@ the report is the product and goes to stdout:
 Every problem carries a stable `code`, a JSON Pointer `at` into the document, a
 sentence, and usually a `hint`. Exit code 4 means "the document has problems",
 which is a normal linter outcome, not a crash. `--data` adds the second tier:
-field names, value types and row-shape checks.
-
-| Code | Meaning |
-|---|---|
-| `E_JSON_SYNTAX`, `E_SPEC_VERSION` | Not JSON, or a `$schema` this build does not read. |
-| `E_UNKNOWN_FIELD`, `E_UNKNOWN_MARK`, `E_UNKNOWN_CHANNEL`, `E_UNKNOWN_AGGREGATE`, `E_UNKNOWN_SCALE`, `E_UNKNOWN_OPERATOR` | A name that does not exist; `expected` lists the candidates. |
-| `E_MISSING_FIELD`, `E_MARK_SOURCE`, `E_TYPE_MISMATCH` | A required key is absent, two marks compete, or a value has the wrong JSON type. |
-| `E_MARK_CHANNEL` | A mark is paired with a channel it cannot draw. |
-| `E_UNSUPPORTED_FIELD`, `E_UNSUPPORTED_EXPRESSION` | Valid Vega-Lite (or a request for code) that Charton deliberately does not do. |
-| `E_DATA_SOURCE`, `E_DATA_FIELD`, `E_DATA_TYPE`, `E_DATA_SHAPE` | `--data` found a missing file, unknown column, unusable type, or rows the mark would misrepresent. |
-| `E_NAME_CLASH` | A transform output would overwrite an existing column. |
-| `E_INTERNAL` | A bug in Charton. Every occurrence gets a new check and a test. |
+field names, value types and row-shape checks. The codes are in [Writing a chart
+document](../docs/src/spec/index.md#when-it-is-wrong).
 
 ### `schema` — the document format, for tools
 
@@ -802,30 +618,17 @@ differs (Claude Code reads `.mcp.json` in the project or its user config).
 | `render_spec` | `spec`, `format?`, `width?`, `height?`, `scale?`, `font_scale?`, `theme?` | SVG as text, or PNG as an image block. Problems replace the chart. |
 | `export_spec` | `spec`, `path`, `overwrite?` | Writes the validated document. Needs `--allow-write`. |
 
-The catalogue is the dialect, not a copy of the CLI: `list_marks` and
-`list_transforms` are generated from the same types the schema and the
-validator read, so a capability that lands in the document is reachable by an
-agent in the same release — and a flag the CLI gains has a document field an
-agent can already write.
-
 `spec` is either the document itself (a JSON object) or a path inside the root
 directory. In the server, every path — including a spec's own `data.url` — is
 resolved against `--root`, not against the document file.
 
-The tools are ordered for how a model actually works: `get_schema`, then
-`profile_data`, then write the document, then `validate_spec` with `data`, then
-`render_spec`, then `export_spec`. `profile_data` defaults to 5 sample rows (max
-50); a PNG comes back as a base64 `image` content block.
-
-Supported revisions: `2024-11-05`, `2025-03-26`, `2025-06-18`. The server
-advertises only the `tools` capability; `ping` and `shutdown` return `{}`;
-notifications get no answer. Tool failures are in band (`isError: true` with a
-text block). JSON-RPC errors are reserved for protocol mistakes (`-32700` parse,
-`-32600` invalid request, `-32601` unknown method/tool, `-32602` bad params).
+`profile_data` defaults to 5 sample rows (max 50); a PNG comes back as a base64
+`image` content block.
 
 Safety: one root, resolved before every check, so `../` and symlinks cannot
 climb out; read-only by default; 64 MiB per input file, 32 MiB per output; no
-code and no network, because a document is data.
+code and no network, because a document is data. Protocol revisions and the two
+error layers are in [Agents (MCP)](../docs/src/getting_started/mcp.md).
 
 ---
 
@@ -841,25 +644,14 @@ code and no network, because a document is data.
 
 A file with any other extension is read by sniffing its first character: `[` is
 a JSON array, `{` is GeoJSON (if the head mentions `FeatureCollection`) or one
-object per line, anything else is comma-separated. That is also exactly how
-stdin is read, so piping a tab-separated table into `-` does not work — save it
-as a `.tsv` and pass the path.
+object per line, anything else is comma-separated. Piping a tab-separated table
+into `-` therefore does not work — save it as a `.tsv` and pass the path.
 
-JSON is the format to pipe another program's table through, because it keeps
-types: Nushell's `to json` writes a filesize as bytes and a date as ISO-8601,
-where `to csv` writes their display strings (`4.0 kB`) and turns a number into
-text. See [Nushell](#nushell).
-
-Empty cells become missing values, not zeros or empty strings: the column's type
-is decided from its non-empty cells, and a mark skips or bridges the hole
-according to its own rule (see
-[Missing Values](../docs/src/concepts/missing_values.md)). Column typing is per
-column, not per cell: one word makes the whole column text, so an `id` column is
-never split into numbers and nulls. Declare a `type` in a document when a column
-must be read as quantitative, nominal, ordinal or temporal.
-
-A document's `data.url` is a path, not a URL, and it resolves against the
-document's directory. Remote URLs are refused; download the file first.
+JSON keeps types, so it is the format to pipe another program's table through:
+Nushell's `to json` writes a filesize as bytes, where `to csv` writes `4.0 kB`
+as text. Empty cells stay missing rather than becoming zero, and a column's type
+comes from its non-empty cells — see
+[Missing Values](../docs/src/concepts/missing_values.md).
 
 ## Output
 
@@ -869,17 +661,9 @@ document's directory. Remote URLs are refused; download the file first.
 | `.png` | CPU-rendered raster image. |
 | `.pdf` | Vector PDF with selectable text. |
 
-Three destinations — the terminal, a file, or stdout — chosen by flags or their
-absence:
-
-- No flag: a terminal draws the chart; a pipe writes `chart.svg`.
-- `-o FILE` saves that file and draws nothing.
-- `--inline [STYLE]` draws the chart in the terminal. It composes with `-o`, so
-  `-o chart.svg --inline` keeps a copy *and* shows it, and it works in a pipe —
-  `--inline > chart.ans` is how the escape codes go into a file.
-- `--raw` writes the chart to stdout instead: SVG, or PNG bytes with `--png`.
-  Use it to feed another program, not merely to redirect to a file; `-o` is the
-  direct way to save. Diagnostics never land on stdout.
+A terminal draws the chart and a pipe writes `chart.svg`; `-o` saves the file
+and draws nothing; `--inline` draws in the terminal and composes with `-o`;
+`--raw` writes to stdout for another program. Diagnostics never land on stdout.
 
 An existing file is kept unless `--force` is given (exit 2, with the path
 named). The same rule covers `--emit-spec`. `--raw --inline` and
@@ -909,42 +693,22 @@ no style, and bare `--inline` draws with `text` when it is unset.
 `kitty`, `iTerm2` and `sixel` hand the terminal a rendered PNG; none of them can
 be detected portably, so they are chosen by name. Colour is 24-bit: labels, axes
 and a mark left at its default colour use the terminal's own foreground, so they
-stay readable on both a light and a dark screen.
-
-The text renderer keeps the chart's aspect ratio, so its margins and tick
-density match the image renderers. One deliberate difference: a character cell
-cannot rotate a glyph, so the y-axis title is written horizontally above the
-plot instead of vertically beside it.
+stay readable on both a light and a dark screen. How the `text` renderer maps a
+primitive to characters is in
+[Rendering Backends](../docs/src/concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
 
 ## Theme
 
-A theme is one preset: the colours of the canvas, axes, grid, text and the
-series palette. Layout, fonts and sizes are untouched, so switching a theme
-never changes the structure of a chart.
+A theme is one preset — the canvas, axes, grid, text and series colours. Layout,
+fonts and sizes never change with it.
 
-| `--theme` | Draws with | When to reach for it |
-|---|---|---|
-| `auto` (default) | The destination decides: inline follows the terminal, a saved file follows `COLORFGBG` | Almost always |
-| `light` | Light background, dark text, the light series palette | A chart for a white page, a slide, or a light terminal |
-| `dark` | Dark background, light text, the dark series palette | A chart for a dark page, a dark slide, or a dark terminal |
+| `--theme` | Draws with |
+|---|---|
+| `auto` (default) | The destination: inline follows the terminal, a saved file assumes light (`COLORFGBG` if set) |
+| `light` | Light background, dark text |
+| `dark` | Dark background, light text |
 
-The precedence is `--theme` > the document's own `theme` > `auto`. The flag is a
-choice for that command, so `--emit-spec` does not store it; when the chart
-itself should carry the choice, name the theme in the document.
-
-```json
-{ "data": { "url": "assets/data.csv" }, "mark": "line", "theme": "dark",
-  "encoding": { "x": { "field": "date" }, "y": { "field": "value" } } }
-```
-
-```sh
-charton render dark.json -o dark.svg                  # dark, no flag needed
-charton render dark.json --theme light -o print.svg   # the flag still wins
-```
-
-`auto` is not a third colour scheme; it reads the destination. Saving a file it
-assumes light, because an image is usually read on its own on a white page;
-drawing inline it assumes dark when the terminal says nothing.
+The flag beats the document's own `theme`, so `--emit-spec` does not store it.
 
 ## Environment variables
 
@@ -984,12 +748,6 @@ A shell alias is how a default persists, without a config file:
 ```sh
 # POSIX shells: a report-sized canvas by default
 chart() { charton "$@" --width 1200 --height 800; }
-chart bar assets/sales.csv -x region -y revenue -o report.svg
-```
-
-```nu
-# Nushell: the same default
-alias chart = charton bar --width 1200 --height 800
 chart bar assets/sales.csv -x region -y revenue -o report.svg
 ```
 
@@ -1037,10 +795,6 @@ done
 # hand the chart to another program instead of writing it first
 charton bar assets/sales.csv -x region -y revenue --raw \
   | rsvg-convert -o bars.png
-
-# PNG bytes are the same idea: stdout is an image stream
-charton bar assets/sales.csv -x region -y revenue --raw --png \
-  | gzip > bars.png.gz
 ```
 
 A mark command never writes a log line to stdout, so `--raw` and `--emit-spec -` are safe
