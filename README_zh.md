@@ -151,20 +151,20 @@ Claude Code 等客户端使用相同的 `mcpServers` 结构。
 
 ### 功能开关
 
-默认构建即可绘制 SVG、读写 JSON 图表文档并接入 GeoJSON；其余后端都是按需开启的 feature：
+默认构建即可绘制 SVG、读写图表文档，其余都按需开启：
 
 ```toml
 [dependencies]
 charton = "0.9"
 ```
 
-| Feature | 增加的依赖与能力 | 什么时候需要 |
-|:--|:--|:--|
-| `png` | CPU 栅格后端（`tiny-skia`）与 `.save("out.png")` | 需要位图：报告、仪表盘或终端显示。 |
-| `pdf` | PDF 后端（`krilla`）、`.save("out.pdf")`、带标签的 PDF | 图表要进印刷品，或要过无障碍检查。 |
-| `wgpu` | GPU 渲染器：`WgpuRenderer`、`render_to_surface` | 接入 winit / Bevy / egui，做实时动画，或在浏览器里通过 Wasm 渲染。 |
-| `arrow` | Apache Arrow `RecordBatch` 数据接入（`from_arrow`、`from_record_batches`） | 数据本身就是 Arrow：Parquet、数据库、Arrow Flight。 |
-| `terminal` | 终端渲染器：字符网格、Kitty、iTerm2、Sixel、半块字符 | 想在终端里就地显示图表；位图协议还需同时开启 `png`。 |
+| Feature | 增加的能力 |
+|:--|:--|
+| `png` | 位图导出（`.png`） |
+| `pdf` | PDF 导出（`.pdf`） |
+| `wgpu` | GPU 渲染 |
+| `arrow` | `RecordBatch` 数据接入 |
+| `terminal` | 终端内联渲染 |
 
 ### 从宏到生产级 API
 

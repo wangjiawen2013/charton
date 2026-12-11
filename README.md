@@ -156,20 +156,20 @@ The quick start above shows the smallest possible chart. The rest of this sectio
 
 ### Feature flags
 
-The default build draws SVG, reads and writes chart documents (JSON) and ingests GeoJSON. Every other backend is an opt-in feature:
+The default build draws SVG and reads and writes chart documents; every other backend is opt-in:
 
 ```toml
 [dependencies]
 charton = "0.9"
 ```
 
-| Feature | Adds | Reach for it when |
-|:--|:--|:--|
-| `png` | The `tiny-skia` CPU raster backend and `.save("out.png")` | You need a bitmap for a report, a dashboard or a terminal. |
-| `pdf` | The `krilla` PDF backend, `.save("out.pdf")`, tagged PDF | The figure has to survive print or a journal's accessibility check. |
-| `wgpu` | The GPU renderer: `WgpuRenderer`, `render_to_surface` | You are integrating with winit, Bevy or egui, animating a live chart, or rendering in a browser through Wasm. |
-| `arrow` | Apache Arrow `RecordBatch` ingestion (`from_arrow`, `from_record_batches`) | Your data already arrives as Arrow: Parquet, a database, Arrow Flight. |
-| `terminal` | The terminal renderers: character grid, Kitty, iTerm2, Sixel, half-blocks | You want the chart drawn inline in a terminal; the bitmap protocols also need `png`. |
+| Feature | Adds |
+|:--|:--|
+| `png` | Bitmap export (`.png`) |
+| `pdf` | PDF export (`.pdf`) |
+| `wgpu` | GPU rendering |
+| `arrow` | `RecordBatch` ingestion |
+| `terminal` | Inline terminal rendering |
 
 ### From macros to production API
 
