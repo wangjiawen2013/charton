@@ -107,38 +107,29 @@ chart!(x, y)?
 
 ### 命令行
 
+一个静态二进制，每个 mark 一个子命令，从文件或 stdin 读取 CSV、TSV、JSON 或
+GeoJSON——安装方式与全部参数见 [CLI README](charton-cli/README.md)。
+
 ```sh
-charton point points.csv --x x --y y -o scatter.svg
-charton point points.csv --x x --y y # 直接在终端里显示
+charton point points.csv --x x --y y -o scatter.svg  # 保存图片
+charton point points.csv --x x --y y                 # 在终端里显示
 ```
-
-单个静态二进制，每个 mark 一个子命令，另有 `recipe`、`render`、`validate`、`schema`
-和 `mcp`；可读取 CSV、TSV、JSON（行数组或 NDJSON）或 GeoJSON 文件或 stdin，不需要
-Rust 工具链、Node 或 Python。在终端里运行就直接显示图表，所用渲染器不需要终端
-支持任何协议：标签就是字符本身，标记用色块和盲文点阵绘制。`-o` 存成文件，
-`--inline` 让图在终端里显示，`--raw` 把图写到 stdout。渲染器可用 `--inline STYLE`
-为单条命令指定，或用 `CHARTON_INLINE_STYLE` 设置机器级默认值：`text`（默认）、
-`kitty`、`iterm2`、`sixel` 或 `halfblock`。标签和默认颜色的标记使用终端自己的
-前景色，因此浅色和深色背景都能看清。
-
-怎么装（Linux x64、Windows x64、Apple Silicon 的预编译二进制，或
-`cargo install charton-cli`）以及全部参数都在 [CLI README](charton-cli/README.md)。
 
 ### Nushell
 
-```nu
-open points.csv | to json | charton point - -x x -y y -o scatter.svg
-open points.csv | to json | charton point - -x x -y y
-```
+同一个二进制直接接在 Nushell 管道里，`to json` 是把表变成 `charton` 能读的数据的
+那一步——详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
 
-同一个二进制，从 Nushell 管道驱动：`to json` 是把 Nushell 表变成 `charton` 能读的
-表的那一步。它保留 shell 自己的类型——filesize 变成字节数、duration 变成纳秒、
-date 变成 ISO-8601——而 `to csv` 写的是它们的显示字符串。第一条命令保存图片，
-第二条直接在终端中显示。详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
+```nu
+open points.csv | to json | charton point - -x x -y y -o scatter.svg  # 保存图片
+open points.csv | to json | charton point - -x x -y y                 # 在终端里显示
+```
 
 ### MCP 服务
 
-在 MCP 客户端里指向服务端允许工作的目录：
+同一个二进制兼作 MCP 服务：把客户端指向一个目录，Agent 就得到八个工具来剖析数据、
+撰写文档、校验并渲染——工具与协议细节见
+[CLI README](charton-cli/README.md#the-mcp-server)。
 
 ```json
 {
@@ -152,10 +143,7 @@ date 变成 ISO-8601——而 `to csv` 写的是它们的显示字符串。第�
 ```
 
 Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
-Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用八个工具
-分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，
-加上 `--allow-write`；工具与协议的完整细节在
-[CLI README](charton-cli/README.md#the-mcp-server) 里。
+Claude Code 等客户端使用相同的 `mcpServers` 结构。
 
 ## Rust 库详解
 

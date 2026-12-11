@@ -109,42 +109,31 @@ The `chart!` macro is the shortest path. For production pipelines, use `Chart::b
 
 ### Command line
 
-```sh
-charton point points.csv --x x --y y -o scatter.svg
-charton point points.csv --x x --y y # drawn where you are looking
-```
-
-A single static binary with a subcommand per mark, plus `recipe`, `render`,
-`validate`, `schema`, and `mcp`.
-It reads CSV, TSV, JSON (an array of rows, or NDJSON) or GeoJSON from a file or
-stdin — no Rust toolchain, Node, or Python. When the output is a terminal, the
-chart is drawn there with a renderer that needs nothing from the terminal:
-labels are real characters, marks are blocks and braille. `-o` writes a
-file, `--inline` draws the chart, and `--raw` writes it to stdout. `--inline STYLE`
-(or `CHARTON_INLINE_STYLE` for a machine-wide default) picks `text`
-(default), `kitty`, `iterm2`, `sixel`, or `halfblock`; labels and default marks
-use the terminal's own foreground, so they read on a light or a dark screen.
-
-How to install it (a prebuilt binary for Linux x64, Windows x64 and Apple Silicon,
-or `cargo install charton-cli`) and the full flag reference are in the
+One static binary, one subcommand per mark, reading CSV, TSV, JSON or GeoJSON
+from a file or stdin — install it and find every flag in the
 [CLI README](charton-cli/README.md).
+
+```sh
+charton point points.csv --x x --y y -o scatter.svg  # save an image
+charton point points.csv --x x --y y                 # draw it in the terminal
+```
 
 ### Nushell
 
-```nu
-open points.csv | to json | charton point - -x x -y y -o scatter.svg
-open points.csv | to json | charton point - -x x -y y
-```
+The same binary inside a Nushell pipeline, where `to json` is the one step that
+turns a table into what `charton` reads — more in
+[Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
 
-The same binary, driven from a Nushell pipeline: `to json` is the one step that
-turns a Nushell table into the table `charton` reads. It keeps the shell's own
-types — a filesize becomes bytes, a duration nanoseconds, a date ISO-8601 — where
-`to csv` writes their display strings. The first command saves an image, the
-second draws it in the terminal. More in [Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
+```nu
+open points.csv | to json | charton point - -x x -y y -o scatter.svg  # save an image
+open points.csv | to json | charton point - -x x -y y                 # draw it in the terminal
+```
 
 ### MCP server
 
-Point your MCP client at the directory the server is allowed to work in:
+The same binary as an MCP server: point your client at a directory and the agent
+gets eight tools to profile, write, validate and render — tool and protocol
+reference in the [CLI README](charton-cli/README.md#the-mcp-server).
 
 ```json
 {
@@ -159,11 +148,7 @@ Point your MCP client at the directory the server is allowed to work in:
 
 Pi reads this entry from `.pi/mcp.json` in the project (or
 `~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
-same `mcpServers` shape. Once connected, the agent has eight tools to profile
-the data, write a chart document, validate it, and render it — without running
-generated code. Add `--allow-write` if it should also save documents. The tool
-and protocol reference is in the [CLI
-README](charton-cli/README.md#the-mcp-server).
+same `mcpServers` shape.
 
 ## The Rust library
 
