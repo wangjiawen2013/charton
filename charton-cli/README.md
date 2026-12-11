@@ -28,16 +28,14 @@ charton mcp       let an AI assistant run these commands for you
 </p>
 
 ```sh
-charton point assets/demo.csv -x x -y y -c group --size size --theme dark \
-  --title 'charton - bubble scatter in your terminal'
+charton point assets/demo.csv -x x -y y -c group --size size --theme dark --title 'charton - bubble scatter in your terminal'
 ```
 
 ---
 
 ## Install
 
-Prebuilt binaries — Linux x64 (static musl), Windows x64, Apple Silicon — need no
-Rust toolchain:
+Prebuilt binaries — Linux x64 (static musl), Windows x64, Apple Silicon:
 
 ```sh
 # Linux / macOS
@@ -50,17 +48,7 @@ irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-c
 ```
 
 Both drop `charton` into `$CARGO_HOME/bin` (`~/.cargo/bin` by default) and wire
-that directory into your shell's `PATH`. Each
-[release](https://github.com/wangjiawen2013/charton/releases) also attaches the
-plain archives with a `.sha256` each:
-
-| Target | Archive |
-|---|---|
-| `x86_64-unknown-linux-musl` | `charton-cli-x86_64-unknown-linux-musl.tar.xz` |
-| `x86_64-pc-windows-msvc` | `charton-cli-x86_64-pc-windows-msvc.zip` |
-| `aarch64-apple-darwin` | `charton-cli-aarch64-apple-darwin.tar.xz` |
-
-Or build it from source; this installs the same binary:
+that directory into your shell's `PATH`. Or build it from source; this installs the same binary:
 
 ```sh
 cargo install charton-cli
@@ -92,10 +80,10 @@ levels, from "just draw my rows" to "a recipe nobody named":
 
 | Level | You use | When you reach for it |
 |---|---|---|
-| 1. Marks | `charton <mark>` and its flags | almost always — start here |
-| 2. Compose | `--layer` (a mark name, or a record) | one mark is not enough |
-| 3. Transform | `--transform` (a record, or `@file`) | no mark computes the numbers you need |
-| 4. Compose + transform | both, on one command | a complete recipe |
+| 1. Marks | `charton point`, `charton hist`, … | almost always — start here |
+| 2. Compose | `--layer` | one mark is not enough |
+| 3. Transform | `--transform` | no mark computes the numbers you need |
+| 4. Compose + transform | `--layer` + `--transform` | a complete recipe |
 
 **Why it is built this way.** Chart *types* are infinite; *marks* and
 *statistics* are finite. So the command exposes exactly Charton's public marks
@@ -105,10 +93,6 @@ is a composition across Levels 2–4, not a missing command. The trade-off is
 explicit: the first level is a one-liner, the last levels ask you to know the
 pieces — but the vocabulary never grows, and a brand-new chart type needs no
 release.
-
-Every flag writes a field of the chart document. `--emit-spec` prints that
-document, and `render` draws it, so the flags, the document and the MCP server
-are three spellings of one chart:
 
 ```sh
 charton line assets/data.csv -x t -y v --emit-spec chart.json
