@@ -186,6 +186,23 @@ pipeline records `"url": "-"`, so it replays through one too:
 Exit code 4 is a linter outcome, not a crash: `validate --json` prints the
 report on stdout and leaves the exit code to the caller.
 
+## Troubleshooting
+
+| Symptom | Try |
+|---|---|
+| The chart looks like coloured noise | `--inline halfblock` samples the bitmap per cell. Use `--inline text`, or unset `CHARTON_INLINE_STYLE`. |
+| The chart is garbled or invisible inline | `kitty`, `iterm2` and `sixel` are not supported by every terminal. Use `--inline text`. |
+| The PNG is soft | `--scale 2` (or more) raises the raster density. |
+| Labels overlap | A wider canvas (`--width 1200`), smaller text (`--font-scale 1`), or fewer ticks in a document. |
+| `… already exists; pass --force to overwrite it` | Add `--force`, or pick another name. |
+| `no input: pass a CSV, JSON or GeoJSON file, or pipe data on stdin` | No file was given and stdin is a terminal. |
+| `unexpected argument '--cell-padding'` | Flags are per-mark: the mark does not read this one. The error names the marks that do. |
+| ``bar` needs a categorical `x`; `x` is continuous`` (exit 4) | A bar is drawn over a band. Use a category column, `hist`, or `bin` in a document. |
+| `found record with 4 fields, but the previous record has 3 fields` | The CSV is ragged; fix the file (exit 3). |
+| Empty charts or missing points | A column may have been read as text because one cell was a word. `charton mcp` + `profile_data` shows what was read. |
+| `unknown mark 'quantile_box'` | A quantile box is a transform, not a mark: `charton recipe violin-box`, or a `quantile-box` layer in a document. |
+| `unknown transform 'densitiy'` | The five Charton ops are `density`, `density-2d`, `contour`, `band` and `quantile-box`; `window` is written in Vega-Lite's spelling. |
+
 ## What it deliberately does not do
 
 - No flag per core capability. Complex charts are documents.

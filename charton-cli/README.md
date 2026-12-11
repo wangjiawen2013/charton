@@ -679,22 +679,21 @@ charton rect assets/grid.csv -x x -y y -c z --inline halfblock
 
 `--inline` decides whether to draw in the terminal, and may name the renderer
 for this command; the style follows a space (`--inline=kitty` is not accepted).
-`CHARTON_INLINE_STYLE` only sets the default renderer used when `--inline` names
-no style, and bare `--inline` draws with `text` when it is unset.
+Bare `--inline` uses `CHARTON_INLINE_STYLE`, and `text` when that is unset.
 
-| Style | Draws with | Notes |
-|---|---|---|
-| `text` | Blocks, rules, braille and real characters | Default. Labels are the terminal's own characters; marks get a `2 × 4` dot grid per cell. No protocol, no font, no image decoder. |
-| `kitty` | Kitty graphics protocol (`ESC_G…`) | Sharp bitmap where the terminal implements it. |
-| `iterm2` | iTerm2 inline images (`OSC 1337`) | Sharp bitmap where the terminal implements it. |
-| `sixel` | DEC Sixel (`ESC P…q`) | Sharp bitmap where the terminal implements it. |
-| `halfblock` | Truecolor `▀` cells | Two colours per cell, no text; for a dense colour field such as a heatmap. |
+| Style | What you get |
+|---|---|
+| `text` (default) | Characters, blocks and braille; works in any terminal |
+| `kitty` | A sharp bitmap, where the terminal implements Kitty graphics |
+| `iterm2` | A sharp bitmap, where the terminal implements iTerm2 inline images |
+| `sixel` | A sharp bitmap, where the terminal implements DEC Sixel |
+| `halfblock` | Truecolor `▀` cells — a dense colour field such as a heatmap |
 
-`kitty`, `iTerm2` and `sixel` hand the terminal a rendered PNG; none of them can
-be detected portably, so they are chosen by name. Colour is 24-bit: labels, axes
-and a mark left at its default colour use the terminal's own foreground, so they
-stay readable on both a light and a dark screen. How the `text` renderer maps a
-primitive to characters is in
+The bitmap protocols depend on the terminal and on its version, so they are
+picked by name rather than detected; `text` always works. Colour is 24-bit:
+labels, axes and a mark left at its default colour use the terminal's own
+foreground, so they read on a light or a dark screen. How the `text` renderer
+maps a primitive to characters is in
 [Rendering Backends](../docs/src/concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
 
 ## Theme
@@ -712,46 +711,24 @@ The flag beats the document's own `theme`, so `--emit-spec` does not store it.
 
 ## Environment variables
 
-Two variables; everything else is a flag. There is no config file to read.
+Charton reads two variables, and only as defaults: a flag on the command always
+wins.
 
-| Variable | Effect |
-|---|---|
-| `CHARTON_INLINE_STYLE` | Default terminal renderer when the command names none: `text` (default), `kitty`, `iterm2`, `sixel` or `halfblock`. |
-| `COLORFGBG` | Read, never set by `charton`, to choose the light or dark palette when neither the command nor the document names a theme. |
+| Variable | Read when | Values |
+|---|---|---|
+| `CHARTON_INLINE_STYLE` | `--inline` names no style | `text` (default), `kitty`, `iterm2`, `sixel`, `halfblock` |
+| `COLORFGBG` | neither `--theme` nor the document names a theme | the terminal's own; chooses `light` or `dark` |
 
-```sh
-# POSIX shells: bash, zsh, dash, …
-export CHARTON_INLINE_STYLE=kitty                        # this session
-echo 'export CHARTON_INLINE_STYLE=kitty' >> ~/.bashrc    # or ~/.zshrc
-```
+Set them however your shell sets environment variables — for one session or in a
+profile; `charton` never writes them. Only name a renderer your terminal
+implements: an unknown name is refused, and one the terminal lacks draws nothing
+or noise, so try `--inline STYLE` once before making it a default. Prefer
+`--theme` when only one chart needs it: a `COLORFGBG` that contradicts your
+terminal makes every `auto` chart wrong at once.
 
-```powershell
-# PowerShell, on any OS
-$env:CHARTON_INLINE_STYLE = 'kitty'                      # this session
-Add-Content $PROFILE '$env:CHARTON_INLINE_STYLE = ''kitty'''
-```
-
-```nu
-# Nushell
-$env.CHARTON_INLINE_STYLE = "kitty"                      # this session
-'$env.CHARTON_INLINE_STYLE = "kitty"' | save --append $nu.config-path
-```
-
-Only set a protocol your terminal implements: an unknown name is refused, and a
-protocol the terminal lacks draws nothing or noise, so try it once with
-`--inline STYLE` before persisting it. Profile lines only affect **new**
-processes. Prefer `--theme` when you only care about one chart: a `COLORFGBG`
-that contradicts your terminal makes every `auto` chart wrong at once.
-
-A shell alias is how a default persists, without a config file:
-
-```sh
-# POSIX shells: a report-sized canvas by default
-chart() { charton "$@" --width 1200 --height 800; }
-chart bar assets/sales.csv -x region -y revenue -o report.svg
-```
-
-A per-command flag still wins: `chart … --width 800` uses 800.
+There is no config file. A shell function is how a default flag persists — one
+that appends `--width 1200 --height 800` to every call, for instance; a flag on
+the command still wins.
 
 ## Nushell
 
@@ -801,53 +778,6 @@ A mark command never writes a log line to stdout, so `--raw` and `--emit-spec -`
 to pipe or redirect. On Windows, prefer `-o file.svg` over `> file.svg` in
 PowerShell: redirection rewrites the bytes into UTF-16.
 
-## Troubleshooting
-
-| Symptom | Try |
-|---|---|
-| The chart looks like coloured noise | `--inline halfblock` samples the bitmap per cell. Use `--inline text`, or unset `CHARTON_INLINE_STYLE`. |
-| The chart is garbled or invisible inline | `kitty`, `iterm2` and `sixel` are not supported by every terminal. Use `--inline text`. |
-| The PNG is soft | `--scale 2` (or more) raises the raster density. |
-| Labels overlap | A wider canvas (`--width 1200`), smaller text (`--font-scale 1`), or fewer ticks in a document. |
-| `… already exists; pass --force to overwrite it` | Add `--force`, or pick another name. |
-| `no input: pass a CSV, JSON or GeoJSON file, or pipe data on stdin` | No file was given and stdin is a terminal. |
-| `unexpected argument '--cell-padding'` | Flags are per-mark: the mark does not read this one. The error names the marks that do. |
-| ``bar` needs a categorical `x`; `x` is continuous`` (exit 4) | A bar is drawn over a band. Use a category column, `hist`, or `bin` in a document. |
-| `found record with 4 fields, but the previous record has 3 fields` | The CSV is ragged; fix the file (exit 3). |
-| Empty charts or missing points | A column may have been read as text because one cell was a word. `charton mcp` + `profile_data` shows what was read. |
-| `unknown mark 'quantile_box'` | A quantile box is a transform, not a mark: `charton recipe violin-box`, or a `quantile-box` layer in a document. |
-| `unknown transform 'densitiy'` | The five Charton ops are `density`, `density-2d`, `contour`, `band` and `quantile-box`; `window` is written in Vega-Lite's spelling. |
-
-## Compatibility
-
-`charton-cli` has its own version line and is released on its own schedule; the
-only thing tying it to the engine is the `charton` requirement in its manifest,
-the `0.9` line today. A `charton` patch reaches the CLI through that caret
-requirement, so a CLI release is needed only when the CLI itself changes. A
-document written by an older release keeps working: the dialect is versioned by
-the `$schema` field, and an unknown version is refused rather than reinterpreted.
-
-CLI releases are tagged `charton-cli-vX.Y.Z`. The bare `vX.Y.Z` tags up to
-v0.9.2 predate the split.
-
-## Development
-
-`charton-cli` is a member of the `charton` workspace. `default-members = ["."]`,
-so a plain `cargo build` at the repo root builds only the core library.
-
-```sh
-cargo build -p charton-cli --release
-cargo test  -p charton-cli          # drives the real binary
-cargo clippy -p charton-cli --all-targets -- -D warnings
-```
-
-The tests run `charton` as a user does: exit codes, stdout/stderr, the files on
-disk, and the invariant that `render(emit-spec(<mark>))` is byte-identical to the
-mark command. `src/vocabulary.rs` holds the flag table that the CLI and the
-published reference page both read, and `src/recipes.rs` holds the named charts;
-see
-[One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md).
-
 ## Uninstall
 
 Remove the binary — `cargo uninstall charton-cli` if it came from `cargo install`,
@@ -860,9 +790,7 @@ no config file, no cache, no data directory. If an MCP client still points at
 - [The command line](../docs/src/getting_started/cli.md) — why the mark is the subcommand and how a chart is built.
 - [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md) — the rule behind every flag name, and the generated table.
 - [Writing a chart document](../docs/src/spec/index.md) — the grammar behind Levels 2–4.
-- [Field reference](../docs/src/spec/lowering-map.md) — every field and transform.
 - [Agents (MCP)](../docs/src/getting_started/mcp.md) — the agent loop, error handling, and the sandbox.
-- [charton library docs](https://docs.rs/charton) — the plotting engine.
 
 ## License
 
