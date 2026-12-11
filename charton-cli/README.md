@@ -14,12 +14,13 @@ mark, and five more — `recipe`, `render`, `validate`, `schema` and `mcp` — f
 everything that is not a mark.
 
 ```text
-charton point     a table and a few flags (line, bar, hist, violin, … are siblings)
-charton recipe    a named chart, from the columns it needs
-charton render    a chart document
-charton validate  check a document before you draw
-charton schema    the document format, for editors and agents
-charton mcp       the same operations over the Model Context Protocol
+charton point     draw a chart from a table: say which column is x, which is y
+                  (line, bar, hist, violin and the others work the same way)
+charton recipe    draw a standard chart — bump, candlestick, waterfall — by name
+charton render    draw a chart you saved earlier as a JSON file
+charton validate  check such a file before you draw it
+charton schema    show the format of that JSON file
+charton mcp       let an AI assistant run these commands for you
 ```
 
 <p align="center">
