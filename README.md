@@ -14,7 +14,7 @@
 
 <p align="center">
   <b>Chart like You Mean It</b><br>
-  <i>One chart model. Every environment. Limitless possibilities.</i>
+  <i>standard blocks — limitless charts</i>
 </p>
 
 Charton is a high-performance plotting engine for developers, data scientists,
