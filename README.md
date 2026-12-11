@@ -156,7 +156,11 @@ The quick start above shows the smallest possible chart. The rest of this sectio
 
 ### Feature flags
 
-The default build draws SVG and reads and writes chart documents; every other backend is opt-in:
+The default build draws SVG and reads and writes chart documents; every other
+backend is opt-in. That SVG is semantic — role classes and ids on every element
+— so a stylesheet can retheme a chart (dark mode, brand, print) without
+re-rendering, and screen readers get its title and description. See
+[Semantic Output](https://wangjiawen2013.github.io/charton/export/semantic_output.html).
 
 ```toml
 [dependencies]
@@ -256,8 +260,6 @@ Charton offers two integration paths for GUI applications: `render_to_surface` f
 Charton supports WebAssembly and modern web frontends. Below is an interactive demo that simulates a 50,000-point Lorenz Attractor at 60 FPS, demonstrating how WebAssembly enables high-performance, real-time data visualization in the browser.
 
 <p align="center"> <img src="assets/lorenz.gif" alt="Charton Wasm demo"> </p>
-
-The SVG it returns is a semantic document: elements carry role classes (`charton-axis`, `charton-mark`, `charton-legend`, …) and identity attributes, so a page stylesheet can restyle a chart — dark mode, brand colors, print — without re-rendering it, and screen readers get the chart's title and description instead of a stream of tick numbers. Exported PDFs carry the equivalent structure as tags. See [Semantic Output](https://wangjiawen2013.github.io/charton/export/semantic_output.html).
 
 ## Interactive Notebooks (Jupyter)
 

@@ -151,7 +151,10 @@ Claude Code 等客户端使用相同的 `mcpServers` 结构。
 
 ### 功能开关
 
-默认构建即可绘制 SVG、读写图表文档，其余都按需开启：
+默认构建即可绘制 SVG、读写图表文档，其余都按需开启。SVG 是语义化文档——每个元素都带
+角色 class 和 id，页面样式表可以在不重新渲染的前提下换肤（深色模式、品牌色、打印），
+屏幕阅读器读到的也是图表的标题与描述。详见
+[语义化输出](https://wangjiawen2013.github.io/charton/export/semantic_output.html)。
 
 ```toml
 [dependencies]
@@ -251,8 +254,6 @@ Charton 为 GUI 应用提供了两种集成路径：`render_to_surface` 用于 6
 Charton 支持 WebAssembly 及现代 Web 前端开发。下面这个示例模拟了一个 50,000 点的 Lorenz 吸引子，以 60 FPS 展示 WebAssembly 如何在浏览器中实现高性能、实时数据可视化。
 
 <p align="center"> <img src="assets/lorenz.gif" alt="Charton Wasm demo"> </p>
-
-其返回的 SVG 是一份语义化文档：元素带有角色 class（`charton-axis`、`charton-mark`、`charton-legend` 等）与身份属性，因此页面样式表可以在不重新渲染的前提下重绘图表——深色模式、品牌色、打印样式；屏幕阅读器读到的则是图表标题与描述，而不是一串刻度数字。导出的 PDF 也带有等价的标签结构。详见[语义化输出](https://wangjiawen2013.github.io/charton/export/semantic_output.html)。
 
 ## 交互式 Notebook（Jupyter）
 
