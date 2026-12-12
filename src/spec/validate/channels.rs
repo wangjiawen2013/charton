@@ -210,7 +210,7 @@ pub(super) fn check_channels(
         );
     }
 
-    for channel in forbidden_channels(mark) {
+    for channel in crate::spec::types::forbidden_channels(mark) {
         if has_channel(encoding, channel) {
             errors.push(
                 SpecError::new(
@@ -241,13 +241,23 @@ pub(super) fn check_channels(
     }
 
     for (channel, def) in encoding.present() {
+        if def.charton.is_some() && channel != "x" {
+            errors.push(
+                SpecError::new(
+                    codes::UNKNOWN_FIELD,
+                    format!("/encoding/{channel}/charton"),
+                    format!("`charton` is not read on `{channel}`"),
+                )
+                .with_hint("`categoryField` describes a horizontal position; write it on `x`."),
+            );
+        }
         let caps = channel_caps(channel);
         let features = [
             ("aggregate", def.aggregate.is_some(), caps.aggregate),
             ("bin", def.bin.is_some(), mark_bins_channel(mark, channel)),
             ("stack", def.stack.is_some(), caps.stack),
             ("scale", def.scale.is_some(), caps.scale),
-            ("title", def.title.is_some(), caps.title),
+            ("axis", def.axis.is_some(), caps.title),
         ];
         for (feature, used, supported) in features {
             if !used || supported {
@@ -394,7 +404,7 @@ pub fn mark_requirements(mark: SpecMark) -> MarkRequirements {
     MarkRequirements {
         required,
         one_of,
-        forbidden: forbidden_channels(mark),
+        forbidden: crate::spec::types::forbidden_channels(mark),
     }
 }
 
@@ -431,47 +441,9 @@ pub(super) fn channel_rules(mark: SpecMark) -> (Vec<&'static str>, Vec<&'static 
         // A violin has a value axis and an optional category axis: one
         // distribution needs no category, two need one.
         SpecMark::Extension(E::Violin) => (vec!["y"], vec![]),
-        // Not drawable in this build; the requirement is descriptive so the
-        // rejection (which comes from lowering) is about the mark, not a field.
-        SpecMark::Extension(E::QuantileBox) => (vec![], vec!["x", "y"]),
-        SpecMark::Extension(E::Density2d | E::Contour | E::Beeswarm | E::Polygon) => {
-            (vec!["x", "y"], vec![])
-        }
+        SpecMark::Extension(E::Density2d | E::Contour | E::Polygon) => (vec!["x", "y"], vec![]),
         SpecMark::Extension(E::Path) => (vec!["x", "y", "pathGroup"], vec![]),
     }
-}
-
-/// Channels a mark cannot render, however plausible they look.
-///
-/// `text` on a point draws nothing; `shape` only means something for symbols;
-/// `y2` is a span only area, bar, rule and errorbar can draw; `pathGroup` is how
-/// a line knows which rows form one path.
-pub(super) fn forbidden_channels(mark: SpecMark) -> Vec<&'static str> {
-    use ExtensionMark as E;
-    use MarkType as V;
-
-    let mut forbidden = Vec::new();
-    if !matches!(mark, SpecMark::Vega(V::Text)) {
-        forbidden.push("text");
-    }
-    if !matches!(mark, SpecMark::Vega(V::Point)) {
-        forbidden.push("shape");
-    }
-    if !matches!(
-        mark,
-        SpecMark::Vega(V::Area | V::Bar | V::Rule | V::Errorbar)
-    ) {
-        forbidden.push("y2");
-    }
-    // A line needs to know which rows form one path; a polygon needs the same
-    // to draw more than one shape.
-    if !matches!(
-        mark,
-        SpecMark::Vega(V::Line) | SpecMark::Extension(E::Path | E::Polygon)
-    ) {
-        forbidden.push("pathGroup");
-    }
-    forbidden
 }
 
 pub(super) fn has_channel(encoding: &Encoding, channel: &str) -> bool {

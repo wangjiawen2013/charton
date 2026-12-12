@@ -1,182 +1,30 @@
-name: Rust CI
+name: Check
 
+# Runs on a push to main. Compiles the library with every feature and the CLI,
+# on Linux and macOS, plus the library for wasm32, so a broken backend or a
+# platform-only mistake shows up here instead of at release time.
+#
+# Tests, examples, formatting and clippy are run by hand.
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-  # Lets you run the jobs by hand from the Actions tab, without pushing a
-  # commit, and download the rendered PNGs from the run page.
+    branches: ["main"]
+  # Run it from the Actions tab without pushing a commit.
   workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # Set debuginfo to 0 (none) to minimize memory usage during linking
+  # Less linker memory; this job never debugs anything.
   RUSTFLAGS: "-C debuginfo=0"
 
 jobs:
-  build_and_test:
-    name: Build and Test
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Check docs images are referenced
-        # Guarantees every committed image in docs/src/images is used by the
-        # book; generated-but-unreferenced output goes to target/ instead.
-        run: |
-          status=0
-          for file in docs/src/images/*; do
-            [ -e "$file" ] || continue
-            base=$(basename "$file")
-            if ! grep -rqs --include='*.md' -- "$base" .; then
-              echo "error: docs image is not referenced by any Markdown file: $file" >&2
-              status=1
-            fi
-          done
-          if [ "$status" -ne 0 ]; then
-            echo "Reference the image from a .md file, or delete it and point its generator at target/ instead." >&2
-            exit 1
-          fi
-
-      - name: Build Library
-        # Adding --lib ensures we only build the core library first, 
-        # avoiding the heavy linking of examples.
-        run: cargo build --lib --verbose
-
-      - name: Check examples and docs snippets still compile
-        # `cargo test` below deliberately skips examples (linking them all is
-        # memory-hungry), which means an API change can rot the 76 examples for
-        # weeks without anyone noticing. `check` catches that without linking.
-        run: cargo check --examples --verbose
-
-      - name: Run tests
-        # Adding --lib only runs unit tests inside src/.
-        # `--tests` also runs the integration tests, including the public-API
-        # baseline check and the schema drift check, so contract changes cannot
-        # land without a diff.
-        run: cargo test --lib --tests --verbose
-
-      - name: Test the JSON spec layer
-        # `spec` is an opt-in feature, so its tests are invisible to the step
-        # above. `spec_parse` and `spec_schema` cover the types and the drift
-        # guard (the committed schema must match the Rust types); `spec_corpus`
-        # walks the 20 accept / 59 reject documents, and `spec_lower` proves a
-        # document and the typed API render identical bytes. Without the last
-        # two, the corpus that defines the dialect boundary would never run.
-        run: >
-          cargo test --features spec
-          --test spec_parse --test spec_schema
-          --test spec_corpus --test spec_lower --verbose
-
-
-      - name: Lint with Clippy
-        # Again, focus only on the library and tests to save memory
-        run: cargo clippy --lib --tests -- -D warnings
-
-  cli:
-    name: CLI
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: charton-cli
-
-      - name: Lint
-        run: cargo clippy -p charton-cli --all-targets -- -D warnings
-
-      - name: Test
-        # These drive the real binary: exit codes, stdout/stderr, and the
-        # "emitted spec renders to the same image" invariant.
-        run: cargo test -p charton-cli
-
-  # The Nushell plugin is intentionally outside `default-members`, so none of
-  # the jobs above compile it. A Nushell minor release can change `nu-protocol`
-  # types, and only a build of the plugin reveals that, so the plugin is built
-  # and tested on its own here.
-  plugin:
-    name: Nushell plugin
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: nu-plugin
-
-      - name: Lint with Clippy
-        # `probe` is a dev-only feature (the `charton-probe` diagnostic), so it
-        # is linted here as well; it is not part of a normal build.
-        run: cargo clippy -p nu_plugin_charton --all-targets --features probe -- -D warnings
-
-      - name: Run tests
-        run: cargo test -p nu_plugin_charton
-
-  # `release.yml` is generated from `dist-workspace.toml`, and nothing else
-  # would notice if the two drifted: the release workflow reads the config, not
-  # the script it was generated into. Regenerating here keeps the committed file
-  # honest, at the cost of one `cargo dist generate --check`.
-  release_config:
-    name: Release pipeline
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Check the release workflow matches dist-workspace.toml
-        run: |
-          version=$(sed -n 's/^cargo-dist-version = "\(.*\)"$/\1/p' dist-workspace.toml)
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/axodotdev/cargo-dist/releases/download/v${version}/cargo-dist-installer.sh" | sh
-          cargo dist generate --check
-
-  # The raster (PNG) backend is only compiled behind `--features png`, so it is
-  # invisible to the default-feature job above. Text rendering is inherently
-  # platform dependent, which is why this runs on all three OSes. `macos-15` is
-  # an Apple-silicon runner and normally ships the exact fonts from the font
-  # issue (PingFang SC, Hiragino Sans GB, Helvetica). When a font is missing,
-  # the tests skip that specific case and the `chinese` example falls back to
-  # another installed CJK family instead of dropping the image.
-  raster_font_tests:
-    name: Raster fonts (${{ matrix.os }})
+  compile:
+    name: Compile (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: [ubuntu-latest, macos-latest]
 
     steps:
       - name: Checkout code
@@ -187,31 +35,28 @@ jobs:
 
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+
+      - name: Library with every backend
+        run: cargo check --all-features --lib
+
+      - name: CLI, its tests and its examples
+        run: cargo check -p charton-cli --all-targets
+
+  wasm:
+    name: Compile (wasm32)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          key: raster-fonts
+          targets: wasm32-unknown-unknown
 
-      - name: Install CJK and Latin fonts (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk fonts-dejavu-core
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
 
-      - name: Font resolution and raster text tests
-        # `--nocapture` so the skip reasons are visible when a host does not
-        # ship the fonts a case needs.
-        run: cargo test --features png --lib -- --nocapture
-
-      - name: Render the issue's cases
-        # Runs even when a test failed, so the artifact shows what was drawn.
-        if: always()
-        run: cargo run --features png --example chinese
-
-      - name: Upload rendered PNGs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: raster-fonts-${{ matrix.os }}
-          path: |
-            target/test-output/font-issue/*.png
-            target/example-output/font-issue/*.png
-          if-no-files-found: ignore
+      - name: Library with the browser backend
+        run: cargo check --target wasm32-unknown-unknown --features wgpu

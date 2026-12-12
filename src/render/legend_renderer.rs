@@ -250,7 +250,7 @@ impl LegendRenderer {
                         y1: y as Precision,
                         x2: tick_x as Precision,
                         y2: (y + 3.0) as Precision,
-                        color: "#FFFFFF".into(),
+                        color: SingleColor::literal("#FFFFFF"),
                         width: 1.0,
                         opacity: 1.0,
                         dash: vec![],
@@ -276,7 +276,7 @@ impl LegendRenderer {
                         y1: tick_y as Precision,
                         x2: (x + 3.0) as Precision,
                         y2: tick_y as Precision,
-                        color: "#FFFFFF".into(),
+                        color: SingleColor::literal("#FFFFFF"),
                         width: 1.0,
                         opacity: 1.0,
                         dash: vec![],
@@ -286,7 +286,7 @@ impl LegendRenderer {
                         y1: tick_y as Precision,
                         x2: (x + bar_w) as Precision,
                         y2: tick_y as Precision,
-                        color: "#FFFFFF".into(),
+                        color: SingleColor::literal("#FFFFFF"),
                         width: 1.0,
                         opacity: 1.0,
                         dash: vec![],
@@ -317,7 +317,7 @@ impl LegendRenderer {
             y: y as Precision,
             width: bar_w as Precision,
             height: bar_h as Precision,
-            fill: SingleColor::new("none"),
+            fill: SingleColor::literal("none"),
             stroke: theme.title_color,
             stroke_width: 1.0,
             opacity: 1.0,
@@ -542,7 +542,7 @@ impl LegendRenderer {
                     y: cy as Precision,
                     radius: r as Precision,
                     fill: *color,
-                    stroke: SingleColor::new("none"),
+                    stroke: SingleColor::literal("none"),
                     stroke_width: 0.0,
                     opacity: 1.0,
                 });
@@ -556,7 +556,7 @@ impl LegendRenderer {
                     width: (adj_r * 2.0) as Precision,
                     height: (adj_r * 2.0) as Precision,
                     fill: *color,
-                    stroke: SingleColor::new("none"),
+                    stroke: SingleColor::literal("none"),
                     stroke_width: 0.0,
                     opacity: 1.0,
                 });
@@ -593,7 +593,7 @@ impl LegendRenderer {
                     backend.draw_path(PathConfig {
                         subpaths: vec![points],
                         fill: *color,
-                        stroke: SingleColor::new("none"),
+                        stroke: SingleColor::literal("none"),
                         stroke_width: 0.0,
                         opacity: 1.0,
                         dash: vec![],
@@ -606,7 +606,7 @@ impl LegendRenderer {
                         y: cy as Precision,
                         radius: r as Precision,
                         fill: *color,
-                        stroke: SingleColor::new("none"),
+                        stroke: SingleColor::literal("none"),
                         stroke_width: 0.0,
                         opacity: 1.0,
                     });
@@ -691,12 +691,12 @@ mod tests {
             dark.legend_label_color
         );
         // A mapped color is kept as-is.
-        let red: SingleColor = "#ff0000".into();
+        let red: SingleColor = SingleColor::literal("#ff0000");
         assert_eq!(LegendRenderer::legend_symbol_color(Some(red), &dark), red);
         // Regression: the old fixed #333333 was invisible on the dark canvas.
         assert_ne!(
             LegendRenderer::legend_symbol_color(None, &dark),
-            SingleColor::new("#333333")
+            SingleColor::literal("#333333")
         );
     }
 

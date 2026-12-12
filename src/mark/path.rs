@@ -25,7 +25,7 @@ impl MarkPath {
     pub(crate) fn new() -> Self {
         Self {
             opacity: 1.0,
-            stroke: SingleColor::new("black"),
+            stroke: SingleColor::literal("black"),
             stroke_width: 1.0,
             dash: vec![],
         }

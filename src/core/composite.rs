@@ -19,6 +19,7 @@ use crate::scale::{
     mapper::VisualMapper,
 };
 use crate::theme::{Theme, TitleAnchor};
+use crate::visual::color::SingleColor;
 use std::sync::Arc;
 
 /// A complete specification for a visual channel before the final Scale object is created.
@@ -221,6 +222,10 @@ pub struct LayeredChart {
     pub(crate) scale_factor: f32,
 
     pub(crate) facet: Option<FacetSpec>,
+
+    /// Thread budget for this view's computation. `None` inherits the page's
+    /// budget; the root default is a single worker.
+    pub(crate) threads: Option<crate::par::Threads>,
 }
 
 impl Default for LayeredChart {
@@ -230,6 +235,14 @@ impl Default for LayeredChart {
 }
 
 impl LayeredChart {
+    /// Sets how many workers this view may use (`0` = all cores).
+    ///
+    /// Same semantics as [`Chart::with_threads`](crate::chart::Chart::with_threads).
+    pub const fn with_threads(mut self, n: usize) -> Self {
+        self.threads = Some(crate::par::Threads::from_count(n));
+        self
+    }
+
     pub fn new() -> Self {
         Self {
             width: 500,
@@ -291,6 +304,7 @@ impl LayeredChart {
             scale_factor: 1.0,
 
             facet: None,
+            threads: None,
         }
     }
 
@@ -1116,6 +1130,9 @@ impl LayeredChart {
     /// - Non-faceted charts are treated as a single-panel facet
     /// - Faceted charts render multiple panels with the same core logic
     pub fn render<B: RenderBackend>(&mut self, backend: &mut B) -> Result<(), ChartonError> {
+        // The view's worker budget covers the whole render phase.
+        let _par = crate::par::enter_scope(self.threads);
+
         // 0. Guard: Ensure there's something to render.
         if self.layers.is_empty() {
             return Ok(());
@@ -1585,7 +1602,7 @@ impl LayeredChart {
                 width: self.width as Precision,
                 height: self.height as Precision,
                 fill: self.theme.background_color,
-                stroke: "none".into(),
+                stroke: SingleColor::literal("none"),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
@@ -1635,7 +1652,7 @@ impl LayeredChart {
                 width: self.width as Precision,
                 height: self.height as Precision,
                 fill: self.theme.background_color,
-                stroke: "none".into(),
+                stroke: SingleColor::literal("none"),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
@@ -1776,7 +1793,7 @@ impl LayeredChart {
         // with its background. Theme text, axes and the default mark colour are
         // therefore emitted as the default foreground; series colours and grid
         // lines keep their RGB values.
-        let black = crate::visual::color::SingleColor::new("black");
+        let black = crate::visual::color::SingleColor::literal("black");
         let ink = [
             chart.theme.title_color,
             chart.theme.label_color,
@@ -1963,7 +1980,7 @@ impl LayeredChart {
             width: self.width as Precision,
             height: self.height as Precision,
             fill: self.theme.background_color,
-            stroke: "none".into(),
+            stroke: SingleColor::literal("none"),
             stroke_width: 0.0,
             opacity: 1.0,
         });
@@ -2211,17 +2228,17 @@ impl LayeredChart {
                 backend: RefCell<WgpuBackend>,
             }
 
-            let window =
-                web_sys::window().ok_or_else(|| ChartonError::Render("No window found".into()))?;
+            let window = web_sys::window()
+                .ok_or_else(|| ChartonError::Render(String::from("No window found")))?;
             let document = window
                 .document()
-                .ok_or_else(|| ChartonError::Render("No document found".into()))?;
+                .ok_or_else(|| ChartonError::Render(String::from("No document found")))?;
 
             let host_canvas = document
                 .get_element_by_id(canvas_id)
                 .ok_or_else(|| ChartonError::Render(format!("Canvas {} not found", canvas_id)))?
                 .dyn_into::<HtmlCanvasElement>()
-                .map_err(|_| ChartonError::Render("Element is not a canvas".into()))?;
+                .map_err(|_| ChartonError::Render(String::from("Element is not a canvas")))?;
 
             let dpr = window.device_pixel_ratio();
             let display_width = (self.width as f64 * dpr).round() as u32;
@@ -2236,16 +2253,18 @@ impl LayeredChart {
                 host_canvas
                     .dyn_ref::<web_sys::HtmlElement>()
                     .ok_or_else(|| {
-                        ChartonError::Render("Failed to cast host canvas to HtmlElement".into())
+                        ChartonError::Render(String::from(
+                            "Failed to cast host canvas to HtmlElement",
+                        ))
                     })?;
             host_html_element
                 .style()
                 .set_property(
-                    "background_color",
+                    "background-color",
                     &self.theme.background_color.to_css_string(),
                 )
                 .map_err(|_| {
-                    ChartonError::Render("Failed to set CSS background property".into())
+                    ChartonError::Render(String::from("Failed to set CSS background property"))
                 })?;
 
             let state = if let Some(cached) =
@@ -2256,37 +2275,81 @@ impl LayeredChart {
                 // Initialize text overlay canvas if a cache miss occurs
                 let text_canvas = document
                     .create_element("canvas")
-                    .map_err(|_| ChartonError::Render("Failed to create text canvas".into()))?
+                    .map_err(|_| {
+                        ChartonError::Render(String::from("Failed to create text canvas"))
+                    })?
                     .dyn_into::<HtmlCanvasElement>()
-                    .map_err(|_| ChartonError::Render("Text element is not a canvas".into()))?;
+                    .map_err(|_| {
+                        ChartonError::Render(String::from("Text element is not a canvas"))
+                    })?;
 
                 text_canvas.set_id(&format!("{}_text_layer", canvas_id));
 
-                let html_element = text_canvas
-                    .dyn_ref::<web_sys::HtmlElement>()
-                    .ok_or_else(|| ChartonError::Render("Failed to cast to HtmlElement".into()))?;
+                let html_element =
+                    text_canvas
+                        .dyn_ref::<web_sys::HtmlElement>()
+                        .ok_or_else(|| {
+                            ChartonError::Render(String::from("Failed to cast to HtmlElement"))
+                        })?;
 
-                // Style configurations for matching overlay alignment and blending
-                html_element
-                    .style()
-                    .set_property("position", "absolute")
-                    .unwrap();
-                html_element.style().set_property("top", "0").unwrap();
-                html_element.style().set_property("left", "0").unwrap();
-                html_element.style().set_property("width", "100%").unwrap();
-                html_element.style().set_property("height", "100%").unwrap();
-                html_element
-                    .style()
-                    .set_property("pointer-events", "none")
-                    .unwrap();
-                html_element
-                    .style()
-                    .set_property("background", "transparent")
-                    .unwrap();
-
-                if let Some(parent) = host_canvas.parent_node() {
-                    parent.append_child(&text_canvas).unwrap();
+                fn set_style(
+                    element: &web_sys::HtmlElement,
+                    name: &str,
+                    value: &str,
+                ) -> Result<(), ChartonError> {
+                    element.style().set_property(name, value).map_err(|_| {
+                        ChartonError::Render(format!("Failed to set the CSS property {name}"))
+                    })
                 }
+
+                // The overlay is positioned over the host canvas, so its containing
+                // block must be the parent that holds both of them. A parent that is
+                // not positioned already would make `left`/`top` resolve against a
+                // further ancestor, so give it a positioning context of its own.
+                let parent = host_canvas.parent_element().ok_or_else(|| {
+                    ChartonError::Render(String::from("Canvas has no parent element"))
+                })?;
+                let parent_position = window
+                    .get_computed_style(&parent)
+                    .map_err(|_| ChartonError::Render(String::from("Failed to read parent style")))?
+                    .map(|style| style.get_property_value("position").unwrap_or_default())
+                    .unwrap_or_default();
+                if parent_position == "static" {
+                    let parent_html =
+                        parent.dyn_ref::<web_sys::HtmlElement>().ok_or_else(|| {
+                            ChartonError::Render(String::from("Parent is not an HtmlElement"))
+                        })?;
+                    set_style(parent_html, "position", "relative")?;
+                }
+                parent.append_child(&text_canvas).map_err(|_| {
+                    ChartonError::Render(String::from("Failed to append the text canvas"))
+                })?;
+
+                // Match the canvas' CSS box, so the text lands on the pixels the GPU
+                // drew underneath it even when the parent is larger than the canvas.
+                let css_width = match host_canvas.client_width() {
+                    0 => self.width as i32,
+                    width => width,
+                };
+                let css_height = match host_canvas.client_height() {
+                    0 => self.height as i32,
+                    height => height,
+                };
+                set_style(html_element, "position", "absolute")?;
+                set_style(
+                    html_element,
+                    "left",
+                    &format!("{}px", host_canvas.offset_left()),
+                )?;
+                set_style(
+                    html_element,
+                    "top",
+                    &format!("{}px", host_canvas.offset_top()),
+                )?;
+                set_style(html_element, "width", &format!("{}px", css_width))?;
+                set_style(html_element, "height", &format!("{}px", css_height))?;
+                set_style(html_element, "pointer-events", "none")?;
+                set_style(html_element, "background", "transparent")?;
 
                 let instance = wgpu::Instance::default();
                 let surface_target = wgpu::SurfaceTarget::Canvas(host_canvas.clone());
@@ -2392,9 +2455,9 @@ impl LayeredChart {
                 .text_canvas
                 .get_context("2d")
                 .map_err(|e| ChartonError::Render(format!("Could not get 2D context: {:?}", e)))?
-                .ok_or_else(|| ChartonError::Render("2D context unavailable".into()))?
+                .ok_or_else(|| ChartonError::Render(String::from("2D context unavailable")))?
                 .dyn_into::<CanvasRenderingContext2d>()
-                .map_err(|_| ChartonError::Render("Failed to cast 2D context".into()))?;
+                .map_err(|_| ChartonError::Render(String::from("Failed to cast 2D context")))?;
 
             ctx.clear_rect(0.0, 0.0, display_width as f64, display_height as f64);
             ctx.save();

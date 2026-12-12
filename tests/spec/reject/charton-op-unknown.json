@@ -1,0 +1,6 @@
+{
+  "data": { "url": "a.csv" },
+  "transform": [{ "op": "densitiy", "field": "score" }],
+  "mark": "point",
+  "encoding": { "x": { "field": "a" }, "y": { "field": "b" } }
+}

@@ -2,7 +2,7 @@
 //!
 //! A chart can be written as a document, validated, stored next to its data and
 //! replayed later. Rust users keep the typed [`crate::chart::Chart`] API; this
-//! layer is an optional feature and never the required path.
+//! layer is always compiled, but it is never the required path.
 //!
 //! ```text
 //! JSON ──deserialize──> Spec ──validate──> lower ──> Chart ──> SVG/PNG/PDF
@@ -19,7 +19,7 @@
 //! 3. **`E_INTERNAL` is never normal.** It means a check is missing. Every
 //!    occurrence gets that check and a negative test.
 //! 4. **Transforms are pure `Dataset → Dataset` functions, and validation runs
-//!    them too** ([`transforms::apply`]). The schema after a transform is the
+//!    them too** (`transforms::apply`). The schema after a transform is the
 //!    columns of the dataset it returns; do not model it a second time.
 //! 5. **A reused Vega-Lite field keeps Vega-Lite's meaning.** A difference is
 //!    either reported or listed in `docs/src/spec/lowering-map.md`.
@@ -40,6 +40,7 @@
 //!     normalised `Dataset`.
 //!
 //! [Vega-Lite v5]: https://vega.github.io/vega-lite/docs/
+mod color;
 mod data;
 mod error;
 mod lower;
@@ -48,16 +49,22 @@ mod transforms;
 mod types;
 mod validate;
 
-pub use data::{inline_dataset, inline_dataset_of};
+pub use color::CssColor;
+pub use data::{InlineTable, inline_dataset, inline_dataset_of};
 pub use error::{ErrorReport, SpecError, codes};
 pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
 pub use schema::{schema, schema_json};
 pub use types::{
-    AggregateEntry, AggregateFieldSpec, AggregateSpec, BinEntry, BinParams, BinSpec, ChartonExt,
-    CoordSpec, Data, DataType, DomainSpec, Encoding, ExtensionMark, FacetDef, FieldDef,
-    FilterEntry, FilterExpr, FilterValue, FoldEntry, InlineRow, InlineValue, Mark, MarkDef,
-    MarkType, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, ScaleDef, ScaleTypeSpec, Spec, SpecMark,
-    StackKind, StackSpec, ThemeName, Transform, WindowEntry, WindowFieldSpec, WindowOpSpec,
+    AggregateEntry, AggregateFieldSpec, AggregateSpec, AxisDef, BandEntry, BandScaleSpec,
+    BandSideSpec, BinEntry, BinParams, BinSpec, ChannelExt, ChartonExt, ChartonOp, ColorMapSpec,
+    Config, ContourEntry, CoordSpec, Data, DataType, Density2dEntry, DensityEntry, DomainSpec,
+    Encoding, ExpandSpec, ExtensionMark, ExtensionMarkDef, ExtensionMarkSpec, FacetDef,
+    FacetStrategySpec, FieldDef, FilterEntry, FilterExpr, FilterValue, FoldEntry, FormatSpec,
+    InlineRow, InlineValue, InterpolateSpec, KernelSpec, LegendDef, LegendPositionSpec, LegendSpec,
+    LevelsSpec, Mark, MarkDef, MarkParams, MarkType, PaletteName, PaletteSpec, PointLayoutSpec,
+    PositionSpec, QuantileBoxEntry, SPEC_SCHEMA_URL, SUPPORTED_SPEC_VERSION, ScaleDef,
+    ScaleTypeSpec, ShapeSpec, Spec, SpecMark, StackKind, StackSpec, TRANSFORM_CATALOGUE, ThemeName,
+    Transform, TransformInfo, WindowEntry, WindowFieldSpec, WindowOpSpec,
 };
 pub use validate::{
     MAX_INLINE_CELLS, MAX_INLINE_ROWS, MarkRequirements, check, from_json, from_value,

@@ -19,7 +19,7 @@ use crate::mark::bar::MarkBar;
 use crate::position::Position;
 use crate::scale::mapper::VisualMapper;
 use crate::visual::color::SingleColor;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 impl MarkRenderer for Chart<MarkBar> {
     fn render_marks(
@@ -81,7 +81,7 @@ impl MarkRenderer for Chart<MarkBar> {
         // For stacking, we still need an accumulator.
         // Because of the Cartesian Product order, we can map X labels to indices reliably.
         let x_uniques = ds.column(&x_enc.field)?.unique_values();
-        let mut x_idx_map = AHashMap::with_capacity(x_uniques.len());
+        let mut x_idx_map = HashMap::with_capacity(x_uniques.len());
         for (i, val) in x_uniques.iter().enumerate() {
             x_idx_map.insert(val.as_str(), i);
         }
@@ -318,7 +318,7 @@ impl Chart<MarkBar> {
                 text: label_text,
                 font_size: (theme.tick_label_size - 1.0) as Precision,
                 font_family: theme.tick_label_family.clone(),
-                color: SingleColor::new("white"),
+                color: SingleColor::literal("white"),
                 text_anchor: "middle".into(),
                 dominant_baseline: "middle".into(),
                 font_weight: "bold".into(),

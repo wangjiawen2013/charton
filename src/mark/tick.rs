@@ -23,8 +23,8 @@ pub struct MarkTick {
 impl MarkTick {
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("black"),
-            stroke: SingleColor::new("none"),
+            color: SingleColor::literal("black"),
+            stroke: SingleColor::literal("none"),
             thickness: 1.0,
             band_size: 7.0,
             opacity: 1.0,

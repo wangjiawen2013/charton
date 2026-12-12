@@ -12,7 +12,7 @@ use crate::spec::types::{
     SpecMark, StackKind, StackSpec, declared_name, semantic_name,
 };
 use crate::spec::validate::channels::effective_scale;
-use crate::spec::validate::{leaves, validate};
+use crate::spec::validate::validate;
 
 /// Validate against the actual rows.
 ///
@@ -30,7 +30,10 @@ pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
     // Everything below inspects the rows the mark will actually see, so the
     // transforms run first. They are the same pure functions lowering calls;
     // nothing is modelled twice.
-    let effective = match crate::spec::transforms::apply(spec, data) {
+    //
+    // The root's chain is the shared prefix. Every layer then runs its own chain
+    // on the result, so two layers may read different tables from one document.
+    let shared = match crate::spec::transforms::apply(&spec.transform, data) {
         Ok(effective) => effective,
         Err(transform_errors) => {
             errors.extend(transform_errors);
@@ -39,7 +42,7 @@ pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
     };
 
     let coord = spec.charton.as_ref().and_then(|ext| ext.coord);
-    for (leaf, encoding) in leaves(spec) {
+    for (leaf, encoding, effective) in effective_leaves(spec, &shared, &mut errors) {
         check_fields(&encoding, &effective, &mut errors);
         check_channel_semantics(&encoding, &effective, &mut errors);
         check_scalar_field(leaf, &effective, &mut errors);
@@ -48,9 +51,55 @@ pub fn validate_with_data(spec: &Spec, data: &Dataset) -> Vec<SpecError> {
         check_errorbar_axis(leaf, &encoding, &effective, &mut errors);
         check_geo_data(coord, leaf, &effective, &mut errors);
     }
-    check_facet_fields(spec, &effective, &mut errors);
+    check_facet_fields(spec, &shared, &mut errors);
 
     errors
+}
+
+/// Every leaf with the rows it will actually see.
+///
+/// A layer's own transform chain runs on the shared table, so the dataset handed
+/// back here is the one its mark reads. A broken layer chain is reported and the
+/// leaf is skipped: the remaining checks would only report its consequences.
+fn effective_leaves<'a>(
+    spec: &'a Spec,
+    shared: &Dataset,
+    errors: &mut Vec<SpecError>,
+) -> Vec<(&'a Spec, Encoding, Dataset)> {
+    let mut collected = Vec::new();
+    collect_effective(spec, shared, None, errors, &mut collected);
+    collected
+}
+
+fn collect_effective<'a>(
+    spec: &'a Spec,
+    data: &Dataset,
+    inherited: Option<&Encoding>,
+    errors: &mut Vec<SpecError>,
+    collected: &mut Vec<(&'a Spec, Encoding, Dataset)>,
+) {
+    let mut effective = spec.encoding.clone();
+    if let Some(parent) = inherited {
+        let mut usable = parent.clone();
+        if let Some(mark) = spec.resolved_mark() {
+            usable.drop_forbidden(mark);
+        }
+        effective.inherit(&usable);
+    }
+
+    if spec.layer.is_empty() {
+        collected.push((spec, effective, data.clone()));
+        return;
+    }
+
+    for child in &spec.layer {
+        match crate::spec::transforms::apply(&child.transform, data) {
+            Ok(child_data) => {
+                collect_effective(child, &child_data, Some(&effective), errors, collected)
+            }
+            Err(transform_errors) => errors.extend(transform_errors),
+        }
+    }
 }
 
 /// The facet and contour fields must name real columns.
@@ -128,6 +177,26 @@ pub(super) fn check_fields(encoding: &Encoding, data: &Dataset, errors: &mut Vec
                 .with_hint("Remove `type` to let Charton infer it, or fix the declaration."),
             );
             continue;
+        }
+
+        if let Some(category) = def
+            .charton
+            .as_ref()
+            .and_then(|ext| ext.category_field.as_ref())
+            && data.column(category).is_err()
+        {
+            errors.push(
+                SpecError::new(
+                    codes::DATA_FIELD,
+                    format!("/encoding/{channel}/charton/categoryField"),
+                    format!("Column `{category}` is not in the data"),
+                )
+                .with_hint(format!(
+                    "Available columns: {}",
+                    crate::spec::error::preview_columns(&available)
+                ))
+                .with_expected(available.clone()),
+            );
         }
 
         if def.bin.is_some() && semantic != SemanticType::Continuous {

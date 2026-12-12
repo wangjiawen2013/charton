@@ -5,7 +5,6 @@ its data, the mark to draw and which column goes where:
 
 ```json
 {
-  "$schema": "https://charton.dev/schema/charton-v0.schema.json",
   "data": { "url": "sales.csv" },
   "mark": "bar",
   "encoding": {
@@ -17,8 +16,8 @@ its data, the mark to draw and which column goes where:
 }
 ```
 
-Render it with `charton render chart.json -o report.pdf`. The CLI, the Nushell
-plugin, and the MCP server all use this document format.
+Render it with `charton render chart.json -o report.pdf`. The CLI (and so a
+Nushell pipeline), the library and the MCP server all use this document format.
 
 Documents exist for three reasons: they can be **saved** next to the data they
 describe, **reviewed** like any other source file, and **generated** — by a
@@ -32,15 +31,40 @@ is wrong before anything is drawn.
 | `data` | Where the rows come from: a local path, or inline rows. A `.geojson` path (or a `.json` FeatureCollection) is geometry for a `polygon` mark under `charton.coord: geo`. Only the root has data; layers inherit it. |
 | `mark` | What to draw, in Vega-Lite's vocabulary. Charton-only marks (`violin`, `contour`, …) go under `charton.mark` instead. |
 | `encoding` | Which column feeds which channel: `x`, `y`, `y2`, `color`, `size`, `shape`, `text`, `pathGroup`. |
-| `transform` | Row operations, applied in order before the mark: `filter`, `fold`, `aggregate`, `bin`, `window`. |
-| `layer` | Several marks on one set of axes. |
-| `facet` | Split the chart into panels by one field, or by two. |
-| `charton` | Charton-only capabilities: a `mark` (`violin`, …), `z` for contour, and `coord`/`innerRadius` for polar or geographic charts. |
+| `transform` | Row operations, applied in order before the mark. Vega-Lite's five (`filter`, `fold`, `aggregate`, `bin`, `window`) and Charton's five `op`-tagged statistics (`density`, `density-2d`, `contour`, `band`, `quantile-box`) share one ordered array. |
+| `layer` | Several marks on one set of axes. A layer may carry its own `transform`, so two layers can read different tables from one document. |
+| `facet` | Split the chart into panels by one field, or by two; `charton.facetStrategy` decides whether they share scales. |
+| `charton` | Charton-only capabilities: a `mark` (`violin`, …), `z` for contour, `params` for the knobs Vega-Lite has no property for, `coord`/`innerRadius`/`startAngle` for the coordinate system, `flip`, and `facetStrategy`. |
+| `config` | Chart-wide appearance: `background`, `palette`, `colorMap`, `legend`, `grid`, `tickCount`, `labelAngle`, `margins`. |
 | `title`, `description`, `theme` | Presentation and accessibility. |
 
 Every field is checked. An unsupported key is an error, never a silent no-op.
 The full per-field reference — what each field becomes in the engine, and where
 it is refused — is [the field reference](lowering-map.md).
+
+## Colours
+
+Every colour in a document is one of these, and nothing else:
+
+| Form | Example |
+|---|---|
+| A named colour | `"steelblue"` |
+| Hex, 3, 4, 6 or 8 digits | `"#4c78a8"`, `"#4c78a880"` |
+| `rgb()` / `rgba()` | `"rgb(76 120 168)"`, `"rgba(76, 120, 168, 0.5)"` |
+| `hsl()` / `hsla()` | `"hsl(207 43% 48%)"` |
+| `hwb()` | `"hwb(207 30% 34%)"` |
+| `oklab()` / `oklch()` | `"oklch(0.63 0.11 246)"` |
+| The absent colour | `"none"`, `"transparent"` |
+
+A `#` is required: `"4c78a8"` is an error, not a colour. So are `lab()`,
+`lch()`, `hsv()`, the relative-colour syntax (`rgb(from …)`), and mixing the
+comma and slash spellings inside one function. A misspelling is `E_COLOR` and
+comes with the nearest names; a valid CSS form this build does not read is
+`E_UNSUPPORTED_FIELD`. Either way the pointer names the colour, so
+`{"config": {"palette": ["#4c78a8", "facade"]}}` fails at `/config/palette/1`.
+
+The document keeps the spelling it was given: a saved document round-trips to
+the same bytes.
 
 ## How a document is processed
 
@@ -90,11 +114,24 @@ Vega-Lite that Charton does not implement. `E_DATA_*` means the document is fine
 and the data is not. See the [command line guide](../getting_started/cli.md) for
 the exit codes.
 
+| Code | Meaning |
+|---|---|
+| `E_JSON_SYNTAX`, `E_SPEC_VERSION` | Not JSON, or a `$schema` this build does not read. |
+| `E_UNKNOWN_FIELD`, `E_UNKNOWN_MARK`, `E_UNKNOWN_CHANNEL`, `E_UNKNOWN_AGGREGATE`, `E_UNKNOWN_SCALE`, `E_UNKNOWN_OPERATOR` | A name that does not exist; `expected` lists the candidates. |
+| `E_MISSING_FIELD`, `E_MARK_SOURCE`, `E_TYPE_MISMATCH` | A required key is absent, two marks compete, or a value has the wrong JSON type. |
+| `E_MARK_CHANNEL` | A mark is paired with a channel it cannot draw. |
+| `E_UNSUPPORTED_FIELD`, `E_UNSUPPORTED_EXPRESSION` | Valid Vega-Lite (or a request for code) that Charton deliberately does not do. |
+| `E_DATA_SOURCE`, `E_DATA_FIELD`, `E_DATA_TYPE`, `E_DATA_SHAPE` | `--data` found a missing file, unknown column, unusable type, or rows the mark would misrepresent. |
+| `E_NAME_CLASH` | A transform output would overwrite an existing column. |
+| `E_INTERNAL` | A bug in Charton. Every occurrence gets a new check and a test. |
+
 ## Versioning
 
-The `$schema` string is the only version carrier, and it is Charton's own URL —
-not Vega-Lite's. Pointing at the Vega-Lite schema would make an editor accept the
-whole language and then fail here.
+`$schema` is a version gate, not a download: it names the version this build
+reads (`v0`) and is refused when it names another one, Vega-Lite's included.
+Optional — a document without it is read as the current version. Run
+`charton schema` for the schema itself; nothing is committed or published, so
+the file can never be older than the binary that printed it.
 
 Charton implements a **subset** of Vega-Lite v5 and says so. Fields outside the
 subset are refused, so a document that validates is a document that renders. The
@@ -136,8 +173,8 @@ derived value, compute it upstream and put the column in the data.
 ## Elsewhere
 
 - [Field reference](lowering-map.md) — every field, and what it becomes.
-- [The command line](../getting_started/cli.md) — `plot`, `render`, `validate`,
+- [The command line](../getting_started/cli.md) — `charton <mark>`, `recipe`, `render`, `validate`,
   `schema`, and `--emit-spec`.
 - [Agents (MCP)](../getting_started/mcp.md) — the same checks, served as tools.
-- [The Nushell plugin](../ecosystem/nushell.md#chart-documents) — `charton render`
+- [The command line](../getting_started/cli.md#nushell) — `charton render`, and a Nushell pipeline
   draws the same document inside a pipeline.

@@ -15,7 +15,7 @@ use crate::chart::Chart;
 use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY, get_quantile};
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
     /// Performs high-performance statistical aggregation for Box Plots.
@@ -68,7 +68,7 @@ impl<T: Mark> Chart<T> {
         };
 
         // --- STEP 3: Grouping phase ---
-        let mut group_map: AHashMap<(String, Option<String>), Vec<usize>> = AHashMap::new();
+        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         for i in 0..row_count {
             // Positional x drops a missing row; colour keeps it as the reserved
             // grey "NA" level so no valid observation is lost.
@@ -220,7 +220,7 @@ impl<T: Mark> Chart<T> {
         // Restore X axis (Categorical vs String)
         let x_cv = match x_col_proto {
             ColumnVector::Categorical { values, .. } => {
-                let val_map: AHashMap<&str, u32> = values
+                let val_map: HashMap<&str, u32> = values
                     .iter()
                     .enumerate()
                     .map(|(idx, s)| (s.as_str(), idx as u32))
@@ -311,7 +311,7 @@ impl<T: Mark> Chart<T> {
         if let Some(ref f) = color_field_name {
             let c_cv = match color_col_proto {
                 Some(ColumnVector::Categorical { values, .. }) => {
-                    let val_map: AHashMap<&str, u32> = values
+                    let val_map: HashMap<&str, u32> = values
                         .iter()
                         .enumerate()
                         .map(|(idx, s)| (s.as_str(), idx as u32))

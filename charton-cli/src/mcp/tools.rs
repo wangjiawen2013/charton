@@ -5,7 +5,6 @@
 //! chart. Tool failures come back in band (`isError: true` with a readable
 //! message), because the caller has to decide what to try next; JSON-RPC errors
 //! are for protocol mistakes only.
-use base64::Engine as _;
 use charton::core::data::Dataset;
 use charton::spec::{
     ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json, inline_dataset_of,
@@ -122,6 +121,14 @@ static TOOLS: &[Tool] = &[
         call: list_marks,
     },
     Tool {
+        name: "list_transforms",
+        description: "Every transform a document's `transform` array may hold: its name, its \
+                      namespace, the keys it requires and the keys it accepts. Vega-Lite's five \
+                      keep their Vega-Lite shape; Charton's five carry an `op` tag.",
+        schema: empty_schema,
+        call: list_transforms,
+    },
+    Tool {
         name: "list_themes",
         description: "The built-in themes a chart document may name in its `theme` field.",
         schema: empty_schema,
@@ -163,7 +170,7 @@ fn empty_schema() -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ProfileArgs {
-    /// Path to a CSV, TSV or NDJSON file inside the root directory.
+    /// Path to a CSV, TSV or JSON file inside the root directory.
     path: String,
     /// How many sample rows to include. Defaults to 5.
     #[serde(default)]
@@ -196,20 +203,20 @@ struct RenderArgs {
     /// `svg` (default) or `png`.
     #[serde(default)]
     format: Option<String>,
-    /// Canvas width in pixels. Default 800, the same as the CLI and the plugin.
+    /// Canvas width in pixels. Default 800, the same as the CLI.
     #[serde(default)]
     width: Option<u32>,
-    /// Canvas height in pixels. Default 600, the same as the CLI and the plugin.
+    /// Canvas height in pixels. Default 600, the same as the CLI.
     #[serde(default)]
     height: Option<u32>,
     /// Raster pixel scale factor; >1 gives a higher-density asset.
     #[serde(default)]
     scale: Option<f32>,
-    /// Font and text-spacing multiplier. Default 1.5, the same as the CLI and the plugin.
+    /// Font and text-spacing multiplier. Default 1.5, the same as the CLI.
     #[serde(default)]
     font_scale: Option<f64>,
     /// Colour theme: `auto` (default), `light` or `dark`. The same flag and
-    /// precedence as the CLI and the Nushell plugin.
+    /// precedence as the CLI.
     #[serde(default)]
     theme: Option<String>,
 }
@@ -280,6 +287,22 @@ fn list_marks(_call: Call<'_>) -> Outcome {
     }
 
     Outcome::json(&json!({ "marks": marks }))
+}
+
+fn list_transforms(_call: Call<'_>) -> Outcome {
+    let transforms: Vec<Value> = charton::spec::TRANSFORM_CATALOGUE
+        .iter()
+        .map(|entry| {
+            json!({
+                "name": entry.name,
+                "namespace": entry.namespace,
+                "required": entry.required,
+                "optional": entry.optional,
+                "description": entry.description,
+            })
+        })
+        .collect();
+    Outcome::json(&json!({ "field": "transform", "transforms": transforms }))
 }
 
 fn list_themes(_call: Call<'_>) -> Outcome {
@@ -368,7 +391,7 @@ fn render_spec(call: Call<'_>) -> Outcome {
         return match chart.to_png() {
             Ok(bytes) => Outcome {
                 content: vec![Content::Image {
-                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
+                    data: charton::base64::encode(&bytes),
                     mime: "image/png".to_owned(),
                 }],
                 is_error: false,
@@ -442,6 +465,7 @@ fn spec_from(value: &Value, sandbox: &Sandbox) -> Result<Spec, Outcome> {
             let text = std::fs::read_to_string(&path).map_err(|error| {
                 Outcome::failed(format!("cannot read {}: {error}", path.display()))
             })?;
+            let text = input::strip_bom(text);
             from_json(&text).map_err(|errors| report(errors, true))
         }
         Value::Object(_) => {

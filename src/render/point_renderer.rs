@@ -7,7 +7,6 @@ use crate::core::layer::{
     RenderBackend,
 };
 use crate::core::semantic::{Group, Role};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::point::{MarkPoint, PointLayout, QuasirandomMethod};
 use crate::position::Position;
@@ -15,9 +14,6 @@ use crate::scale::Scale;
 use crate::stats::kde::{BandwidthType, density_profile};
 use crate::visual::color::SingleColor;
 use crate::visual::shape::PointShape;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 /// The lane adjustment for a grouped point.
 ///
@@ -152,68 +148,61 @@ impl MarkRenderer for Chart<MarkPoint> {
             }
             _ => {
                 // STANDARD / JITTER: Parallel processing
-                (0..row_count)
-                    .maybe_into_par_iter()
-                    .filter_map(|i| {
-                        let x_n = x_norms[i]?;
-                        let y_n = y_norms[i]?;
+                crate::par::filter_map_collect_indexed(row_count, |i| {
+                    let x_n = x_norms[i]?;
+                    let y_n = y_norms[i]?;
 
-                        let mut x_final_n = x_n;
-                        let mut lane_width_norm = 0.0;
+                    let mut x_final_n = x_n;
+                    let mut lane_width_norm = 0.0;
 
-                        // Apply BoxPlot-style Dodge Logic to calculate categorical center
-                        if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
-                            let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
-                            let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
+                    // Apply BoxPlot-style Dodge Logic to calculate categorical center
+                    if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
+                        let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
+                        let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
 
-                            let position = lane_position(mark_config, categorical_x);
-                            let box_width_data = position.item_width(
-                                total_groups,
-                                mark_config.span,
-                                mark_config.width,
-                            );
-                            let box_width_norm = box_width_data * unit_step_norm;
+                        let position = lane_position(mark_config, categorical_x);
+                        let box_width_data =
+                            position.item_width(total_groups, mark_config.span, mark_config.width);
+                        let box_width_norm = box_width_data * unit_step_norm;
 
-                            x_final_n += position.offset(sub_idx, total_groups, box_width_data)
-                                * unit_step_norm;
-                            lane_width_norm = box_width_norm;
+                        x_final_n +=
+                            position.offset(sub_idx, total_groups, box_width_data) * unit_step_norm;
+                        lane_width_norm = box_width_norm;
+                    }
+
+                    // Project logic coordinates to screen pixels
+                    let (mut px, mut py) = context.coord.transform(x_final_n, y_n, &context.panel);
+
+                    // Pixel-based Jitter: Offset applied to categorical dimension
+                    if matches!(mark_config.layout, PointLayout::Jitter) {
+                        let seed = (i as u64).wrapping_mul(1103515245).wrapping_add(12345);
+                        let noise = ((seed & 0x7FFFFFFF) as f64 / 2147483647.0) - 0.5;
+
+                        // Adjust horizontal (px) or vertical (py) based on orientation
+                        if is_flipped {
+                            let lane_px_limit = lane_width_norm * context.panel.height;
+                            py += noise * lane_px_limit;
+                        } else {
+                            let lane_px_limit = lane_width_norm * context.panel.width;
+                            px += noise * lane_px_limit;
                         }
+                    }
 
-                        // Project logic coordinates to screen pixels
-                        let (mut px, mut py) =
-                            context.coord.transform(x_final_n, y_n, &context.panel);
-
-                        // Pixel-based Jitter: Offset applied to categorical dimension
-                        if matches!(mark_config.layout, PointLayout::Jitter) {
-                            let seed = (i as u64).wrapping_mul(1103515245).wrapping_add(12345);
-                            let noise = ((seed & 0x7FFFFFFF) as f64 / 2147483647.0) - 0.5;
-
-                            // Adjust horizontal (px) or vertical (py) based on orientation
-                            if is_flipped {
-                                let lane_px_limit = lane_width_norm * context.panel.height;
-                                py += noise * lane_px_limit;
-                            } else {
-                                let lane_px_limit = lane_width_norm * context.panel.width;
-                                px += noise * lane_px_limit;
-                            }
-                        }
-
-                        // Return the original row index 'i' alongside the config
-                        Some((
+                    // Return the original row index 'i' alongside the config
+                    Some((
+                        i,
+                        self.build_element_config(
                             i,
-                            self.build_element_config(
-                                i,
-                                px,
-                                py,
-                                &color_norms,
-                                &size_norms,
-                                &shape_norms,
-                                context,
-                                mark_config,
-                            ),
-                        ))
-                    })
-                    .collect()
+                            px,
+                            py,
+                            &color_norms,
+                            &size_norms,
+                            &shape_norms,
+                            context,
+                            mark_config,
+                        ),
+                    ))
+                })
             }
         };
 

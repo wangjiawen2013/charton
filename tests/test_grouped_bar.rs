@@ -19,7 +19,7 @@ fn grouped_bar() -> Result<(), Box<dyn Error>> {
     chart!(month, revenue, region)?
         .mark_bar()?
         .configure_bar(|b| {
-            b.with_stroke(SingleColor::new("black"))
+            b.with_stroke(SingleColor::from("#000000"))
                 .with_stroke_width(1.0)
                 .with_width(0.5)
         })

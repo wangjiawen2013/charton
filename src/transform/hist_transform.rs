@@ -4,7 +4,7 @@ use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::transform::bin_transform::BinEdges;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
     /// Handle grouping and aggregation of data for histogram chart.
@@ -46,7 +46,7 @@ impl<T: Mark> Chart<T> {
         };
 
         // --- STEP 4: Aggregate Counts (The "Group By" phase) ---
-        let mut lookup: AHashMap<(usize, String), f64> = AHashMap::new();
+        let mut lookup: HashMap<(usize, String), f64> = HashMap::new();
         let row_count = self.data.height();
 
         for i in 0..row_count {
@@ -78,7 +78,7 @@ impl<T: Mark> Chart<T> {
         // --- STEP 5: Apply Normalization (Optional) ---
         if y_enc.normalize {
             if color_enc.is_some() {
-                let mut color_sums = AHashMap::new();
+                let mut color_sums = HashMap::new();
                 for ((_, color), count) in &lookup {
                     *color_sums.entry(color.clone()).or_insert(0.0) += *count;
                 }

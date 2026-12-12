@@ -2,8 +2,7 @@
 #![allow(clippy::approx_constant)]
 
 use crate::Precision;
-use crate::visual::named_colors::named_color;
-use csscolorparser::Color;
+pub use crate::visual::css_color::{ColorErrorKind, ColorParseError};
 
 // Continuous color mapping schemes (colormaps) for numerical data visualization.
 // The color was got from https://hauselin.github.io/colorpalettejs/ and
@@ -523,33 +522,47 @@ pub enum ColorPalette {
 impl From<Vec<SingleColor>> for ColorPalette {
     /// Creates a custom palette from a pre-constructed vector of `SingleColor` objects.
     ///
-    /// **Example:** `with_palette(vec![SingleColor::none(), SingleColor::new("red")])`
+    /// **Example:** `with_palette(vec![SingleColor::none(), SingleColor::new("red").expect("a colour")])`
     fn from(colors: Vec<SingleColor>) -> Self {
         ColorPalette::Custom(colors)
     }
 }
 
-impl From<Vec<&str>> for ColorPalette {
-    /// Creates a custom palette from a dynamic vector of CSS color strings.
+impl From<Vec<&'static str>> for ColorPalette {
+    /// Creates a custom palette from colour literals.
+    ///
+    /// Literals are source code, so an unreadable one panics (see
+    /// `From<&'static str> for SingleColor`); a palette built from data goes
+    /// through [`SingleColor::new`] and [`From<Vec<SingleColor>>`] instead.
     ///
     /// **Example:** `with_palette(vec!["#ff0000", "rgba(0,0,255,1.0)"])`
-    fn from(colors: Vec<&str>) -> Self {
-        let palette = colors.into_iter().map(SingleColor::new).collect();
-        ColorPalette::Custom(palette)
+    fn from(colors: Vec<&'static str>) -> Self {
+        ColorPalette::Custom(colors.into_iter().map(SingleColor::literal).collect())
     }
 }
 
-impl<const N: usize> From<[&str; N]> for ColorPalette {
-    /// Creates a custom palette from a fixed-size array of CSS color strings.
+impl<const N: usize> From<[&'static str; N]> for ColorPalette {
+    /// Creates a custom palette from a fixed-size array of colour literals.
     ///
     /// **Example:** `with_palette(["#333", "#6fc481", "red"])`
-    fn from(colors: [&str; N]) -> Self {
-        let palette = colors.iter().map(|s| SingleColor::new(s)).collect();
-        ColorPalette::Custom(palette)
+    fn from(colors: [&'static str; N]) -> Self {
+        Self::literal(colors)
     }
 }
 
 impl ColorPalette {
+    /// A palette written in this crate's own source, e.g. a theme preset.
+    ///
+    /// Like [`SingleColor::literal`]: the parser cannot fail on these, so a
+    /// panic would be a source bug rather than a document to report.
+    pub(crate) fn literal<const N: usize>(colors: [&str; N]) -> Self {
+        let parsed = colors
+            .into_iter()
+            .map(SingleColor::literal)
+            .collect::<Vec<_>>();
+        ColorPalette::Custom(parsed)
+    }
+
     /// Returns a specific color from the palette by index (with automatic wrapping).
     /// Bypasses hex parsing by using pre-calculated RGBA components.
     pub(crate) fn get_color(&self, index: usize) -> SingleColor {
@@ -698,9 +711,9 @@ impl ColorPalette {
 /// 3. **Backend Agnostic**: SVG strings are generated on-the-fly only when
 ///    needed, ensuring no redundant memory is used for thousands of points.
 ///
-/// This version integrates `csscolorparser` to allow creation from CSS strings
-/// (like "#ff0000" or "rgba(255,0,0,0.5)") while maintaining a stack-allocated
-/// internal structure for performance.
+/// The only way in from a string is [`Self::new`], which can fail: a colour
+/// this crate cannot read is a mistake to report, never black to draw. The
+/// grammar is documented in [`crate::visual::css_color`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SingleColor {
     /// Pre-parsed RGBA normalized values [0.0 - 1.0].
@@ -708,38 +721,27 @@ pub struct SingleColor {
 }
 
 impl SingleColor {
-    /// Creates a new `SingleColor` by parsing a CSS color string.
+    /// Parses a colour string.
     ///
-    /// If parsing fails, it defaults to opaque black.
-    /// Supports: Hex, RGB, RGBA, HSL, and named colors.
-    pub fn new(color_str: &str) -> Self {
-        let color_lc = color_str.to_lowercase();
+    /// Accepts a named colour, `#rgb`/`#rgba`/`#rrggbb`/`#rrggbbaa`, `rgb()`,
+    /// `hsl()`, `hwb()`, `oklab()`, `oklch()`, `none` and `transparent`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ColorParseError`] for anything else, including a bare hex
+    /// value without `#`. `"steelblue".parse::<SingleColor>()` is the same call.
+    pub fn new(color_str: &str) -> Result<Self, ColorParseError> {
+        crate::visual::css_color::parse(color_str).map(|rgba| Self { rgba })
+    }
 
-        // Handle the "none" state which is common in SVG but not always
-        // in standard CSS parsers.
-        if color_lc == "none" || color_lc == "transparent" {
-            return Self::none();
-        }
-
-        // Resolve CSS named colors from the bundled table first. This keeps
-        // `csscolorparser`'s `named-colors` (and its `phf` proc-macro stack) off.
-        if let Some([r, g, b]) = named_color(&color_lc) {
-            return Self::from_rgba(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0, 1.0);
-        }
-
-        let parsed = color_lc.parse::<Color>().unwrap_or_else(|_| {
-            // Fallback to opaque black on error
-            Color::new(0.0, 0.0, 0.0, 1.0)
-        });
-
-        Self {
-            rgba: [
-                parsed.r as Precision,
-                parsed.g as Precision,
-                parsed.b as Precision,
-                parsed.a as Precision,
-            ],
-        }
+    /// A colour written in this crate's own source, e.g. a mark's default.
+    ///
+    /// Every such literal is covered by the golden table in
+    /// [`crate::visual::css_color`], so a panic here means the source was
+    /// edited wrong — a bug to fix, not a document to report. Public callers
+    /// always have a string from somewhere and use [`Self::new`] instead.
+    pub(crate) fn literal(color_str: &str) -> Self {
+        Self::new(color_str).unwrap_or_else(|error| panic!("colour literal {color_str:?}: {error}"))
     }
 
     pub const fn none() -> Self {
@@ -787,23 +789,61 @@ impl SingleColor {
 
 // --- Fluent API Support ---
 
-impl From<&str> for SingleColor {
-    /// Allows: let c: SingleColor = "#ff0000".into();
-    fn from(s: &str) -> Self {
+impl core::str::FromStr for SingleColor {
+    type Err = ColorParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::new(s)
     }
 }
 
-impl From<String> for SingleColor {
-    /// Allows: let c: SingleColor = String::from("red").into();
-    fn from(s: String) -> Self {
+impl TryFrom<String> for SingleColor {
+    type Error = ColorParseError;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
         Self::new(&s)
+    }
+}
+
+impl From<&'static str> for SingleColor {
+    /// Parses a colour written in source: `with_color("steelblue")`.
+    ///
+    /// A literal is code, so a colour this crate cannot read is a bug — this
+    /// panics, and the nearest test run finds it. A colour that comes from data
+    /// is a different question with a different answer: [`SingleColor::new`]
+    /// returns a [`ColorParseError`] and the caller decides. There is
+    /// deliberately no `From<&str>`/`From<String>`: a runtime string cannot
+    /// become a colour without saying what to do when it is not one.
+    fn from(text: &'static str) -> Self {
+        Self::literal(text)
     }
 }
 
 impl From<[f64; 4]> for SingleColor {
     fn from(c: [f64; 4]) -> Self {
         Self::from_rgba(c[0], c[1], c[2], c[3])
+    }
+}
+
+impl From<[u8; 3]> for SingleColor {
+    fn from(c: [u8; 3]) -> Self {
+        Self::from_rgba(
+            f64::from(c[0]) / 255.0,
+            f64::from(c[1]) / 255.0,
+            f64::from(c[2]) / 255.0,
+            1.0,
+        )
+    }
+}
+
+impl From<[u8; 4]> for SingleColor {
+    fn from(c: [u8; 4]) -> Self {
+        Self::from_rgba(
+            f64::from(c[0]) / 255.0,
+            f64::from(c[1]) / 255.0,
+            f64::from(c[2]) / 255.0,
+            f64::from(c[3]) / 255.0,
+        )
     }
 }
 
@@ -823,17 +863,56 @@ mod tests {
 
     #[test]
     fn parses_named_colors_case_insensitively() {
-        assert_eq!(rgb(SingleColor::new("red")), [255, 0, 0, 255]);
-        assert_eq!(rgb(SingleColor::new("SteelBlue")), [70, 130, 180, 255]);
-        assert_eq!(rgb(SingleColor::new("REBECCAPURPLE")), [102, 51, 153, 255]);
-        assert_eq!(rgb(SingleColor::new("grey")), [128, 128, 128, 255]);
-        assert_eq!(rgb(SingleColor::new("transparent")), [0, 0, 0, 0]);
+        assert_eq!(rgb(SingleColor::literal("red")), [255, 0, 0, 255]);
+        assert_eq!(rgb(SingleColor::literal("SteelBlue")), [70, 130, 180, 255]);
+        assert_eq!(
+            rgb(SingleColor::literal("REBECCAPURPLE")),
+            [102, 51, 153, 255]
+        );
+        assert_eq!(rgb(SingleColor::literal("grey")), [128, 128, 128, 255]);
+        assert_eq!(rgb(SingleColor::literal("transparent")), [0, 0, 0, 0]);
     }
 
     #[test]
     fn parses_hex_and_functional_colors() {
-        assert_eq!(rgb(SingleColor::new("#ff0000")), [255, 0, 0, 255]);
-        assert_eq!(rgb(SingleColor::new("#00ff0080")), [0, 255, 0, 128]);
-        assert_eq!(rgb(SingleColor::new("rgb(0, 0, 255)")), [0, 0, 255, 255]);
+        assert_eq!(rgb(SingleColor::literal("#ff0000")), [255, 0, 0, 255]);
+        assert_eq!(rgb(SingleColor::literal("#00ff0080")), [0, 255, 0, 128]);
+        assert_eq!(
+            rgb(SingleColor::literal("rgb(0, 0, 255)")),
+            [0, 0, 255, 255]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_colour_is_reported_not_black() {
+        assert!(
+            SingleColor::new("facade").is_err(),
+            "six hex digits with no `#` are not a colour"
+        );
+        assert!(SingleColor::new("#4c78a8").is_ok());
+        assert_eq!(
+            SingleColor::new("none").map(|c| c.rgba()),
+            Ok([0.0, 0.0, 0.0, 0.0]),
+            "`none` is Charton's absent colour, not a parse failure"
+        );
+        assert_eq!(
+            "#4c78a8".parse::<SingleColor>(),
+            SingleColor::new("#4c78a8"),
+            "`FromStr` is the same call"
+        );
+    }
+
+    #[test]
+    fn a_literal_is_a_colour_and_a_byte_triple_needs_no_string() {
+        assert_eq!(
+            SingleColor::from("#4c78a8"),
+            SingleColor::new("#4c78a8").expect("a hex colour"),
+            "a `&'static str` literal takes the source-code path"
+        );
+        assert_eq!(
+            SingleColor::from([76_u8, 120, 168]),
+            SingleColor::new("#4c78a8").expect("a hex colour"),
+            "a byte triple needs no string at all"
+        );
     }
 }

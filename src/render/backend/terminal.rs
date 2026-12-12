@@ -42,8 +42,6 @@
 //! arrangement with clip scopes, dash patterns, double-width characters, grid
 //! lines routed by role, and fills sampled per cell.
 
-use unicode_width::UnicodeWidthChar;
-
 use crate::Precision;
 use crate::coordinate::Rect;
 use crate::core::layer::{
@@ -51,6 +49,7 @@ use crate::core::layer::{
     RenderBackend, TextConfig,
 };
 use crate::core::semantic::{Group, Role};
+use crate::core::utils::cell_width;
 use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
 
@@ -781,7 +780,7 @@ impl TerminalBackend {
     /// Write one character, reserving the second cell when it is double width.
     fn put_char(&mut self, row: isize, col: isize, ch: char, rgb: Rgb, bold: bool) {
         self.set_glyph(row, col, Glyph { ch, rgb, bold });
-        if ch.width().unwrap_or(1) >= 2 {
+        if cell_width(ch) >= 2 {
             // The terminal advances two columns for this glyph, so nothing may
             // be emitted in the cell it covers.
             self.set_glyph(
@@ -816,7 +815,7 @@ impl TerminalBackend {
             // reserved (a CJK axis title sits in one line's worth of margin), so
             // the stack borrows the margin to keep a blank column between itself
             // and the labels beside it.
-            let wide = text.chars().any(|ch| ch.width().unwrap_or(1) >= 2);
+            let wide = text.chars().any(|ch| cell_width(ch) >= 2);
             let start = row - width / 2;
             let mut col = col;
             if wide {
@@ -860,7 +859,7 @@ impl TerminalBackend {
         let mut line = row;
         for ch in text.chars() {
             self.put_char(line, cursor, ch, rgb, bold);
-            cursor += ch.width().unwrap_or(1).max(1) as isize;
+            cursor += cell_width(ch) as isize;
             line += slant;
         }
     }
@@ -1260,7 +1259,7 @@ fn sanitize(text: &str) -> String {
 
 /// How many terminal columns a string occupies.
 fn display_width(text: &str) -> usize {
-    text.chars().map(|ch| ch.width().unwrap_or(1)).sum()
+    text.chars().map(cell_width).sum()
 }
 
 #[cfg(test)]
@@ -1293,7 +1292,7 @@ mod tests {
             text: content.to_string(),
             font_size: 12.0,
             font_family: "sans-serif".to_string(),
-            color: SingleColor::new("#000000"),
+            color: SingleColor::literal("#000000"),
             text_anchor: "start".to_string(),
             dominant_baseline: "hanging".to_string(),
             font_weight: "normal".to_string(),
@@ -1309,7 +1308,7 @@ mod tests {
             y1: y1 as Precision,
             x2: x2 as Precision,
             y2: y2 as Precision,
-            color: SingleColor::new("#000000"),
+            color: SingleColor::literal("#000000"),
             width: 1.0,
             opacity: 1.0,
             dash: vec![],
@@ -1348,7 +1347,7 @@ mod tests {
     #[test]
     fn fills_are_one_block_per_cell() {
         let mut backend = backend();
-        backend.draw_rect(rect(0.0, 0.0, 30.0, 40.0, SingleColor::new("#ff0000")));
+        backend.draw_rect(rect(0.0, 0.0, 30.0, 40.0, SingleColor::literal("#ff0000")));
         let rows = plain(&backend);
         assert_eq!(rows[0], "███");
         assert_eq!(rows[1], "███");
@@ -1364,7 +1363,7 @@ mod tests {
         let mut backend = backend();
         // A bar rounds into the row of the x-axis spine; the spine is drawn
         // after the marks in every backend and must stay visible.
-        backend.draw_rect(rect(0.0, 0.0, 40.0, 40.0, SingleColor::new("#ff0000")));
+        backend.draw_rect(rect(0.0, 0.0, 40.0, 40.0, SingleColor::literal("#ff0000")));
         backend.begin_group(&Group::new(Role::AxisLine));
         backend.draw_line(line(0.0, 20.0, 40.0, 20.0));
         backend.end_group();
@@ -1386,7 +1385,7 @@ mod tests {
     fn a_sub_cell_rect_still_occupies_a_cell() {
         let mut backend = backend();
         // A 2px legend swatch, far narrower than a cell.
-        backend.draw_rect(rect(20.0, 20.0, 2.0, 2.0, SingleColor::new("#00ff00")));
+        backend.draw_rect(rect(20.0, 20.0, 2.0, 2.0, SingleColor::literal("#00ff00")));
         let rows = plain(&backend);
         assert_eq!(rows[1], "  █", "the swatch must not disappear");
     }
@@ -1397,9 +1396,9 @@ mod tests {
         // A 1px outline around a fill is the fill's own edge at this
         // resolution; drawing it would cost a cell of the mark.
         backend.draw_rect(RectConfig {
-            stroke: SingleColor::new("#000000"),
+            stroke: SingleColor::literal("#000000"),
             stroke_width: 1.0,
-            ..rect(0.0, 0.0, 30.0, 40.0, SingleColor::new("#ff0000"))
+            ..rect(0.0, 0.0, 30.0, 40.0, SingleColor::literal("#ff0000"))
         });
         let rows = plain(&backend);
         assert_eq!(rows[0], "███", "the fill reaches the edge");
@@ -1410,10 +1409,10 @@ mod tests {
     fn a_thick_border_survives_a_fill() {
         let mut backend = backend();
         backend.draw_rect(RectConfig {
-            stroke: SingleColor::new("#000000"),
+            stroke: SingleColor::literal("#000000"),
             // Half a cell: visible as a border rather than as an edge.
             stroke_width: 5.0,
-            ..rect(0.0, 0.0, 30.0, 60.0, SingleColor::new("#ff0000"))
+            ..rect(0.0, 0.0, 30.0, 60.0, SingleColor::literal("#ff0000"))
         });
         let rows = plain(&backend);
         assert_eq!(rows[0], "┌─┐", "a thick border is a border");
@@ -1425,8 +1424,8 @@ mod tests {
         let mut backend = backend();
         // A bar, as the bar renderer emits it: a closed four-point path.
         backend.draw_path(PathConfig {
-            fill: SingleColor::new("#4477aa"),
-            stroke: SingleColor::new("#000000"),
+            fill: SingleColor::literal("#4477aa"),
+            stroke: SingleColor::literal("#000000"),
             stroke_width: 1.0,
             opacity: 1.0,
             dash: vec![],
@@ -1467,7 +1466,7 @@ mod tests {
         // whichever that is. The registered colour must cost no RGB sequence.
         let mut backend = backend().with_terminal_ink([(0, 0, 0)]);
         backend.draw_text(text(0.0, 0.0, "Jan")).unwrap();
-        backend.draw_rect(rect(0.0, 20.0, 10.0, 20.0, SingleColor::new("black")));
+        backend.draw_rect(rect(0.0, 20.0, 10.0, 20.0, SingleColor::literal("black")));
         let rendered = backend.render();
         assert!(!rendered.contains("\x1b[38;2;0;0;0m"), "{rendered:?}");
         assert_eq!(plain(&backend)[0], "Jan");
@@ -1610,7 +1609,7 @@ mod tests {
             x: 20.0,
             y: 10.0,
             radius: 4.0,
-            fill: SingleColor::new("#ff0000"),
+            fill: SingleColor::literal("#ff0000"),
             stroke: SingleColor::none(),
             stroke_width: 0.0,
             opacity: 1.0,
@@ -1660,7 +1659,7 @@ mod tests {
             label: None,
             clip: Some(Rect::new(20.0, 0.0, 20.0, 40.0)),
         });
-        backend.draw_rect(rect(0.0, 0.0, 400.0, 20.0, SingleColor::new("#000000")));
+        backend.draw_rect(rect(0.0, 0.0, 400.0, 20.0, SingleColor::literal("#000000")));
         backend.end_group();
         assert_eq!(plain(&backend)[0], "  ██", "only the clipped half is drawn");
     }
@@ -1686,7 +1685,7 @@ mod tests {
         };
         backend.begin_group(&outer);
         backend.begin_group(&inner);
-        backend.draw_rect(rect(0.0, 0.0, 400.0, 20.0, SingleColor::new("#000000")));
+        backend.draw_rect(rect(0.0, 0.0, 400.0, 20.0, SingleColor::literal("#000000")));
         backend.end_group();
         backend.end_group();
         // Columns 6..=9 survive both clips.
@@ -1702,7 +1701,7 @@ mod tests {
                 0.0,
                 10.0,
                 20.0,
-                SingleColor::new("#123456"),
+                SingleColor::literal("#123456"),
             ));
         }
         assert_eq!(
@@ -1715,7 +1714,7 @@ mod tests {
     #[test]
     fn every_row_ends_with_a_newline() {
         let mut backend = backend();
-        backend.draw_rect(rect(0.0, 0.0, 40.0, 40.0, SingleColor::new("#abcdef")));
+        backend.draw_rect(rect(0.0, 0.0, 40.0, 40.0, SingleColor::literal("#abcdef")));
         let rendered = backend.render();
         assert_eq!(rendered.lines().count(), 12);
         assert!(rendered.ends_with('\n'));
@@ -1741,8 +1740,8 @@ mod tests {
             width: 40.0,
             height: 20.0,
             stops: vec![
-                (0.0, SingleColor::new("#000000")),
-                (1.0, SingleColor::new("#ffffff")),
+                (0.0, SingleColor::literal("#000000")),
+                (1.0, SingleColor::literal("#ffffff")),
             ],
             is_vertical: false,
             field: "value".to_string(),

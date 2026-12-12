@@ -11,11 +11,6 @@
 - [Writing a chart document](spec/index.md)
 - [Field reference: the lowering map](spec/lowering-map.md)
 
-# The Nushell Plugin
-- [The Nushell Plugin](ecosystem/nushell.md)
-- [Writing Transforms in the Nushell Plugin](ecosystem/nushell_transforms.md)
-- [Nushell Plugin Internals](ecosystem/nushell_internals.md)
-
 # Concepts & Philosophy
 - [One Vocabulary Across Surfaces](concepts/vocabulary.md)
 - [The Charton Mental Model](concepts/mental_model.md)

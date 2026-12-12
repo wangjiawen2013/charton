@@ -151,9 +151,9 @@ mapping.
 `LayeredChart::to_terminal(cols, rows)` draws through `TerminalBackend`
 (`src/render/backend/terminal.rs`), the sixth implementation of the trait above
 and the only one whose unit of ink is a character cell. It is the default for
-both front-ends (`charton`'s `--inline` and the Nushell plugin) because it asks
-nothing of the terminal beyond UTF-8 and 24-bit colour: no image protocol, no
-queryable capability, no font file, no pixel geometry.
+`charton --inline` because it asks nothing of the terminal beyond UTF-8 and
+24-bit colour: no image protocol, no queryable capability, no font file, no pixel
+geometry.
 
 Everything this chapter says about semantics still holds — the same mark code
 calls the same primitives in the same order. What changes is the substrate, and
@@ -246,7 +246,7 @@ explicit RGB values.
 
 Only one renderer puts *two* colours in a cell, and it is not this backend:
 
-| `inline_style` | Mechanism | Resolution |
+| Renderer | Mechanism | Resolution |
 |---|---|---|
 | `text` | draws the chart on the character grid | one cell for fills, 2×4 dots per cell for line art; labels are real characters |
 | `halfblock` | rasterises a PNG, then averages it down to 1×2 colours per cell behind `▀` | two colours per cell, no text |
@@ -282,17 +282,15 @@ Fitting, protocol choice and cursor handling belong to `charton::terminal`, not
 to the backend:
 
 - `Presentation` — canvas, raster density, font scale, cell size, theme. Shared
-  by the CLI and the plugin, so `charton plot` and the plugin's mark commands
-  draw the same document.
+  by every entry point, so the CLI, `--inline` and the MCP server draw the same
+  document the same way.
 - `frame_for(style, png, …)` and `frame_for_text(chart, …)` — fit the chart to
   the cell budget and return a `Frame`.
 - `Frame` — `CR payload (CR LF × rows) CR`, so every renderer starts at the left
   margin and leaves the prompt on the line below the chart. The per-protocol
-  reasoning is in [Nushell Plugin Internals § The frame contract](../ecosystem/nushell_internals.md#the-frame-contract).
-- `charton::delivery` — whether to draw at all (a TTY? not stdio mode?), shared
-  by both front-ends.
+  reasoning is in the `charton::terminal` API docs (`frame_for`, `Frame`).
+- `charton::delivery` — whether to draw at all (a TTY? not stdio mode?).
 
 The renderer is a property of the machine, not of a command: `CHARTON_INLINE_STYLE`
-(or `inline_style` in the plugin's config) is the default, with `--inline STYLE`
-choosing one for a single command and `--inline` alone only deciding whether to
-draw. See [The Command Line](../getting_started/cli.md) for the CLI surface.
+is the default, with `--inline STYLE` choosing one for a single command and
+`--inline` alone only deciding whether to draw. See [The Command Line](../getting_started/cli.md) for the CLI surface.

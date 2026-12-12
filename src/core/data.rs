@@ -1,5 +1,5 @@
 use crate::error::ChartonError;
-use ahash::{AHashMap, AHashSet};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use time::{Date, Duration, OffsetDateTime, Time};
@@ -862,150 +862,82 @@ impl ColumnVector {
             return values.len();
         }
 
-        #[cfg(feature = "parallel")]
-        {
-            use ahash::AHashSet;
-            use rayon::prelude::*;
-
-            macro_rules! parallel_unique_impl {
-                ($data:expr, $validity:expr) => {
-                    (0..$data.len())
-                        .into_par_iter()
-                        .fold(AHashSet::new, |mut set, i| {
-                            // Bitmask is the source of truth for Null
-                            if Self::is_valid_in_mask($validity, i) {
-                                set.insert($data[i].clone());
-                            }
-                            set
-                        })
-                        .reduce(AHashSet::new, |mut s1, s2| {
-                            s1.extend(s2);
-                            s1
-                        })
-                        .len()
-                };
-            }
-
-            match self {
-                ColumnVector::Categorical { .. } => unreachable!(),
-
-                // --- FLOAT PATHS ---
-                // Even though we use validity masks, we still normalize -0.0 and 0.0
-                // so they are not counted as two different unique values.
-                ColumnVector::Float64 { data, validity } => (0..data.len())
-                    .into_par_iter()
-                    .fold(AHashSet::new, |mut set, i| {
-                        if Self::is_valid_in_mask(validity, i) {
-                            let v = data[i];
-                            let norm = if v == 0.0 { 0.0 } else { v };
-                            set.insert(norm.to_bits());
-                        }
-                        set
-                    })
-                    .reduce(AHashSet::new, |mut s1, s2| {
-                        s1.extend(s2);
-                        s1
-                    })
-                    .len(),
-
-                ColumnVector::Float32 { data, validity } => (0..data.len())
-                    .into_par_iter()
-                    .fold(AHashSet::new, |mut set, i| {
-                        if Self::is_valid_in_mask(validity, i) {
-                            let v = data[i];
-                            let norm = if v == 0.0 { 0.0 } else { v };
-                            set.insert(norm.to_bits());
-                        }
-                        set
-                    })
-                    .reduce(AHashSet::new, |mut s1, s2| {
-                        s1.extend(s2);
-                        s1
-                    })
-                    .len(),
-
-                // --- ALL OTHER PATHS ---
-                ColumnVector::String { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Int64 { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Int32 { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Int16 { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Int8 { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::UInt64 { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::UInt32 { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Boolean { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Date { data, validity } => parallel_unique_impl!(data, validity),
-                ColumnVector::Datetime { data, validity, .. } => {
-                    parallel_unique_impl!(data, validity)
-                }
-                ColumnVector::Duration { data, validity, .. } => {
-                    parallel_unique_impl!(data, validity)
-                }
-                ColumnVector::Time { data, validity, .. } => parallel_unique_impl!(data, validity),
-            }
-        }
-
-        #[cfg(not(feature = "parallel"))]
-        {
-            self.n_unique_serial()
-        }
-    }
-
-    /// Returns the number of unique non-null values using a single-threaded implementation.
-    pub fn n_unique_serial(&self) -> usize {
-        if let ColumnVector::Categorical { values, .. } = self {
-            return values.len();
-        }
-
-        use ahash::AHashSet;
-
-        macro_rules! serial_unique_impl {
+        // Every arm folds a per-chunk set of seen values, then merges the sets
+        // in chunk order, so the count does not depend on the worker count.
+        macro_rules! unique_impl {
             ($data:expr, $validity:expr) => {{
-                let mut seen = AHashSet::with_capacity(($data.len() / 4).max(10));
-                for (i, v) in $data.iter().enumerate() {
-                    if Self::is_valid_in_mask($validity, i) {
-                        seen.insert(v);
-                    }
-                }
-                seen.len()
+                let data = $data;
+                let validity = $validity;
+                crate::par::map_reduce_indexed(
+                    data.len(),
+                    HashSet::new,
+                    |mut seen, i| {
+                        if Self::is_valid_in_mask(validity, i) {
+                            seen.insert(data[i].clone());
+                        }
+                        seen
+                    },
+                    |mut left, right| {
+                        left.extend(right);
+                        left
+                    },
+                )
+                .len()
             }};
         }
 
         match self {
             ColumnVector::Categorical { .. } => unreachable!(),
 
-            ColumnVector::Float64 { data, validity } => {
-                let mut seen = AHashSet::with_capacity(data.len() / 4);
-                for (i, &v) in data.iter().enumerate() {
+            // --- FLOAT PATHS ---
+            // Even though we use validity masks, we still normalize -0.0 and 0.0
+            // so they are not counted as two different unique values.
+            ColumnVector::Float64 { data, validity } => crate::par::map_reduce_indexed(
+                data.len(),
+                HashSet::new,
+                |mut seen, i| {
                     if Self::is_valid_in_mask(validity, i) {
-                        let norm = if v == 0.0 { 0.0 } else { v };
-                        seen.insert(norm.to_bits());
+                        let value = data[i];
+                        seen.insert(if value == 0.0 { 0.0 } else { value }.to_bits());
                     }
-                }
-                seen.len()
-            }
-            ColumnVector::Float32 { data, validity } => {
-                let mut seen = AHashSet::with_capacity(data.len() / 4);
-                for (i, &v) in data.iter().enumerate() {
+                    seen
+                },
+                |mut left, right| {
+                    left.extend(right);
+                    left
+                },
+            )
+            .len(),
+            ColumnVector::Float32 { data, validity } => crate::par::map_reduce_indexed(
+                data.len(),
+                HashSet::new,
+                |mut seen, i| {
                     if Self::is_valid_in_mask(validity, i) {
-                        let norm = if v == 0.0 { 0.0 } else { v };
-                        seen.insert(norm.to_bits());
+                        let value = data[i];
+                        seen.insert(if value == 0.0 { 0.0 } else { value }.to_bits());
                     }
-                }
-                seen.len()
-            }
+                    seen
+                },
+                |mut left, right| {
+                    left.extend(right);
+                    left
+                },
+            )
+            .len(),
 
-            ColumnVector::String { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Int64 { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Int32 { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Int16 { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Int8 { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::UInt64 { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::UInt32 { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Boolean { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Date { data, validity } => serial_unique_impl!(data, validity),
-            ColumnVector::Datetime { data, validity, .. } => serial_unique_impl!(data, validity),
-            ColumnVector::Duration { data, validity, .. } => serial_unique_impl!(data, validity),
-            ColumnVector::Time { data, validity, .. } => serial_unique_impl!(data, validity),
+            // --- ALL OTHER PATHS ---
+            ColumnVector::String { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Int64 { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Int32 { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Int16 { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Int8 { data, validity } => unique_impl!(data, validity),
+            ColumnVector::UInt64 { data, validity } => unique_impl!(data, validity),
+            ColumnVector::UInt32 { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Boolean { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Date { data, validity } => unique_impl!(data, validity),
+            ColumnVector::Datetime { data, validity, .. } => unique_impl!(data, validity),
+            ColumnVector::Duration { data, validity, .. } => unique_impl!(data, validity),
+            ColumnVector::Time { data, validity, .. } => unique_impl!(data, validity),
         }
     }
 
@@ -1064,7 +996,7 @@ impl ColumnVector {
             // We trust the validity mask. NaNs are included if valid.
             // We normalize -0.0 and 0.0 to prevent duplicate string entries.
             ColumnVector::Float64 { data, validity } => {
-                let mut seen = AHashSet::new();
+                let mut seen = HashSet::new();
                 for (i, &v) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) {
                         let norm = if v == 0.0 { 0.0 } else { v };
@@ -1075,7 +1007,7 @@ impl ColumnVector {
                 }
             }
             ColumnVector::Float32 { data, validity } => {
-                let mut seen = AHashSet::new();
+                let mut seen = HashSet::new();
                 for (i, &v) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) {
                         let norm = if v == 0.0 { 0.0 } else { v };
@@ -1088,7 +1020,7 @@ impl ColumnVector {
 
             // --- STRING PATH ---
             ColumnVector::String { data, validity } => {
-                let mut seen = AHashSet::new();
+                let mut seen = HashSet::new();
                 for (i, s) in data.iter().enumerate() {
                     if Self::is_valid_in_mask(validity, i) && seen.insert(s) {
                         result.push(s.clone());
@@ -1107,7 +1039,7 @@ impl ColumnVector {
     /// Internal helper that uses i128 casting to deduplicate various integer and
     /// temporal types into a single stable String vector.
     fn collect_unique_primitives_as_strings(&self, result: &mut Vec<String>) {
-        let mut seen = AHashSet::<i128>::new();
+        let mut seen = HashSet::<i128>::new();
 
         macro_rules! collect_cast {
             ($data:expr, $validity:expr) => {
@@ -1143,170 +1075,75 @@ impl ColumnVector {
         }
     }
 
-    /// Computes both minimum and maximum values in a single parallel scan.
+    /// Computes both minimum and maximum values in a single pass.
     ///
     /// Returns a tuple `(min, max)` as `f64`. This method respects the
     /// validity bitmask and filters out floating-point NaNs for accurate ranges.
     pub fn min_max(&self) -> (f64, f64) {
-        #[cfg(feature = "parallel")]
-        {
-            match self {
-                // --- FLOATING POINT PATHS ---
-                ColumnVector::Float64 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v)
-                }
-                ColumnVector::Float32 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-
-                // --- INTEGER PATHS ---
-                ColumnVector::Int64 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::Int32 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::Int16 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::Int8 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::UInt64 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::UInt32 { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-
-                // --- TEMPORAL PATHS ---
-                ColumnVector::Date { data, validity } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::Datetime { data, validity, .. } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::Duration { data, validity, .. } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-                ColumnVector::Time { data, validity, .. } => {
-                    self.parallel_scan_with_mask(data, validity, |&v| v as f64)
-                }
-
-                // --- DISCRETE/OTHER ---
-                _ => (0.0, 0.0),
-            }
-        }
-
-        #[cfg(not(feature = "parallel"))]
-        {
-            self.min_max_serial()
-        }
-    }
-
-    /// Internal parallel scanner utilizing a Map-Reduce pattern for maximum throughput.
-    #[cfg(feature = "parallel")]
-    fn parallel_scan_with_mask<T, F>(
-        &self,
-        data: &[T],
-        validity: &Option<Vec<u8>>,
-        convert: F,
-    ) -> (f64, f64)
-    where
-        T: Copy + Sync + Send,
-        F: Fn(&T) -> f64 + Sync + Send,
-    {
-        use rayon::prelude::*;
-
-        let identity = (f64::INFINITY, f64::NEG_INFINITY);
-
-        data.par_iter()
-            .enumerate()
-            .fold(
-                || identity,
-                |(min, max), (i, v)| {
-                    if Self::is_valid_in_mask(validity, i) {
-                        let val = convert(v);
-                        // CRITICAL: NaNs must be ignored for comparison to work.
-                        if !val.is_nan() {
-                            return (min.min(val), max.max(val));
-                        }
-                    }
-                    (min, max)
-                },
-            )
-            .reduce(|| identity, |(m1, x1), (m2, x2)| (m1.min(m2), x1.max(x2)))
-    }
-
-    /// Serial implementation of min_max.
-    #[cfg(not(feature = "parallel"))]
-    fn min_max_serial(&self) -> (f64, f64) {
         match self {
             ColumnVector::Float64 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v)
+                Self::scan_with_mask(data, validity, |&v| v)
             }
             ColumnVector::Float32 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Int64 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Int32 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Int16 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Int8 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::UInt64 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::UInt32 { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Date { data, validity } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Datetime { data, validity, .. } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Duration { data, validity, .. } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             ColumnVector::Time { data, validity, .. } => {
-                self.serial_scan_with_mask(data, validity, |&v| v as f64)
+                Self::scan_with_mask(data, validity, |&v| v as f64)
             }
             _ => (0.0, 0.0),
         }
     }
 
-    /// Serial version of the mask scanner.
-    #[cfg(not(feature = "parallel"))]
-    fn serial_scan_with_mask<T, F>(
-        &self,
-        data: &[T],
-        validity: &Option<Vec<u8>>,
-        convert: F,
-    ) -> (f64, f64)
+    /// Folds `(min, max)` over a masked numeric column, ignoring nulls and NaNs.
+    fn scan_with_mask<T, F>(data: &[T], validity: &Option<Vec<u8>>, convert: F) -> (f64, f64)
     where
-        F: Fn(&T) -> f64,
+        T: Sync,
+        F: Fn(&T) -> f64 + Sync,
     {
-        let mut min = f64::INFINITY;
-        let mut max = f64::NEG_INFINITY;
-
-        for (i, v) in data.iter().enumerate() {
-            if Self::is_valid_in_mask(validity, i) {
-                let val = convert(v);
-                if !val.is_nan() {
-                    // Using f64::min/max is safer and more consistent with parallel path
-                    min = min.min(val);
-                    max = max.max(val);
+        crate::par::map_reduce_indexed(
+            data.len(),
+            || (f64::INFINITY, f64::NEG_INFINITY),
+            |(min, max), i| {
+                if Self::is_valid_in_mask(validity, i) {
+                    let value = convert(&data[i]);
+                    // NaNs must be skipped or they poison every comparison.
+                    if !value.is_nan() {
+                        return (min.min(value), max.max(value));
+                    }
                 }
-            }
-        }
-        (min, max)
+                (min, max)
+            },
+            |(min_left, max_left), (min_right, max_right)| {
+                (min_left.min(min_right), max_left.max(max_right))
+            },
+        )
     }
 
     /// Converts an Apache Arrow Array into a Charton ColumnVector.
@@ -1430,7 +1267,7 @@ impl ColumnVector {
                         )));
                     }
                 };
-                let factor = Self::arrow_time_unit_factor(unit) as i64;
+                let factor = Self::arrow_time_unit_factor(unit);
                 let data: Vec<i64> = raw.into_iter().map(|v| v as i64 * factor).collect();
                 Ok(ColumnVector::Time { data, validity })
             }
@@ -2268,7 +2105,7 @@ impl FromColumnVector for String {
 pub struct FacetPartition {
     /// Key = facet values in the same order as the `columns` that built it.
     /// Value = ascending row indices belonging to that key.
-    groups: AHashMap<Vec<String>, Vec<usize>>,
+    groups: HashMap<Vec<String>, Vec<usize>>,
 }
 
 impl FacetPartition {
@@ -2313,7 +2150,7 @@ enum InternalKey {
 #[derive(Clone, Default)]
 pub struct Dataset {
     /// Maps column names to their index in the `columns` vector.
-    pub(crate) schema: AHashMap<String, usize>,
+    pub(crate) schema: HashMap<String, usize>,
     /// Arc-wrapped columns for zero-copy sharing and threading safety.
     pub(crate) columns: Vec<Arc<ColumnVector>>,
     /// Total row count. Must be consistent across all columns.
@@ -2648,7 +2485,7 @@ impl Dataset {
         }
 
         // 4. Construct the new Dataset directly to bypass redundant validations
-        let mut new_schema = AHashMap::with_capacity(self.columns.len());
+        let mut new_schema = HashMap::with_capacity(self.columns.len());
         for (i, name) in self.get_column_names().into_iter().enumerate() {
             new_schema.insert(name, i);
         }
@@ -2679,7 +2516,7 @@ impl Dataset {
             .map(|name| self.column(name))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let mut groups: AHashMap<Vec<String>, Vec<usize>> = AHashMap::new();
+        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
         let mut key: Vec<String> = Vec::with_capacity(cols.len());
 
         for row in 0..self.row_count {
@@ -2711,15 +2548,13 @@ impl Dataset {
         Ok(FacetPartition { groups })
     }
 
-    /// Partitions the dataset using aHash and Rayon (if enabled) for maximum throughput,
-    /// while preserving the order of groups based on their first appearance.
+    /// Partitions the dataset by the values of `col_name`, preserving the order
+    /// in which groups first appear.
     pub fn group_by(&self, col_name: Option<&str>) -> GroupedIndices {
         // 1. Resolve the grouping column.
-        let col_vector = col_name.and_then(|name| self.column(name).ok());
-
-        // 2. Handle the "No Grouping" case.
-        let vector = match col_vector {
-            Some(v) => v,
+        let vector = match col_name.and_then(|name| self.column(name).ok()) {
+            Some(vector) => vector,
+            // 2. No grouping column: one group holding every row.
             None => {
                 return GroupedIndices {
                     groups: vec![(None, (0..self.row_count).collect())],
@@ -2727,68 +2562,38 @@ impl Dataset {
             }
         };
 
-        // 3. Dispatch based on the "parallel" feature.
-        #[cfg(feature = "parallel")]
-        {
-            self.group_by_parallel(vector)
-        }
-
-        #[cfg(not(feature = "parallel"))]
-        {
-            self.group_by_serial(vector)
-        }
-    }
-
-    #[cfg(feature = "parallel")]
-    fn group_by_parallel(&self, vector: &ColumnVector) -> GroupedIndices {
-        use rayon::prelude::*;
-
-        // Map<InternalKey, (FirstSeenIndex, Vec<RowIndices>)>
-        let groups_map = (0..self.row_count)
-            .into_par_iter()
-            .fold(
-                || AHashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128),
-                |mut local_map, i| {
-                    let key = self.get_internal_key(vector, i);
-                    local_map
-                        .entry(key)
-                        .and_modify(|(_, indices)| indices.push(i))
-                        .or_insert_with(|| (i, vec![i]));
-                    local_map
-                },
-            )
-            .reduce(AHashMap::default, |mut map1, mut map2| {
-                // Optimization: Always merge the smaller map into the larger one.
-                if map1.len() < map2.len() {
-                    std::mem::swap(&mut map1, &mut map2);
+        // 3. Fold a local map per chunk, then merge the maps in chunk order.
+        //    `finalize_groups` sorts by first appearance, so the group order is
+        //    stable no matter how many workers ran.
+        let groups_map = crate::par::map_reduce_indexed(
+            self.row_count,
+            || HashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128),
+            |mut local, i| {
+                let key = self.get_internal_key(vector, i);
+                local
+                    .entry(key)
+                    .and_modify(|(_, indices)| indices.push(i))
+                    .or_insert_with(|| (i, vec![i]));
+                local
+            },
+            |mut left, mut right| {
+                // Always merge the smaller map into the larger one.
+                if left.len() < right.len() {
+                    std::mem::swap(&mut left, &mut right);
                 }
-                for (key, (first_idx2, mut indices2)) in map2.drain() {
-                    map1.entry(key)
-                        .and_modify(|(first_idx1, indices1)| {
-                            if first_idx2 < *first_idx1 {
-                                *first_idx1 = first_idx2;
+                for (key, (first_idx, mut indices)) in right.drain() {
+                    left.entry(key)
+                        .and_modify(|(left_first, left_indices)| {
+                            if first_idx < *left_first {
+                                *left_first = first_idx;
                             }
-                            indices1.append(&mut indices2);
+                            left_indices.append(&mut indices);
                         })
-                        .or_insert((first_idx2, indices2));
+                        .or_insert((first_idx, indices));
                 }
-                map1
-            });
-
-        self.finalize_groups(groups_map, vector)
-    }
-
-    #[cfg(not(feature = "parallel"))]
-    fn group_by_serial(&self, vector: &ColumnVector) -> GroupedIndices {
-        let mut groups_map = AHashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128);
-
-        for i in 0..self.row_count {
-            let key = self.get_internal_key(vector, i);
-            groups_map
-                .entry(key)
-                .and_modify(|(_, indices)| indices.push(i))
-                .or_insert_with(|| (i, vec![i]));
-        }
+                left
+            },
+        );
 
         self.finalize_groups(groups_map, vector)
     }
@@ -2822,7 +2627,7 @@ impl Dataset {
     /// and sorting by the first-seen index to preserve input order.
     fn finalize_groups(
         &self,
-        groups_map: AHashMap<InternalKey, (usize, Vec<usize>)>,
+        groups_map: HashMap<InternalKey, (usize, Vec<usize>)>,
         vector: &ColumnVector,
     ) -> GroupedIndices {
         // 1. Convert HashMap to Vec for sorting.
@@ -2931,7 +2736,7 @@ impl Dataset {
             .collect();
 
         Self {
-            schema: self.schema.clone(), // Shallow clone of the AHashMap
+            schema: self.schema.clone(), // Shallow clone of the HashMap
             columns: new_columns,
             row_count: len,
         }

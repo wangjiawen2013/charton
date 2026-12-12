@@ -1,14 +1,13 @@
 [package]
 name = "charton-cli"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
-homepage.workspace = true
-authors.workspace = true
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/wangjiawen2013/charton"
+homepage = "https://wangjiawen2013.github.io/charton"
+authors = ["Jiawen Wang <wangjiawen2013@163.com>"]
 description = "Command-line interface for charton: turn a table into a chart in one command"
-readme = "README.md"
-keywords = ["charts", "plotting", "cli", "visualization", "csv"]
+keywords = ["charts", "plotting", "cli", "terminal", "mcp"]
 categories = ["command-line-utilities", "visualization"]
 
 [[bin]]
@@ -16,30 +15,8 @@ name = "charton"
 path = "src/main.rs"
 
 [dependencies]
-# `spec` turns JSON chart documents on; PNG and PDF make `-o report.pdf` work;
-# `terminal` supplies the inline encoders shared with the Nushell plugin; `geo`
-# lets a GeoJSON input feed the geo mark.
-# The CLI is a separate crate so these never reach a library user's build.
-#
-# The requirement is the `0.9` line, not an exact patch: the workspace builds
-# this dependency from the path anyway, and a range lets a released CLI keep
-# working against a later `0.9.x` of the library instead of forcing a republish
-# for every library patch.
-charton = { path = "..", version = "0.9", features = ["spec", "png", "pdf", "terminal", "geo"] }
-# `render_spec` returns a PNG as a base64 `image` content block over MCP.
-base64 = "0.22"
-# `string` lets the mark list carry runtime-built aliases: `--mark` accepts
-# `density-2d` next to the document's `density_2d`, and an alias is built by
-# replacing the separator at parse-construction time.
-clap = { version = "4", features = ["derive", "string"] }
-csv = "1"
+charton = { path = "..", version = "0.9", features = ["png", "pdf", "terminal"] }
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
 schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "2"
-# Read the interactive terminal dimensions for fitting inline charts.
-terminal_size = "0.4"
-
-[dev-dependencies]
-# Integration tests drive the real binary through CARGO_BIN_EXE_charton; no
-# extra harness is needed.

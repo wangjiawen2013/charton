@@ -1,13 +1,9 @@
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
 use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use ahash::AHashMap;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
+use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
     #[allow(clippy::type_complexity)]
@@ -30,7 +26,7 @@ impl<T: Mark> Chart<T> {
         let color_field = color_enc_opt.map(|ce| &ce.field);
 
         // --- STEP 2: Unified Grouping ---
-        let mut group_map: AHashMap<(String, Option<String>), Vec<usize>> = AHashMap::new();
+        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let x_col = self.data.column(x_field)?;
         let y_col = self.data.column(y_field)?;
 
@@ -57,14 +53,13 @@ impl<T: Mark> Chart<T> {
         // --- STEP 3: Parallel Aggregation ---
         let groups: Vec<((String, Option<String>), Vec<usize>)> = group_map.into_iter().collect();
 
-        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> = groups
-            .maybe_into_par_iter()
-            .map(|(key, indices)| {
+        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> =
+            crate::par::map_collect(&(groups), |(key, indices)| {
                 let mut sum = 0.0;
                 let mut valid_count = 0;
                 let mut vals = Vec::with_capacity(indices.len());
 
-                for idx in indices {
+                for &idx in indices {
                     if let Some(v) = y_col.get(idx).to_f64() {
                         sum += v;
                         vals.push(v);
@@ -73,7 +68,7 @@ impl<T: Mark> Chart<T> {
                 }
 
                 if valid_count == 0 {
-                    return (key, (f64::NAN, f64::NAN, f64::NAN));
+                    return (key.clone(), (f64::NAN, f64::NAN, f64::NAN));
                 }
 
                 let mean = sum / valid_count as f64;
@@ -87,12 +82,11 @@ impl<T: Mark> Chart<T> {
                     0.0
                 };
 
-                (key, (mean, mean - std, mean + std))
-            })
-            .collect();
+                (key.clone(), (mean, mean - std, mean + std))
+            });
 
         // --- STEP 4: Cartesian Product & Gap Filling ---
-        let lookup: AHashMap<(String, Option<String>), (f64, f64, f64)> =
+        let lookup: HashMap<(String, Option<String>), (f64, f64, f64)> =
             aggregated_results.into_iter().collect();
 
         let x_uniques = self.data.column(x_field)?.unique_values();

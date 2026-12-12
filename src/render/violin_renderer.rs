@@ -34,6 +34,7 @@ impl MarkRenderer for Chart<MarkViolin> {
             encoding: self.encoding.clone(),
             mark: Some(polygon),
             source_data: None,
+            threads: self.threads,
         };
 
         as_polygon.render_marks(backend, context)

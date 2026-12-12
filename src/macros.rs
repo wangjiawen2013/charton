@@ -1,6 +1,6 @@
 /// Converts a Polars `DataFrame` into a Charton [`Dataset`](crate::core::data::Dataset).
 ///
-/// Designed for Polars 0.53 and later (tested against 0.53, 0.54, and 0.55).
+/// Designed for Polars 0.53 and later.
 /// For Polars 0.44 - 0.52 use `load_polars_v44_52!` instead.
 ///
 /// This macro bridge facilitates the transition from Polars' analytical ecosystem

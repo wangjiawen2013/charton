@@ -360,7 +360,7 @@ impl CoordinateTrait for Geo {
 
     fn layout_hints(&self) -> CoordLayout {
         CoordLayout {
-            default_bar_stroke: SingleColor::new("#333333"),
+            default_bar_stroke: SingleColor::literal("#333333"),
             default_bar_stroke_width: 0.5,
             default_bar_width: 1.0,
             default_bar_spacing: 0.0,

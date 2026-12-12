@@ -63,9 +63,9 @@ pub struct MarkViolin {
 impl MarkViolin {
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("#aed6f1"),
+            color: SingleColor::literal("#aed6f1"),
             opacity: 0.8,
-            stroke: SingleColor::new("#2c3e50"),
+            stroke: SingleColor::literal("#2c3e50"),
             stroke_width: 1.0,
 
             bandwidth: BandwidthType::Scott,

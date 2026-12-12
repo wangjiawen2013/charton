@@ -123,7 +123,7 @@ impl MarkText {
     pub(crate) fn new() -> Self {
         Self {
             text: String::new(),
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             font_size: 12.0,
             font_family: crate::core::font::DEFAULT_FONT_STACK.to_string(),
             font_weight: "normal".into(),

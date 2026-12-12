@@ -1,62 +1,88 @@
-//! The front-end vocabulary: one table, two shells.
+//! The flag table: every flag `charton <mark>` declares, and what it writes.
 //!
-//! `charton plot` and the Nushell plugin's mark commands draw the same charts
-//! from the same document, but they are shaped differently: a mark is
-//! `--mark bar` in one and `charton bar` in the other. That is deliberate — a
-//! shell has no per-command help to lose, and Nushell has no file argument to
-//! pass a GeoJSON map through. What must not differ is the *meaning* of a name.
+//! The CLI is a compiler, not a second engine. A flag either *names a document
+//! field* — and a test drives it and reads the field back — or belongs to the
+//! medium (where the image goes, how big it is) and writes nothing. There is no
+//! third kind, which is what makes `--emit-spec` faithful: the document a
+//! command prints is the chart it drew.
 //!
-//! So this module holds one table — the rows live in `flags.rs`, the rules, the
-//! checks and the published page live here: every flag either front-end declares,
-//! what kind of value it takes, the document field `plot` fills with it
-//! (checked), or — for a flag only the plugin has — the document field that
-//! carries the same fact (prose), and how a concept that cannot be a flag on one
-//! side is spelled on the other.
+//! One table, four consumers:
 //!
-//! # Who reads it
+//! - [`crate::cli::root_command`] builds the clap surface from it, one subcommand
+//!   per mark, each listing only the flags it reads.
+//! - `commands::mark` fills the document from it.
+//! - [`coverage_section`] renders the published table.
+//! - the tests drive every row and check the pointer.
 //!
-//! - `charton-cli/src/cli.rs` asserts that `plot`'s clap surface is exactly the
-//!   table's `plot` column.
-//! - `charton-cli/tests/cli.rs` drives every row that names a document field and
-//!   asserts the value lands at that pointer.
-//! - `nu_plugin_charton`'s tests assert that every flag in every mark signature
-//!   has a row, with the same short letter and the same mark scope.
-//! - [`coverage_section`] generates the published section of
-//!   `docs/src/concepts/vocabulary.md`, and a test in this module keeps the two
-//!   equal.
-//! - [`hint_for_flag`] answers "I typed a Nushell flag into `charton plot`".
-//!
-//! A flag added to either shell without a row fails one of those tests. The
-//! table is a contract, not a generator: clap and Nushell signatures carry
-//! typing and help text the table cannot, so it is checked against them.
+//! Adding a mark adds no flags here: the mark list comes from the dialect
+//! (`MarkType` + `ExtensionMark`), and a flag that applies to every mark says so
+//! with an empty `applies_to`.
+
+use std::fmt;
+
+mod flags;
+
+pub use flags::FLAGS;
 
 /// What a flag's value is.
+///
+/// The kind decides three things at once: the parser clap installs, how the
+/// value is read back, and how the published table describes it. A kind that
+/// exists here and nowhere else would be a silent hole, so
+/// `flags.rs` asserts this list is exhaustive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A column name: it becomes `encoding.<channel>.field` (or `charton.z`).
+    /// A column name: it becomes `encoding.<channel>.field`.
     Column,
-    /// A mode, a number or a label.
-    Value,
-    /// A boolean.
+    /// A string that is not a column (a title, a colour, a mode).
+    Text,
+    /// A number.
+    Number,
+    /// A whole number.
+    Int,
+    /// A fraction of a range, or a `LOW,HIGH` pair in data units.
+    Expand,
+    /// A boolean that is present or absent.
     Switch,
+    /// A boolean that is written `true` or `false`.
+    OptionalSwitch,
+    /// A JSON record, or `@file` naming one.
+    Json,
+    /// A comma-separated list of numbers, like `0,2,4`.
+    Numbers,
+    /// A tick label format: a preset name or a JSON record.
+    Format,
 }
 
 impl Kind {
-    /// The word the generated table uses.
+    /// The word the published table uses.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Column => "column",
-            Self::Value => "value",
+            Self::Text => "text",
+            Self::Number => "number",
+            Self::Int => "integer",
+            Self::Expand => "fraction or LOW,HIGH",
             Self::Switch => "switch",
+            Self::OptionalSwitch => "true/false",
+            Self::Json => "JSON",
+            Self::Numbers => "numbers",
+            Self::Format => "format",
         }
+    }
+
+    /// Whether a flag of this kind is a boolean switch.
+    #[must_use]
+    pub const fn is_switch(self) -> bool {
+        matches!(self, Self::Switch | Self::OptionalSwitch)
     }
 }
 
-/// One row of the table: a flag, or a concept one front-end spells without a
-/// flag.
+/// One row of the table: a flag.
 ///
-/// An empty string means "not applicable"; it never means "unknown".
+/// An empty `document` means "the medium, not the chart"; it never means
+/// "unknown". An empty `applies_to` means every mark.
 #[derive(Debug, Clone, Copy)]
 pub struct Flag {
     /// The long name, without `--`.
@@ -65,67 +91,312 @@ pub struct Flag {
     pub short: Option<char>,
     /// What the value is.
     pub kind: Kind,
-    /// Whether `charton plot` offers it.
-    pub plot: bool,
-    /// Whether the Nushell mark commands offer it.
-    pub plugin: bool,
-    /// The document field `plot` fills, as a JSON Pointer. Only a flag `plot`
-    /// offers can name one, because only `plot` lowers a flag into a document —
-    /// and a test drives every one of these.
+    /// The document field the flag fills, as a JSON Pointer. Empty for the
+    /// medium.
     pub document: &'static str,
-    /// For a plugin-only flag: the document field that carries the same fact.
-    ///
-    /// Prose, not a promise. The plugin draws through the Rust API, so nothing
-    /// can read back a value this flag "wrote"; naming the field is how a
-    /// reader moves the chart to a document, and the published table says so.
-    pub document_hint: &'static str,
+    /// The marks that read it. Empty means every mark.
+    pub applies_to: &'static [&'static str],
     /// A value that exercises the flag, used by the parity test.
     pub sample: Option<&'static str>,
-    /// What the document holds for `sample`, when it is not `sample` itself.
-    pub expected: Option<&'static str>,
-    /// Flags that must accompany this one, as `name`, `value` pairs.
+    /// A closed set of accepted values, enforced by the parser.
+    pub values: &'static [&'static str],
+    /// For a switch, the boolean it writes when it is present. `--no-center`
+    /// writes `false`; `--flip` writes `true`.
+    pub writes: bool,
+    /// Other spellings of the same flag on this mark.
+    ///
+    /// An alias is hidden from help and stored under the flag's own name, so a
+    /// command line and the document it emits cannot disagree about which
+    /// field a spelling fills.
+    pub aliases: &'static [&'static str],
+    /// Flags that must accompany this one.
     pub needs: &'static [&'static str],
-    /// The plugin-only marks that declare it; `None` means every mark.
-    pub marks: Option<&'static [&'static str]>,
-    /// How the *other* front-end spells the same concept when a flag is not
-    /// possible there.
-    pub spelled_as: &'static str,
+    /// One line of help.
+    pub help: &'static str,
     /// Why the row exists, when that is not obvious.
     pub note: &'static str,
 }
 
 impl Flag {
-    /// A row with every optional part left out.
-    pub(super) const BARE: Self = Self {
+    const BARE: Self = Self {
         name: "",
         short: None,
-        kind: Kind::Value,
-        plot: false,
-        plugin: false,
+        kind: Kind::Text,
         document: "",
-        document_hint: "",
+        applies_to: &[],
         sample: None,
-        expected: None,
+        values: &[],
+        writes: true,
+        aliases: &[],
         needs: &[],
-        marks: None,
-        spelled_as: "",
+        help: "",
         note: "",
     };
 
-    /// The value the document holds after this flag's `sample` is applied.
+    /// A flag that names a column.
     #[must_use]
-    pub const fn document_value(&self) -> Option<&'static str> {
-        match (self.expected, self.sample) {
-            (Some(expected), _) => Some(expected),
-            (None, Some(sample)) => Some(sample),
-            (None, None) => None,
+    pub const fn column(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Column,
+            document,
+            applies_to,
+            ..Self::BARE
         }
     }
+
+    /// A string flag.
+    #[must_use]
+    pub const fn text(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Text,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A mode or label that is not a column and not a number.
+    #[must_use]
+    pub const fn value(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Text,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A number flag.
+    #[must_use]
+    pub const fn number(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Number,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A whole-number flag.
+    #[must_use]
+    pub const fn int(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Int,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A switch that is present or absent.
+    #[must_use]
+    pub const fn switch(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Switch,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A boolean flag that writes `true` or `false`.
+    #[must_use]
+    pub const fn optional_switch(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::OptionalSwitch,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A JSON record (or `@file`).
+    #[must_use]
+    pub const fn json(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Json,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A fraction, or a `LOW,HIGH` pair in data units.
+    #[must_use]
+    pub const fn expand(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Expand,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A comma-separated list of numbers.
+    #[must_use]
+    pub const fn numbers(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Numbers,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A tick label format.
+    #[must_use]
+    pub const fn format(
+        name: &'static str,
+        short: Option<char>,
+        document: &'static str,
+        applies_to: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            short,
+            kind: Kind::Format,
+            document,
+            applies_to,
+            ..Self::BARE
+        }
+    }
+
+    /// A flag that describes the medium rather than the chart.
+    #[must_use]
+    pub const fn medium(name: &'static str, short: Option<char>) -> Self {
+        Self {
+            name,
+            short,
+            document: "",
+            ..Self::BARE
+        }
+    }
+
+    /// One line of help.
+    #[must_use]
+    pub const fn doc(mut self, help: &'static str) -> Self {
+        self.help = help;
+        self
+    }
+
+    /// A closed set of accepted values.
+    #[must_use]
+    pub const fn values(mut self, values: &'static [&'static str]) -> Self {
+        self.values = values;
+        self
+    }
+
+    /// Other spellings accepted on this mark.
+    #[must_use]
+    pub const fn alias(mut self, aliases: &'static [&'static str]) -> Self {
+        self.aliases = aliases;
+        self
+    }
+
+    /// A value the parity test can drive.
+    #[must_use]
+    pub const fn sample(mut self, sample: &'static str) -> Self {
+        self.sample = Some(sample);
+        self
+    }
+
+    /// The boolean a switch writes when it is present.
+    #[must_use]
+    pub const fn writes(mut self, writes: bool) -> Self {
+        self.writes = writes;
+        self
+    }
+
+    /// Flags that must accompany this one.
+    #[must_use]
+    pub const fn needs(mut self, needs: &'static [&'static str]) -> Self {
+        self.needs = needs;
+        self
+    }
+
+    /// Why the row exists, when that is not obvious.
+    #[must_use]
+    pub const fn note(mut self, note: &'static str) -> Self {
+        self.note = note;
+        self
+    }
+
+    /// Whether `mark` reads this flag.
+    #[must_use]
+    pub fn applies(&self, mark: &str) -> bool {
+        self.applies_to.is_empty() || self.applies_to.contains(&mark)
+    }
 }
-
-mod flags;
-
-pub use flags::FLAGS;
 
 /// The row for a flag, by long name.
 #[must_use]
@@ -133,40 +404,14 @@ pub fn find(name: &str) -> Option<&'static Flag> {
     FLAGS.iter().find(|flag| flag.name == name)
 }
 
-/// The rows `charton plot` is expected to declare.
-pub fn plot_flags() -> impl Iterator<Item = &'static Flag> {
-    FLAGS.iter().filter(|flag| flag.plot)
+/// Every flag, in help order.
+pub fn flags() -> impl Iterator<Item = &'static Flag> {
+    FLAGS.iter()
 }
 
-/// The rows the Nushell mark commands are expected to declare.
-pub fn plugin_flags() -> impl Iterator<Item = &'static Flag> {
-    FLAGS.iter().filter(|flag| flag.plugin)
-}
-
-/// What to say when someone types a flag this shell does not have.
-///
-/// `charton plot` is the narrow surface on purpose, so a Nushell flag is a real
-/// answer rather than a typo: name the other spelling, or name where the flag
-/// lives. Returns `None` for a name `plot` does offer (that is a different
-/// error, and clap has already said it).
-#[must_use]
-pub fn hint_for_flag(name: &str) -> Option<String> {
-    let flag = find(name.trim_start_matches('-'))?;
-    if flag.plot {
-        return None;
-    }
-    Some(if flag.spelled_as.is_empty() {
-        format!(
-            "`--{}` is a Nushell plugin flag. `charton plot` keeps the common encodings; \
-             write this one in a chart document and render it, or draw with the plugin.",
-            flag.name
-        )
-    } else {
-        format!(
-            "`--{}` is the Nushell spelling; here it is {}.",
-            flag.name, flag.spelled_as
-        )
-    })
+/// The flags one mark reads.
+pub fn flags_for(mark: &str) -> impl Iterator<Item = &'static Flag> {
+    FLAGS.iter().filter(move |flag| flag.applies(mark))
 }
 
 // ---------------------------------------------------------------------------
@@ -175,138 +420,58 @@ pub fn hint_for_flag(name: &str) -> Option<String> {
 
 /// The markers the generated section sits between in `vocabulary.md`.
 pub const SECTION_START: &str =
-    "<!-- BEGIN FRONTEND-COVERAGE (generated by charton-cli/src/vocabulary.rs) -->";
+    "<!-- BEGIN FLAG-TABLE (generated by charton-cli/src/vocabulary.rs) -->";
 /// The closing marker.
-pub const SECTION_END: &str = "<!-- END FRONTEND-COVERAGE -->";
-
-/// The sections the generated table is grouped into, in print order.
-const SECTIONS: &[(&str, &str)] = &[
-    (
-        "Shared: one name, one meaning",
-        "Both front-ends declare these, with the same letter where they have one, and \
-         `charton plot` writes the document field in the last column. A command line \
-         moves between the shells unchanged except for `--mark`.",
-    ),
-    (
-        "Same concept, two shapes",
-        "The only places where one concept has two spellings. Each is forced by the \
-         host: Nushell has no positional file for `plot` to read, and a shell has no \
-         pipeline value to return an image into.",
-    ),
-    (
-        "`plot` only",
-        "`plot` declares these; the plugin has no equivalent, because it is not a \
-         process with its own stdout.",
-    ),
-    (
-        "Plugin only, expressible in the document",
-        "`plot` does not offer these: they are styling, axes or composition, and a \
-         chart that needs one is written as a document. The **Document** column names \
-         the field that document writes — *in italics*, because only the plugin can set \
-         it, so no test can read the value back. It is the field to write when moving \
-         the chart into a document.",
-    ),
-    (
-        "Plugin only, no document field",
-        "Not expressible in a document in this build. A chart that needs one of these is \
-         drawn with the plugin, or the dialect grows a field.",
-    ),
-    (
-        "Delivery: both front-ends, same name",
-        "The medium, not the grammar: canvas, density, and how the terminal shows the \
-         result. Both shells resolve these the same way.",
-    ),
-];
-
-/// Which section a row belongs to.
-const fn section_of(flag: &Flag) -> usize {
-    if !flag.spelled_as.is_empty() {
-        1
-    } else if flag.plot && !flag.plugin {
-        2
-    } else if flag.plot
-        && flag.plugin
-        && flag.document.is_empty()
-        && flag.document_hint.is_empty()
-        && flag.sample.is_none()
-    {
-        5
-    } else if flag.plot && flag.plugin {
-        0
-    } else if flag.document.is_empty() && flag.document_hint.is_empty() {
-        4
-    } else {
-        3
-    }
-}
+pub const SECTION_END: &str = "<!-- END FLAG-TABLE -->";
 
 /// The generated section of the published vocabulary page.
-///
-/// `charton-cli/tests/vocabulary.rs` keeps the committed page equal to this.
 #[must_use]
 pub fn coverage_section() -> String {
     let mut out = String::from(SECTION_START);
     out.push('\n');
-
-    for (index, (title, blurb)) in SECTIONS.iter().enumerate() {
-        out.push_str(&format!("\n### {title}\n\n{blurb}\n\n"));
-        out.push_str("| Flag | Takes | `plot` | plugin | Document | Marks | Notes |\n");
-        out.push_str("|---|---|---|---|---|---|---|\n");
-        let mut any = false;
-        for flag in FLAGS.iter().filter(|flag| section_of(flag) == index) {
-            any = true;
-            let name = match flag.short {
-                Some(short) => format!("`-{short}`, `--{}`", flag.name),
-                None => format!("`--{}`", flag.name),
-            };
-            let plot = if flag.plot { "yes" } else { "\u{2014}" };
-            let plugin = if flag.plugin { "yes" } else { "\u{2014}" };
-            let document = if !flag.document.is_empty() {
-                format!("`{}`", flag.document)
-            } else if !flag.document_hint.is_empty() {
-                format!("*`{}`*", flag.document_hint)
-            } else {
-                "\u{2014}".to_owned()
-            };
-            let marks = if !flag.plugin {
-                "\u{2014}".to_owned()
-            } else {
-                match flag.marks {
-                    Some(marks) => marks
-                        .iter()
-                        .map(|mark| format!("`{mark}`"))
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                    None => "all".to_owned(),
-                }
-            };
-            let mut notes: Vec<String> = Vec::new();
-            if !flag.spelled_as.is_empty() {
-                notes.push(format!("**Other spelling:** {}", flag.spelled_as));
-            }
-            if !flag.note.is_empty() {
-                // The note follows the other spelling's full stop.
-                let mut chars = flag.note.chars();
-                if let Some(first) = chars.next() {
-                    notes.push(format!("{}{}", first.to_uppercase(), chars.as_str()));
-                }
-            }
-            out.push_str(&format!(
-                "| {name} | {} | {plot} | {plugin} | {document} | {marks} | {} |\n",
-                flag.kind.label(),
-                notes.join(". ")
-            ));
-        }
-        if !any {
-            out.push_str(
-                "| \u{2014} | \u{2014} | \u{2014} | \u{2014} | \u{2014} | \u{2014} | \u{2014} |\n",
-            );
-        }
+    out.push_str("\n| Flag | Marks | Takes | Document | Notes |\n");
+    out.push_str("|---|---|---|---|---|\n");
+    for flag in FLAGS {
+        let name = match flag.short {
+            Some(short) => format!("`-{short}`, `--{}`", flag.name),
+            None => format!("`--{}`", flag.name),
+        };
+        let marks = if flag.applies_to.is_empty() {
+            "all".to_owned()
+        } else {
+            flag.applies_to
+                .iter()
+                .map(|mark| format!("`{mark}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let document = if flag.document.is_empty() {
+            "\u{2014}".to_owned()
+        } else {
+            format!("`{}`", flag.document)
+        };
+        let note = Capitalised(flag.note);
+        out.push_str(&format!(
+            "| {name} | {marks} | {} | {document} | {note} |\n",
+            flag.kind.label()
+        ));
     }
-
     out.push_str(SECTION_END);
     out.push('\n');
     out
+}
+
+/// A note with its first letter capitalised, for the table.
+struct Capitalised(&'static str);
+
+impl fmt::Display for Capitalised {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut chars = self.0.chars();
+        match chars.next() {
+            Some(first) => write!(formatter, "{}{}", first.to_uppercase(), chars.as_str()),
+            None => Ok(()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -319,11 +484,6 @@ mod tests {
         for flag in FLAGS {
             assert!(!flag.name.is_empty(), "a row has no name");
             assert!(
-                flag.plot || flag.plugin,
-                "`{}` is declared by no front-end",
-                flag.name
-            );
-            assert!(
                 seen.insert(flag.name),
                 "`{}` appears twice in the table",
                 flag.name
@@ -334,6 +494,28 @@ mod tests {
                 "`{}` is not found by name",
                 flag.name
             );
+            assert!(!flag.help.is_empty(), "`{}` has no help", flag.name);
+        }
+    }
+
+    /// An alias is a spelling, not a second field: it must be a real word and
+    /// must not be the flag's own name.
+    #[test]
+    fn aliases_are_real_alternative_spellings() {
+        for flag in FLAGS {
+            for alias in flag.aliases {
+                assert!(!alias.is_empty(), "`{}` has an empty alias", flag.name);
+                assert_ne!(
+                    *alias, flag.name,
+                    "`{}` lists its own name as an alias",
+                    flag.name
+                );
+                assert!(
+                    !alias.starts_with('-'),
+                    "`{}` has an alias with a leading dash: `{alias}`",
+                    flag.name
+                );
+            }
         }
     }
 
@@ -357,24 +539,19 @@ mod tests {
         );
     }
 
-    /// Only `plot` fills a document field, so only a `plot` row may name one —
-    /// and it must be exercisable.
+    /// A named document field is a checked promise: a JSON Pointer, with a
+    /// sample the parity test can drive and read back.
     #[test]
-    fn a_checked_document_field_belongs_to_a_plot_flag_with_a_sample() {
+    fn a_named_document_field_has_a_pointer_and_a_sample() {
         for flag in FLAGS {
             if flag.document.is_empty() {
                 assert!(
-                    !(flag.plot && !flag.document_hint.is_empty()),
-                    "`{}` is a plot flag with only an unchecked hint",
+                    flag.sample.is_none(),
+                    "`{}` writes no field but has a sample",
                     flag.name
                 );
                 continue;
             }
-            assert!(
-                flag.plot,
-                "`{}` claims a checked field but `plot` does not write it",
-                flag.name
-            );
             assert!(
                 flag.document.starts_with('/'),
                 "`{}` names `{}`, which is not a JSON Pointer",
@@ -390,46 +567,23 @@ mod tests {
         }
     }
 
-    /// A second spelling means no flag on the other side: otherwise one concept
-    /// would have two spellings *and* two flags.
+    /// Every mark a row names is a mark the dialect has.
     #[test]
-    fn a_second_spelling_means_no_flag_on_the_other_side() {
-        for flag in FLAGS.iter().filter(|flag| !flag.spelled_as.is_empty()) {
-            assert!(
-                flag.plot ^ flag.plugin,
-                "`{}` has a second spelling but both front-ends offer it",
-                flag.name
-            );
+    fn a_row_only_names_real_marks() {
+        let known: Vec<&str> = flags::ALL.to_vec();
+        for flag in FLAGS {
+            for mark in flag.applies_to {
+                assert!(
+                    known.contains(mark),
+                    "`{}` claims `{mark}`, which is not a mark",
+                    flag.name
+                );
+            }
         }
-    }
-
-    #[test]
-    fn a_hint_names_the_other_spelling_or_where_the_flag_lives() {
-        assert!(
-            hint_for_flag("--geojson").is_some_and(|hint| hint.contains("`INPUT`")),
-            "--geojson has a shell spelling, and the hint must give it"
-        );
-        assert!(
-            hint_for_flag("--layout").is_some_and(|hint| hint.contains("document")),
-            "a plugin-only styling flag names where it lives"
-        );
-        // Delivery and axis flags now exist on both sides, so neither is a gap.
-        assert_eq!(hint_for_flag("--theme"), None);
-        assert_eq!(hint_for_flag("--x-label"), None);
-        assert_eq!(hint_for_flag("--raw"), None);
-        assert_eq!(hint_for_flag("--png"), None);
-        // A flag `plot` has is a typo, not a front-end gap: clap's own message
-        // is the better one.
-        assert_eq!(hint_for_flag("--stack"), None);
-        assert_eq!(hint_for_flag("--mark"), None);
-        // And a name nobody has is not a gap either.
-        assert_eq!(hint_for_flag("--not-a-flag"), None);
     }
 
     /// The committed page carries this section, byte for byte.
     ///
-    /// The page states the rules; the section is the evidence, and the two
-    /// cannot drift because one is generated from the table the tests check.
     /// Regenerate after an intentional table change:
     ///
     /// ```text
@@ -480,7 +634,7 @@ Regenerate with: UPDATE_COVERAGE=1 cargo test -p charton-cli --lib",
         );
     }
 
-    /// The generated section covers every row exactly once, in one section.
+    /// The generated section lists every row once.
     #[test]
     fn the_section_lists_every_flag_once() {
         let section = coverage_section();
@@ -488,14 +642,12 @@ Regenerate with: UPDATE_COVERAGE=1 cargo test -p charton-cli --lib",
         assert!(section.trim_end().ends_with(SECTION_END));
         for flag in FLAGS {
             let rendered = format!("`--{}`", flag.name);
-            let count = section.matches(&rendered).count();
-            assert!(
-                count >= 1,
-                "`--{}` is missing from the generated table",
+            assert_eq!(
+                section.matches(&rendered).count(),
+                1,
+                "`--{}` is missing from the generated table, or appears twice",
                 flag.name
             );
         }
-        // `INPUT` appears in the geojson row's other-spelling column.
-        assert!(section.contains("`INPUT`"));
     }
 }

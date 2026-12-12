@@ -1,0 +1,19 @@
+{
+  "data": { "values": [
+    { "category": "a", "score": 1.0 }, { "category": "a", "score": 2.0 },
+    { "category": "a", "score": 3.0 }, { "category": "b", "score": 4.0 },
+    { "category": "b", "score": 5.0 }, { "category": "b", "score": 6.0 }
+  ]},
+  "charton": { "mark": "polygon" },
+  "transform": [
+    { "op": "density", "field": "score", "as": ["value", "density"], "group-by": ["category"] },
+    { "op": "band", "value": "value", "width": "density", "center": "category",
+      "side": "right", "scale": "per-group", "as": ["x", "y", "path_group"] }
+  ],
+  "encoding": {
+    "x": { "field": "x", "charton": { "categoryField": "category" } },
+    "y": { "field": "y" },
+    "pathGroup": { "field": "path_group" },
+    "color": { "field": "category" }
+  }
+}

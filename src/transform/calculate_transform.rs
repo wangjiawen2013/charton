@@ -1,11 +1,7 @@
 use crate::chart::Chart;
 use crate::core::data::{ColumnVector, RowAccessor};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::Mark;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 impl<T: Mark> Chart<T> {
     /// Adds a new calculated column to the dataset.
@@ -27,10 +23,8 @@ impl<T: Mark> Chart<T> {
 
         // Step 1: Compute values in parallel
         // We collect into Option<f64> first to maintain thread safety via RowAccessor
-        let results: Vec<Option<f64>> = (0..row_count)
-            .maybe_into_par_iter()
-            .map(|i| f(RowAccessor::new(ds_ref, i)))
-            .collect();
+        let results: Vec<Option<f64>> =
+            crate::par::map_collect_indexed(row_count, |i| f(RowAccessor::new(ds_ref, i)));
 
         // Step 2: Flatten into physical data and a u8 validity mask
         let mut data = Vec::with_capacity(row_count);

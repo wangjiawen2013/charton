@@ -4,8 +4,6 @@
 //! semantics (which mark works with which channel, whether a field exists in
 //! the data) live in the negative corpus under `tests/spec/reject/`.
 
-#![cfg(feature = "spec")]
-
 use charton::spec::{ExtensionMark, MarkType, Spec};
 
 fn parse(json: &str) -> Result<Spec, serde_json::Error> {
@@ -48,7 +46,7 @@ fn an_object_mark_carries_properties() {
         panic!("expected the object form");
     };
     assert_eq!(def.mark_type, MarkType::Bar);
-    assert_eq!(def.color.as_deref(), Some("#4c78a8"));
+    assert_eq!(def.color.as_ref().map(|c| c.as_str()), Some("#4c78a8"));
     assert_eq!(def.opacity, Some(0.8));
 }
 
@@ -74,7 +72,10 @@ fn charton_only_marks_live_in_their_own_namespace() {
         }"#,
     )
     .expect("extension namespace parses");
-    assert_eq!(spec.charton.unwrap().mark, Some(ExtensionMark::Violin));
+    assert_eq!(
+        spec.charton.unwrap().mark.map(|mark| mark.mark()),
+        Some(ExtensionMark::Violin)
+    );
 }
 
 #[test]
@@ -96,4 +97,47 @@ fn a_round_trip_keeps_the_document() {
     let text = serde_json::to_string(&spec).expect("serialises");
     let again = parse(&text).expect("re-parses");
     assert_eq!(spec, again);
+}
+
+/// The published transform catalogue and the deserialiser agree: every name it
+/// lists parses from the keys it promises, and the list has no duplicate.
+#[test]
+fn the_transform_catalogue_matches_the_deserialiser() {
+    use charton::spec::TRANSFORM_CATALOGUE;
+
+    let minimal: &[(&str, &str)] = &[
+        ("filter", r#"{"filter":{"field":"a","equal":1}}"#),
+        ("fold", r#"{"fold":["a","b"]}"#),
+        (
+            "aggregate",
+            r#"{"aggregate":[{"op":"mean","field":"a","as":"m"}]}"#,
+        ),
+        ("bin", r#"{"bin":true,"field":"a"}"#),
+        (
+            "window",
+            r#"{"window":[{"op":"rank","field":"a","as":"r"}]}"#,
+        ),
+        ("density", r#"{"op":"density","field":"a"}"#),
+        ("density-2d", r#"{"op":"density-2d","x":"a","y":"b"}"#),
+        ("contour", r#"{"op":"contour","x":"a","y":"b","z":"c"}"#),
+        ("band", r#"{"op":"band","value":"a","width":"b"}"#),
+        ("quantile-box", r#"{"op":"quantile-box","value":"a"}"#),
+    ];
+
+    assert_eq!(TRANSFORM_CATALOGUE.len(), minimal.len());
+    for entry in TRANSFORM_CATALOGUE {
+        let (_, text) = minimal
+            .iter()
+            .find(|(name, _)| *name == entry.name)
+            .unwrap_or_else(|| panic!("`{}` has no minimal document", entry.name));
+        let transform: charton::spec::Transform =
+            serde_json::from_str(text).expect("the catalogue's required keys parse");
+        assert_eq!(transform.kind(), entry.name);
+        assert!(!entry.required.is_empty());
+    }
+
+    let mut names: Vec<&str> = TRANSFORM_CATALOGUE.iter().map(|entry| entry.name).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), TRANSFORM_CATALOGUE.len(), "a name repeats");
 }

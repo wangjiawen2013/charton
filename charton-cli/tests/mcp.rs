@@ -184,6 +184,7 @@ fn the_server_initialises_and_offers_its_tools() {
             "get_schema",
             "profile_data",
             "list_marks",
+            "list_transforms",
             "list_themes",
             "validate_spec",
             "render_spec",
@@ -235,13 +236,17 @@ fn list_marks_says_what_each_mark_needs() {
     assert_eq!(line["supported"], true);
     assert_eq!(line["required"], json!(["x", "y"]));
 
-    // A name the dialect knows but this build cannot draw says so.
-    let quantile_box = marks
-        .iter()
-        .find(|mark| mark["name"] == "quantile_box")
-        .expect("quantile_box is listed");
-    assert_eq!(quantile_box["namespace"], "charton");
-    assert_eq!(quantile_box["supported"], false);
+    // Every listed mark is a mark this build draws: the catalogue is the
+    // dialect, and the dialect only names what lowering can build.
+    assert!(
+        marks.iter().all(|mark| mark["supported"] == true),
+        "a listed mark must be drawable"
+    );
+    assert_eq!(
+        marks.len(),
+        10 + 7,
+        "ten Vega-Lite marks and seven Charton ones"
+    );
 
     // A requirement that depends on the coordinate system carries a note, so a
     // model does not write a channel the validator would refuse.
@@ -658,4 +663,32 @@ fn an_unknown_method_and_an_unknown_tool_are_protocol_errors() {
             .is_some_and(|message| message.contains("profile_data")),
         "the error must list what exists: {tool}"
     );
+}
+
+#[test]
+fn list_transforms_names_the_whole_vocabulary() {
+    let scratch = Scratch::new("transforms");
+    let mut server = Server::start(&scratch, &[]);
+
+    let response = server.call(1, "list_transforms", json!({}));
+    assert!(!is_error(&response));
+    let text = content_0(&response)["text"].as_str().expect("text");
+    let payload: Value = serde_json::from_str(text).expect("JSON");
+
+    let transforms = payload["transforms"].as_array().expect("transforms");
+    let names: Vec<&str> = transforms
+        .iter()
+        .map(|entry| entry["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names.len(), 10);
+    assert!(names.contains(&"density"));
+    assert!(names.contains(&"quantile-box"));
+    assert!(names.contains(&"window"));
+
+    let density = transforms
+        .iter()
+        .find(|entry| entry["name"] == "density")
+        .expect("density is listed");
+    assert_eq!(density["namespace"], "charton");
+    assert_eq!(density["required"], json!(["op", "field"]));
 }

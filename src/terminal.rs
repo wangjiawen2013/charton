@@ -22,23 +22,22 @@
 //! front-end needs: the frame, its renderer, and the fitting helpers.
 //!
 //! The module does not decide whether the terminal *should* be drawn into: that
-//! is a delivery decision, shared by the front-ends through
-//! [`crate::delivery`]. What it does own is the part both front-ends must agree
+//! is a delivery decision, shared by every entry point through
+//! [`crate::delivery`]. What it does own is the part they must agree
 //! on — a [`Presentation`](crate::terminal::Presentation) (canvas size, raster
 //! density, typography and terminal cell size), the cell budget, the renderers
-//! and the frame — so a chart looks the same whether the CLI or the plugin drew
-//! it.
+//! and the frame — so a chart looks the same whatever drew it.
 //!
 //! Enabled by the `terminal` feature. The bitmap renderers start from a PNG, so
 //! they also need `png`.
 
-use base64::Engine as _;
-use icy_sixel::{BackgroundMode, PixelAspectRatio, SixelImage};
 use std::io::{Cursor, Write};
 
 use crate::core::composite::LayeredChart;
 use crate::core::conversion::IntoLayered;
 use crate::theme::ThemeMode;
+
+mod sixel;
 
 /// Assumed terminal cell width in device pixels.
 ///
@@ -53,8 +52,8 @@ pub const DEFAULT_CELL_H: usize = 20;
 
 /// The logical canvas a terminal-oriented front-end draws on by default.
 ///
-/// 800x600 is shared by the CLI and the Nushell plugin, so `charton plot` and
-/// the plugin's mark commands draw the same document.
+/// 800x600 is what every entry point starts from, so the CLI, `--inline` and the
+/// MCP server draw the same document.
 pub const DEFAULT_WIDTH: u32 = 800;
 
 /// The default logical canvas height; see [`DEFAULT_WIDTH`].
@@ -64,8 +63,7 @@ pub const DEFAULT_HEIGHT: u32 = 600;
 ///
 /// Charton's base sizes target a standalone figure; fitted into a terminal they
 /// look small, so the front-ends enlarge the glyphs and the gaps between them
-/// together. Override with `--font-scale` (the plugin also reads `font_scale`
-/// from its config).
+/// together. Override with `--font-scale` on the command line.
 pub const DEFAULT_FONT_SCALE: f64 = 1.5;
 
 /// Terminal size assumed when the host does not report one: a typical 80-120
@@ -281,8 +279,8 @@ pub enum InlineStyle {
 }
 
 impl InlineStyle {
-    /// Parse a renderer name, as `CHARTON_INLINE_STYLE` or the plugin's
-    /// `inline_style` config spells it.
+    /// Parse a renderer name, as `--inline STYLE` or `CHARTON_INLINE_STYLE`
+    /// spells it.
     ///
     /// `text` is the default and the portable choice; the others name a
     /// terminal feature. Hyphens and underscores are ignored, so `half-block`
@@ -453,7 +451,7 @@ impl Frame {
 /// Every optional parameter a payload omits is one less thing a terminal's
 /// parser can get wrong.
 fn iterm2_image(png_bytes: &[u8], cols: usize, rows: usize) -> String {
-    let payload = base64::engine::general_purpose::STANDARD.encode(png_bytes);
+    let payload = crate::base64::encode(png_bytes);
     format!(
         "\x1b]1337;File=inline=1;width={};height={};preserveAspectRatio=1:{}\x07",
         cols, rows, payload
@@ -468,7 +466,7 @@ fn iterm2_image(png_bytes: &[u8], cols: usize, rows: usize) -> String {
 /// [`Frame::advancing`]). `q=2` keeps the terminal from answering on the shell's
 /// input stream.
 fn kitty_image(png_bytes: &[u8], cols: usize, rows: usize) -> String {
-    let payload = base64::engine::general_purpose::STANDARD.encode(png_bytes);
+    let payload = crate::base64::encode(png_bytes);
     let bytes = payload.as_bytes();
 
     let mut out = String::with_capacity(payload.len() + 128);
@@ -516,14 +514,7 @@ fn sixel_image(
         max_rows.max(1) * cell_h.max(1),
     );
     let resized = resize_nearest_rgba(&rgba, w, h, dw, dh);
-
-    let image = SixelImage::try_from_rgba(resized, dw, dh)
-        .map_err(|e| format!("sixel: {e}"))?
-        .with_aspect_ratio(PixelAspectRatio::Square)
-        .with_background_mode(BackgroundMode::Transparent);
-
-    let out = image.encode().map_err(|e| format!("sixel: {e}"))?;
-    Ok(out)
+    Ok(sixel::encode(&resized, dw, dh))
 }
 
 /// Scale an image to fit within a pixel box, preserving aspect ratio.
@@ -604,7 +595,7 @@ fn halfblock_image(png_bytes: &[u8], max_cols: usize, max_rows: usize) -> Result
 ///
 /// # Errors
 ///
-/// Fails when the PNG cannot be decoded, or when Sixel encoding fails.
+/// Fails when the PNG cannot be decoded.
 pub fn frame_for(
     style: InlineStyle,
     png_bytes: &[u8],

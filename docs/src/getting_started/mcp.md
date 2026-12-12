@@ -64,13 +64,14 @@ auditable:
 - the validator is the contract, not the model's self-assessment;
 - the renderer is the library, so the same document cannot mean two things.
 
-## The seven tools
+## The eight tools
 
 | Tool | In one line |
 |---|---|
 | `get_schema` | The document format's JSON Schema. Read it before writing a document. |
 | `profile_data` | Columns, types, missing counts, ranges or distinct values, a sample. |
 | `list_marks` | Every mark, its namespace, support, and required/refused channels. |
+| `list_transforms` | Every transform, its namespace, and the keys it requires and accepts. |
 | `list_themes` | The themes `theme` accepts. |
 | `validate_spec` | Every diagnostic, with a code and a pointer. |
 | `render_spec` | SVG as text, or PNG as an image; problems replace the chart. |
@@ -80,8 +81,8 @@ auditable:
 server, every path — including a spec's own `data.url` — is resolved against
 `--root`, not against the document file.
 
-`render_spec` also accepts the host presentation knobs the CLI and the plugin
-expose — `width`, `height`, `scale`, `font_scale`, `theme` — with the same
+`render_spec` also accepts the host presentation knobs the CLI exposes —
+`width`, `height`, `scale`, `font_scale`, `theme` — with the same
 defaults (800x600, font scale 1.5, `auto` theme). They are deliberately not
 document fields: the document owns the grammar, and the entry point owns the
 canvas and the light/dark preset.
@@ -115,5 +116,5 @@ is ever written there, and logs go to stderr. The server supports revisions
 `2024-11-05`, `2025-03-26` and `2025-06-18`, advertises only the `tools`
 capability, and serves requests even before `notifications/initialized`.
 
-It deliberately has no `resources`, no `prompts` and no sampling. The seven tools
+It deliberately has no `resources`, no `prompts` and no sampling. The eight tools
 are the whole API; the CLI or a direct library call is the escape hatch.

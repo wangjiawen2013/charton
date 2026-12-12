@@ -2,7 +2,7 @@
 
 # Charton
 
-**一个面向 Rust、Shell 与 AI Agent 的声明式绘图引擎。**
+**轻量、声明式、AI 原生的绘图引擎。**
 
 > *“非常棒的项目。... 作为一个生态系统运行得非常完美。”*
 > — [**Ritchie Vink**](https://github.com/pola-rs/polars/issues/25941), Polars 创始人
@@ -17,13 +17,14 @@
   <i>标准组件 — 无限图表</i>
 </p>
 
-Charton 是一个高性能绘图引擎，把图形语法（Grammar of Graphics）带到了
-Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命令、Nushell
-管道或 MCP 工具调用来描述一张图，并输出为 SVG、PNG 或 PDF，或直接在终端中
-显示。每个入口共享同一套图表模型、比例尺和样式，因此同一张图无论用哪种方式
-构建，结果都一致。
+Charton 是一个高性能的绘图引擎，面向开发者、数据科学家与 AI Agent。它围绕统一的
+声明式图表模型，把可视化带入 Rust、命令行、Notebook、WebAssembly 与 AI 驱动的
+工作流。
 
-它的 API 灵感来自 [Altair](https://altair-viz.github.io/)，并用 [Polars](https://github.com/pola-rs/polars) 做快速数据处理。它也能通过 evcxr_jupyter 在 Notebook 中运行，通过 WebAssembly 在浏览器中运行，并通过 wgpu 在 GPU 上渲染。
+Charton 的声明式 API 灵感来自 [Altair](https://altair-viz.github.io/)，但 Charton 是
+独立的 Rust 实现，并非移植版，拥有自己的 `Dataset` 表格结构，同时也支持
+[Polars](https://github.com/pola-rs/polars) 的 DataFrame。它既可在 CPU 上渲染，
+也可通过 wgpu 在 GPU 上运行。
 
 <table>
     <tr>
@@ -83,7 +84,7 @@ Rust、Shell 与 AI Agent 中。你可以用 Rust 代码、JSON 文档、CLI 命
 | --- | --- | --- |
 | Rust 库 | Rust 开发者 | `cargo add charton` |
 | 命令行 | Shell 与自动化 | [Charton CLI](charton-cli/README.md) |
-| Nushell 插件 | Nushell 管道绘图 | [Nushell 插件](nu_plugin_charton/README.md) |
+| Nushell | 在 Nushell 会话里用管道绘图 | [Charton CLI](charton-cli/README.md#nushell) |
 | MCP 服务 | AI Agent | [Charton CLI](charton-cli/README.md#the-mcp-server) |
 
 下面用一张简单的散点图演示每种方式怎么用。
@@ -102,43 +103,33 @@ chart!(x, y)?
     .save("scatter.svg")?;
 ```
 
-这是适合快速脚本的一行式宏。生产环境用 `Chart::build` 配合 `Dataset` 或 Polars `DataFrame`。
+这是适合快速脚本的一行式宏。生产环境用 `Chart::build` 配合 `Dataset` 或 Polars `DataFrame`（`load_polars_df!`）。
 
 ### 命令行
 
+一个静态二进制，每个 mark 一个子命令，从文件或 stdin 读取 CSV、TSV、JSON 或
+GeoJSON——安装方式与全部参数见 [CLI README](charton-cli/README.md)。
+
 ```sh
-charton plot points.csv --mark point --x x --y y -o scatter.svg
-charton plot points.csv --mark point --x x --y y      # 直接在终端里显示
+charton point points.csv --x x --y y -o scatter.svg  # 保存图片
+charton point points.csv --x x --y y                 # 在终端里显示
 ```
 
-单个静态二进制，提供 `plot`、`render`、`validate`、`schema` 和 `mcp`，可读取
-CSV、TSV、NDJSON 或 stdin，不需要 Rust 工具链、Node 或 Python。在终端里运行
-就直接显示图表，所用渲染器不需要终端支持任何协议：标签就是字符本身，标记用
-色块和盲文点阵绘制。`-o` 存成文件，`--inline` 让图在终端里显示，
-`--raw` 把图写到 stdout。渲染器可用 `--inline STYLE` 为单条命令指定，
-或用 `CHARTON_INLINE_STYLE` 设置机器级默认值：`text`（默认）、`kitty`、
-`iterm2`、`sixel` 或 `halfblock`。标签和默认颜色的标记使用终端自己的前景色，
-因此浅色和深色背景都能看清。
+### Nushell
 
-怎么装（Linux x64、Windows x64、Apple Silicon 的预编译二进制，或
-`cargo install charton-cli`）以及全部参数都在 [CLI README](charton-cli/README.md)。
-
-### Nushell 插件
+同一个二进制直接接在 Nushell 管道里，`to json` 是把表变成 `charton` 能读的数据的
+那一步——详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
 
 ```nu
-open points.csv | charton point -x x -y y -o scatter.svg
-open points.csv | charton point -x x -y y
+open points.csv | to json | charton point - -x x -y y -o scatter.svg  # 保存图片
+open points.csv | to json | charton point - -x x -y y                 # 在终端里显示
 ```
-
-第一条命令保存图片，第二条直接在终端中显示。
-
-怎么装（同样是预编译二进制，或 `cargo install nu_plugin_charton`）、`plugin add`
-那一步以及全部命令都在[插件 README](nu_plugin_charton/README.md)；它针对
-Nushell 0.117 编译，该用哪个版本查[兼容表](nu_plugin_charton/README.md#compatibility)。
 
 ### MCP 服务
 
-在 MCP 客户端里指向服务端允许工作的目录：
+同一个二进制兼作 MCP 服务：把客户端指向一个目录，Agent 就得到八个工具来剖析数据、
+撰写文档、校验并渲染——工具与协议细节见
+[CLI README](charton-cli/README.md#the-mcp-server)。
 
 ```json
 {
@@ -152,10 +143,7 @@ Nushell 0.117 编译，该用哪个版本查[兼容表](nu_plugin_charton/README
 ```
 
 Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
-Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 可以用七个工具
-分析数据、写图表文档、校验并渲染——全程不运行生成的代码。如果要让它保存文档，
-加上 `--allow-write`；工具与协议的完整细节在
-[CLI README](charton-cli/README.md#the-mcp-server) 里。
+Claude Code 等客户端使用相同的 `mcpServers` 结构。
 
 ## Rust 库详解
 
@@ -163,21 +151,23 @@ Claude Code 等客户端使用相同的 `mcpServers` 结构。连接后，Agent 
 
 ### 功能开关
 
-按需开启：
+默认构建即可绘制 SVG、读写图表文档，其余都按需开启。SVG 是语义化文档——每个元素都带
+角色 class 和 id，页面样式表可以在不重新渲染的前提下换肤（深色模式、品牌色、打印），
+屏幕阅读器读到的也是图表的标题与描述。详见
+[语义化输出](https://wangjiawen2013.github.io/charton/export/semantic_output.html)。
 
 ```toml
 [dependencies]
-charton = "0.9"                                            # 标准版 (单线程 + SVG 导出)
-charton = { version = "0.9", features = ["png"] }          # 仅 CPU 的 PNG 导出（无需 GPU）
-charton = { version = "0.9", features = ["pdf"] }          # PDF 格式图表导出
-charton = { version = "0.9", features = ["wgpu", "png"] }  # 本地桌面端（GPU 加速 + PNG 导出）
-charton = { version = "0.9", features = ["wgpu"] }         # 网页浏览器（WebAssembly/Wasm 目标平台）
-charton = { version = "0.9", features = ["parallel"] }     # 多线程数据处理（基于 Rayon）
-charton = { version = "0.9", features = ["geo"] }          # 地理坐标支持
-charton = { version = "0.9", features = ["spec"] }         # JSON 图表文档（CLI/MCP 使用的格式）
-charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch 数据接入
-charton = { version = "0.9", features = ["terminal"] }     # 终端协议（与 "png" 一起用于图表栅格化）
+charton = "0.9"
 ```
+
+| Feature | 增加的能力 |
+|:--|:--|
+| `png` | 位图导出（`.png`） |
+| `pdf` | PDF 导出（`.pdf`） |
+| `wgpu` | GPU 渲染 |
+| `arrow` | `RecordBatch` 数据接入 |
+| `terminal` | 终端内联渲染 |
 
 ### 从宏到生产级 API
 
@@ -219,11 +209,11 @@ Chart::build(ds)? // 等价于 chart!(ds)?
     .save("scatter.svg")?;
 ```
 
-**兼容性说明**: 由于 Polars API 变化频繁，Charton 使用带版本标记的宏来处理兼容性。不再支持 0.44 以下的版本。标准宏已针对 Polars 0.53、0.54 和 0.55 进行测试。
+**兼容性说明**: 由于 Polars API 变化频繁，Charton 使用带版本标记的宏来处理兼容性。不再支持 0.44 以下的版本。
 
 | Polars 版本             | 使用的宏                    | 状态          |
 |:------------------------|:----------------------------|:--------------|
-| 0.53+（含 0.54/0.55）   | `load_polars_df!(df)?`      | 最新（标准）  |
+| 0.53+                   | `load_polars_df!(df)?`      | 最新（标准）  |
 | 0.44 - 0.52             | `load_polars_v44_52!(df)?`  | 旧版支持      |
 | < 0.44                  | N/A                         | 不支持        |
 
@@ -265,8 +255,6 @@ Charton 支持 WebAssembly 及现代 Web 前端开发。下面这个示例模拟
 
 <p align="center"> <img src="assets/lorenz.gif" alt="Charton Wasm demo"> </p>
 
-其返回的 SVG 是一份语义化文档：元素带有角色 class（`charton-axis`、`charton-mark`、`charton-legend` 等）与身份属性，因此页面样式表可以在不重新渲染的前提下重绘图表——深色模式、品牌色、打印样式；屏幕阅读器读到的则是图表标题与描述，而不是一串刻度数字。导出的 PDF 也带有等价的标签结构。详见[语义化输出](https://wangjiawen2013.github.io/charton/export/semantic_output.html)。
-
 ## 交互式 Notebook（Jupyter）
 
 Charton 与 evcxr_jupyter 集成，支持交互式数据探索。将 `.save()` 替换为 `.show()` 即可直接在 Jupyter Notebook 单元格中显示 SVG：
@@ -300,7 +288,7 @@ Charton 作图精准，提供对复杂标记的像素级控制。无论是用于
 
 ## 其他 Rust 绘图库
 
-[kuva](https://github.com/Psy-Fer/kuva)：一个 Rust 科学绘图库。支持多种图表类型，SVG 输出，可选的 PNG/PDF 后端，以及一个可直接在终端中渲染绘图的 CLI 工具。
+[kuva](https://github.com/Psy-Fer/kuva)：一个 Rust 科学绘图库。64 种图表类型，SVG 输出，可选的 PNG/PDF 后端，以及一个可直接在终端中渲染绘图的 CLI 工具。
 
 [charts-rs](https://github.com/vicanso/charts-rs)： ECharts 风格的 Rust 图表库，支持多种图表类型、内置主题、SVG 动画和多格式导出——更适合仪表盘和 Web 风格可视化，而非科学绘图。
 

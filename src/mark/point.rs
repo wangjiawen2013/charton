@@ -98,11 +98,11 @@ pub struct MarkPoint {
 impl MarkPoint {
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             shape: PointShape::Circle,
             size: 3.0,
             opacity: 1.0,
-            stroke: SingleColor::new("none"),
+            stroke: SingleColor::literal("none"),
             stroke_width: 0.0,
             layout: PointLayout::Standard,
             quasirandom_method: QuasirandomMethod::Tukey,

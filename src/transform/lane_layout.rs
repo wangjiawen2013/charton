@@ -21,7 +21,7 @@
 use crate::core::data::{Dataset, MISSING_CATEGORY};
 use crate::error::ChartonError;
 use crate::position::Position;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 /// One non-empty `(category, group)` cell, in category-major emission order.
 pub(crate) struct LaneCell<T> {
@@ -98,32 +98,33 @@ where
     // stable from run to run. Categories use the positional list (no missing
     // level); groups use the non-positional list, which hides any missing group
     // behind the reserved label placed last.
-    let category_order: Vec<Option<String>> = match category {
-        Some(field) => data
-            .column(field)?
-            .unique_values()
-            .into_iter()
-            .map(Some)
-            .collect(),
+    // Both positional columns are resolved once: `data.get(field, i)` inside the
+    // loop below would hash the field name on every row.
+    let category_col = match category {
+        Some(field) => Some(data.column(field)?),
+        None => None,
+    };
+    let group_col = match group {
+        Some(field) => Some(data.column(field)?),
+        None => None,
+    };
+
+    let category_order: Vec<Option<String>> = match &category_col {
+        Some(col) => col.unique_values().into_iter().map(Some).collect(),
         None => vec![None],
     };
-    let group_order: Vec<Option<String>> = match group {
-        Some(field) => data
-            .column(field)?
-            .labels_with_missing()
-            .into_iter()
-            .map(Some)
-            .collect(),
+    let group_order: Vec<Option<String>> = match &group_col {
+        Some(col) => col.labels_with_missing().into_iter().map(Some).collect(),
         None => vec![None],
     };
 
-    let category_index: AHashMap<Option<String>, usize> = category_order
+    let category_index: HashMap<Option<String>, usize> = category_order
         .iter()
         .cloned()
         .enumerate()
         .map(|(i, label)| (label, i))
         .collect();
-    let group_index: AHashMap<Option<String>, usize> = group_order
+    let group_index: HashMap<Option<String>, usize> = group_order
         .iter()
         .cloned()
         .enumerate()
@@ -132,7 +133,7 @@ where
 
     // Gather the payload per `(category, lane)` cell, skipping rows that carry
     // no usable value.
-    let mut cells: AHashMap<(usize, usize), Vec<T>> = AHashMap::new();
+    let mut cells: HashMap<(usize, usize), Vec<T>> = HashMap::new();
     let mut present: Vec<(usize, usize)> = Vec::new();
     for i in 0..data.height() {
         let Some(value) = extract(i) else {
@@ -141,10 +142,10 @@ where
         // `category` is positional: a missing value drops the row. `group` is
         // non-positional (a lane/colour): a missing value becomes the reserved
         // "NA" lane, so the observation is kept.
-        let category_label = match category {
-            Some(field) => {
-                let label = data
-                    .get(field, i)
+        let category_label = match &category_col {
+            Some(col) => {
+                let label = col
+                    .get(i)
                     .to_string()
                     .unwrap_or_else(|| MISSING_CATEGORY.to_string());
                 if label == MISSING_CATEGORY {
@@ -154,8 +155,8 @@ where
             }
             None => None,
         };
-        let group_label = group.map(|field| {
-            data.get(field, i)
+        let group_label = group_col.as_ref().map(|col| {
+            col.get(i)
                 .to_string()
                 .unwrap_or_else(|| MISSING_CATEGORY.to_string())
         });

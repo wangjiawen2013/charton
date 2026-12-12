@@ -17,16 +17,12 @@ use crate::core::context::PanelContext;
 use crate::core::data::Dataset;
 use crate::core::layer::{MarkRenderer, PathConfig, PathTopology, RenderBackend};
 use crate::core::semantic::{Group, Role};
-use crate::core::utils::Parallelizable;
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::mark::path::MarkPath;
 use crate::mark::polygon::MarkPolygon;
 use crate::visual::color::SingleColor;
-use ahash::AHashMap;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
+use std::collections::HashMap;
 
 /// The style surface shared by the two path-family marks.
 trait PathStyle: Mark {
@@ -182,10 +178,8 @@ fn render_path_marks<T: PathStyle>(
 
     // --- STEP 5: One shape per path group, one ring per subpath ---
     let grouped_data = ds.group_by(group_field);
-    let render_data: Vec<_> = grouped_data
-        .groups
-        .maybe_par_iter()
-        .filter_map(|(group_key, row_indices)| {
+    let render_data: Vec<_> =
+        crate::par::filter_map_collect(&(grouped_data.groups), |(group_key, row_indices)| {
             if row_indices.len() < 2 {
                 return None;
             }
@@ -236,8 +230,7 @@ fn render_path_marks<T: PathStyle>(
                 };
 
             Some((group_key.clone(), subpaths, group_color))
-        })
-        .collect();
+        });
 
     // --- STEP 6: Dispatch to the backend ---
     for (group_key, subpaths, group_color) in render_data {
@@ -305,7 +298,7 @@ fn split_subpaths(ds: &Dataset, rows: &[usize], field: Option<&str>) -> Vec<Vec<
     };
 
     let mut groups: Vec<Vec<usize>> = Vec::new();
-    let mut slot_by_key: AHashMap<String, usize> = AHashMap::new();
+    let mut slot_by_key: HashMap<String, usize> = HashMap::new();
 
     for &idx in rows {
         let key = ds.get(field, idx).to_string().unwrap_or_default();

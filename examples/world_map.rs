@@ -1,8 +1,14 @@
-use charton::prelude::*;
-use std::error::Error;
+//! The world map: GeoJSON polygons projected with `CoordSystem::Geo`.
+//!
+//! `cargo run --example world_map` — GeoJSON ingestion is part of the default
+//! build, so this example has no feature gate.
 
-fn main() -> Result<(), Box<dyn Error>> {
-    // World map geojson was downloaed from "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson";
+// ANCHOR: example
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use charton::prelude::*;
+
+    // Downloaded from:
+    // https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson
     let world_map = std::path::Path::new("assets/ne_110m_admin_0_countries.geojson");
 
     let geojson_str = std::fs::read_to_string(world_map)?;
@@ -39,3 +45,4 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
+// ANCHOR_END: example

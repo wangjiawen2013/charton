@@ -49,7 +49,7 @@ pub(crate) mod violin_transform;
 pub(crate) mod window_transform;
 
 use crate::error::ChartonError;
-use ahash::AHashSet;
+use std::collections::HashSet;
 
 /// Fails if a transform would write the same output column name more than once.
 ///
@@ -65,7 +65,7 @@ use ahash::AHashSet;
 /// `transform_contour`, `transform_band`, `transform_quantile_box`) collect
 /// their full output-name list and check it here before touching the dataset.
 pub(crate) fn ensure_distinct_columns(names: &[&str]) -> Result<(), ChartonError> {
-    let mut seen: AHashSet<&str> = AHashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for name in names {
         if !seen.insert(name) {
             return Err(ChartonError::Data(format!(

@@ -1,15 +1,14 @@
 # System Architecture
 
-Charton’s architecture is designed around the principle of Separation of Concerns. The library is the engine; the command line, the MCP server and the Nushell plugin are adapters around it.
+Charton’s architecture is designed around the principle of Separation of Concerns. The library is the engine; the command line and the MCP server are adapters around it.
 
 ## Entry points, one engine
 
 | Entry point | What you write | Where the rows come from |
 |---|---|---|
 | Rust API | `Chart::build` or `chart!` | your `Dataset` |
-| `charton` CLI | flags, or a JSON document | CSV/TSV/NDJSON/stdin, or the document's `data.url` |
+| `charton` CLI | flags, or a JSON document | CSV/TSV/JSON (array or NDJSON)/stdin, or the document's `data.url` |
 | `charton mcp` | a JSON document over JSON-RPC | a sandboxed `data.url` |
-| `charton` (Nushell) | flags, or a JSON document | the pipeline table |
 
 The document is a Vega-Lite v5 **subset**. Charton reads it, validates it against
 the rows, and lowers it to the same `LayeredChart` the Rust API builds. It does

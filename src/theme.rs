@@ -37,8 +37,8 @@ pub enum TitleFrame {
 /// never changes the structure of a chart.
 ///
 /// There is no automatic mode: a library cannot know what background it will be
-/// shown on. Callers that do know (a CLI, a GUI, the Nushell plugin) detect the
-/// environment and pick [`Light`] or [`Dark`].
+/// shown on. Callers that do know (a CLI, a GUI) detect the environment and pick
+/// [`Light`] or [`Dark`].
 ///
 /// [`Light`]: ThemeMode::Light
 /// [`Dark`]: ThemeMode::Dark
@@ -228,18 +228,18 @@ impl Theme {
     /// identical to the default theme.
     pub fn dark() -> Self {
         Self {
-            background_color: "#1E1E2E".into(), // Catppuccin Mocha base
-            axes_color: "#6C7086".into(),       // overlay0
-            tick_color: "#6C7086".into(),
-            grid_color: "#313244".into(),  // surface0
-            title_color: "#CDD6F4".into(), // text
-            label_color: "#CDD6F4".into(),
-            tick_label_color: "#BAC2DE".into(), // subtext1
-            legend_title_color: "#CDD6F4".into(),
-            legend_label_color: "#BAC2DE".into(),
-            facet_label_color: "#CDD6F4".into(),
-            facet_strip_fill: "#313244".into(),
-            palette: [
+            background_color: SingleColor::literal("#1E1E2E"), // Catppuccin Mocha base
+            axes_color: SingleColor::literal("#6C7086"),       // overlay0
+            tick_color: SingleColor::literal("#6C7086"),
+            grid_color: SingleColor::literal("#313244"), // surface0
+            title_color: SingleColor::literal("#CDD6F4"), // text
+            label_color: SingleColor::literal("#CDD6F4"),
+            tick_label_color: SingleColor::literal("#BAC2DE"), // subtext1
+            legend_title_color: SingleColor::literal("#CDD6F4"),
+            legend_label_color: SingleColor::literal("#BAC2DE"),
+            facet_label_color: SingleColor::literal("#CDD6F4"),
+            facet_strip_fill: SingleColor::literal("#313244"),
+            palette: ColorPalette::literal([
                 "#89B4FA", // blue
                 "#F38BA8", // red
                 "#A6E3A1", // green
@@ -248,8 +248,7 @@ impl Theme {
                 "#94E2D5", // teal
                 "#FAB387", // peach
                 "#F5C2E7", // pink
-            ]
-            .into(),
+            ]),
             ..Self::default()
         }
     }
@@ -655,7 +654,7 @@ impl Default for Theme {
         let font_stack = crate::core::font::DEFAULT_FONT_STACK.to_string();
 
         Self {
-            background_color: "white".into(),
+            background_color: SingleColor::literal("white"),
             top_margin: 0.025,
             right_margin: 0.02,
             bottom_margin: 0.03,
@@ -664,42 +663,42 @@ impl Default for Theme {
             show_axes: true,
 
             show_grid: false,
-            grid_color: " #BDBDBD".into(),
+            grid_color: SingleColor::literal(" #BDBDBD"),
             grid_width: 1.0,
 
             title_size: 18.0,
             title_family: font_stack.clone(),
-            title_color: "#333".into(),
+            title_color: SingleColor::literal("#333"),
             title_padding: 6.0,
             title_anchor: TitleAnchor::Middle,
             title_frame: TitleFrame::Panel,
 
             label_size: 15.0,
             label_family: font_stack.clone(),
-            label_color: "#333".into(),
+            label_color: SingleColor::literal("#333"),
             label_padding: 10.0,
 
             tick_label_size: 13.0,
             tick_label_family: font_stack.clone(),
-            tick_label_color: "#333".into(),
+            tick_label_color: SingleColor::literal("#333"),
             tick_label_padding: 3.0,
 
             x_tick_label_angle: 0.0,
             y_tick_label_angle: 0.0,
 
             axis_width: 1.0,
-            axes_color: "black".into(),
+            axes_color: SingleColor::literal("black"),
             tick_width: 1.0,
-            tick_color: "black".into(),
+            tick_color: SingleColor::literal("black"),
             tick_length: 6.0,
             tick_count: None,
 
             show_legend: true,
-            legend_title_color: "#333".into(),
+            legend_title_color: SingleColor::literal("#333"),
             legend_title_size: 14.0,
             legend_label_size: 12.0,
             legend_label_family: font_stack,
-            legend_label_color: "#333".into(),
+            legend_label_color: SingleColor::literal("#333"),
             legend_block_gap: 35.0,
             legend_item_v_gap: 3.0,
             legend_col_h_gap: 15.0,
@@ -717,8 +716,8 @@ impl Default for Theme {
             palette: ColorPalette::Tab10,
 
             facet_label_size: 11.0,
-            facet_label_color: "#333".into(),
-            facet_strip_fill: "lightgray".into(),
+            facet_label_color: SingleColor::literal("#333"),
+            facet_strip_fill: SingleColor::literal("lightgray"),
             facet_spacing: 10.0,
             facet_strip_padding: 5.0,
 

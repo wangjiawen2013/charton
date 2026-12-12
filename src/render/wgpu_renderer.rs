@@ -201,7 +201,7 @@ impl WgpuRenderer {
         });
 
         rx.recv()
-            .map_err(|_| ChartonError::Render("readback channel closed".into()))?
+            .map_err(|_| ChartonError::Render("readback channel closed".to_string()))?
             .map_err(|e| ChartonError::Render(format!("buffer map failed: {e:?}")))?;
 
         // Strip the WGPU alignment padding to return clean contiguous RGBA data
@@ -231,9 +231,9 @@ impl WgpuRenderer {
         let mut pixmap = tiny_skia::Pixmap::from_vec(
             rgba.to_vec(),
             tiny_skia::IntSize::from_wh(width, height)
-                .ok_or_else(|| ChartonError::Render("invalid pixmap size".into()))?,
+                .ok_or_else(|| ChartonError::Render("invalid pixmap size".to_string()))?,
         )
-        .ok_or_else(|| ChartonError::Render("failed to create pixmap".into()))?;
+        .ok_or_else(|| ChartonError::Render("failed to create pixmap".to_string()))?;
 
         let mut backend = RasterBackend::new(&mut pixmap, scale_factor);
         for config in ledger {

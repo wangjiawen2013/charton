@@ -1,19 +1,38 @@
 //! Reading rows from a file or stdin.
 //!
-//! The library never reads a file; each entry point does it itself. CSV, TSV,
-//! NDJSON and GeoJSON all become the same shape — a `Dataset` — so column typing
-//! follows `charton::spec::inline_dataset` (or the GeoJSON loader for a
-//! FeatureCollection).
+//! The library never reads a file; each entry point does it itself. Every
+//! tabular format becomes the same shape — a `charton::spec::InlineTable`, and
+//! from it a `Dataset` — so column typing follows one rule: a column is
+//! continuous when every cell is a number, categorical when every cell is a
+//! boolean, and text when anything else appears once. For a delimited file that
+//! rule needs a first pass of its own, because text has no types: a CSV column
+//! is numeric only when every cell parses as a number, so one word makes the
+//! whole column text.
 //!
-//! The format comes from the extension, or from the first non-space character
-//! when reading stdin. A CSV column is numeric only when every cell in it parses
-//! as a number; one word makes the whole column text.
+//! # Formats
+//!
+//! - **Delimited** (`.csv`, `.tsv`): a header row and one row per line.
+//! - **JSON** (`.json`, `.ndjson`, `.jsonl`, or any JSON on stdin): an array of
+//!   row objects, or one object per line. Numbers stay numbers, strings stay
+//!   strings, `null` is a missing cell. This is the format to pipe a shell's
+//!   own table through: Nushell's `to json` writes `size` as bytes and a date as
+//!   ISO-8601, where `to csv` writes the *display* form (`4.0 kB`) and loses
+//!   the number.
+//! - **GeoJSON** (`.geojson`, or a `.json` FeatureCollection): geometry, not a
+//!   table, and loaded as polygons.
+//!
+//! The format comes from the extension, with one content check: a `.json` file
+//! may hold a row table or a GeoJSON FeatureCollection, and the value decides
+//! which. Stdin has no extension, so its first non-space character decides.
+//! `cat sales.csv | charton bar -` and `ls | to json | charton bar -` both work
+//! without a file name. A leading UTF-8 BOM is removed at this boundary.
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
 use charton::core::data::Dataset;
 use charton::prelude::geojson_to_dataset;
-use charton::spec::{Data, InlineRow, InlineValue};
+use charton::spec::{Data, InlineTable, InlineValue};
+use serde::de::DeserializeSeed;
 
 use crate::errors::CliError;
 
@@ -41,20 +60,22 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     let (text, label, format) = if from_stdin {
         if std::io::stdin().is_terminal() {
             return Err(CliError::usage(
-                "no input: pass a CSV, NDJSON or GeoJSON file, or pipe data on stdin",
+                "no input: pass a CSV, JSON or GeoJSON file, or pipe data on stdin",
             ));
         }
         let mut text = String::new();
         std::io::stdin()
             .read_to_string(&mut text)
             .map_err(|error| CliError::data(format!("cannot read stdin: {error}")))?;
+        let text = strip_bom(text);
         let format = sniff(&text);
         (text, "stdin".to_owned(), format)
     } else {
         let path = source.expect("checked above");
         let text = std::fs::read_to_string(path)
             .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
-        let format = Format::from_extension(path).unwrap_or_else(|| sniff(&text));
+        let text = strip_bom(text);
+        let format = format_for(path, &text);
         (text, path.display().to_string(), format)
     };
 
@@ -65,24 +86,8 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     let dataset = match format {
         Format::GeoJson => geojson_to_dataset(&text)
             .map_err(|error| CliError::data(format!("{label}: {error}")))?,
-        Format::Csv { .. } | Format::Ndjson => {
-            let rows = match format {
-                Format::Csv { delimiter } => rows_from_csv(&text, &label, delimiter)?,
-                Format::Ndjson => rows_from_ndjson(&text, &label)?,
-                Format::GeoJson => unreachable!("handled above"),
-            };
-
-            if rows.is_empty() {
-                return Err(CliError::data(format!("{label} contains no rows")));
-            }
-
-            charton::spec::inline_dataset(&Data {
-                url: None,
-                values: Some(rows),
-            })
-            .map_err(|error| CliError::data(format!("{label}: {error}")))?
-            .ok_or_else(|| CliError::data(format!("{label} contains no rows")))?
-        }
+        Format::Csv { delimiter } => dataset_of(table_from_csv(&text, &label, delimiter)?, &label)?,
+        Format::Json => dataset_of(table_from_json(&text, &label)?, &label)?,
     };
 
     // A file records its own path; stdin records `-`, which both this loader and
@@ -105,20 +110,31 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     })
 }
 
+/// A UTF-8 BOM is an encoding marker, not content. Strip it once at the input
+/// boundary so a document, a CSV header and a GeoJSON collection all begin at
+/// their first real character.
+pub(crate) fn strip_bom(text: String) -> String {
+    match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    }
+}
+
 /// Read a file as UTF-8 text, for specs and for `--data`.
 ///
 /// # Errors
 ///
 /// Fails when the file cannot be read.
 pub fn read_text(path: &Path) -> Result<String, CliError> {
-    std::fs::read_to_string(path)
-        .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
+    Ok(strip_bom(text))
 }
 
 /// Read a chart document from a path, or from stdin when the path is `-`.
 ///
 /// `-` means stdin everywhere in this command line, so `render` and `validate`
-/// take a document the same way `plot` takes a table. A document read from a
+/// take a document the same way a mark command takes a table. A document read from a
 /// pipe carries its own data or names it relative to the working directory.
 ///
 /// # Errors
@@ -136,7 +152,7 @@ pub fn read_document(path: &Path) -> Result<String, CliError> {
     if text.trim().is_empty() {
         return Err(CliError::data("stdin contains no document"));
     }
-    Ok(text)
+    Ok(strip_bom(text))
 }
 
 /// Resolve a document's `data.url` against the document file's directory.
@@ -195,8 +211,8 @@ pub fn dataset_for(spec: &charton::spec::Spec, spec_path: &Path) -> Result<Datas
 enum Format {
     /// Comma- or tab-separated, with a header row.
     Csv { delimiter: u8 },
-    /// One JSON object per line.
-    Ndjson,
+    /// A JSON array of row objects, or one object per line.
+    Json,
     /// A GeoJSON FeatureCollection, loaded into longitude/latitude polygons.
     GeoJson,
 }
@@ -206,15 +222,27 @@ impl Format {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "csv" => Some(Self::Csv { delimiter: b',' }),
             "tsv" => Some(Self::Csv { delimiter: b'\t' }),
-            "ndjson" | "jsonl" => Some(Self::Ndjson),
+            "json" | "ndjson" | "jsonl" => Some(Self::Json),
             "geojson" => Some(Self::GeoJson),
             _ => None,
         }
     }
 }
 
-/// Guess the format of stdin: a GeoJSON FeatureCollection, another JSON
-/// object, or a delimited table.
+/// A file's format. `.json` may be either a row table or a GeoJSON
+/// FeatureCollection, so its content decides; every other extension is
+/// decisive.
+fn format_for(path: &Path, text: &str) -> Format {
+    match Format::from_extension(path) {
+        Some(Format::Json) if matches!(sniff(text), Format::GeoJson) => Format::GeoJson,
+        Some(format) => format,
+        None => sniff(text),
+    }
+}
+
+/// Classify text by its first non-space character: a GeoJSON
+/// FeatureCollection, another JSON value, or a delimited table. Stdin uses it,
+/// and so does a `.json` file whose content the extension cannot settle.
 fn sniff(text: &str) -> Format {
     let trimmed = text.trim_start();
     if trimmed.starts_with('{') {
@@ -222,43 +250,113 @@ fn sniff(text: &str) -> Format {
         if head.contains("\"FeatureCollection\"") && head.contains("\"features\"") {
             return Format::GeoJson;
         }
-        return Format::Ndjson;
+        return Format::Json;
+    }
+    if trimmed.starts_with('[') {
+        return Format::Json;
     }
     Format::Csv { delimiter: b',' }
 }
 
-fn rows_from_csv(text: &str, label: &str, delimiter: u8) -> Result<Vec<InlineRow>, CliError> {
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(delimiter)
-        .has_headers(true)
-        .flexible(false)
-        .from_reader(text.as_bytes());
-
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|error| CliError::data(format!("{label}: cannot read the header row: {error}")))?
-        .iter()
-        .map(str::to_owned)
-        .collect();
-
-    if headers.is_empty() {
-        return Err(CliError::data(format!("{label}: the header row is empty")));
+/// A table and its dataset, refusing a table with no rows.
+fn dataset_of(table: InlineTable, label: &str) -> Result<Dataset, CliError> {
+    if table.is_empty() {
+        return Err(CliError::data(format!("{label} contains no rows")));
     }
+    table
+        .into_dataset()
+        .map_err(|error| CliError::data(format!("{label}: {error}")))
+}
+
+/// Read a JSON table: an array of row objects, or one object per line.
+///
+/// Both shapes are the same table, so the first non-space character picks the
+/// reader: `[` is an array, anything else is one object per line. A real file of
+/// one object per line is NDJSON whatever it is called.
+fn table_from_json(text: &str, label: &str) -> Result<InlineTable, CliError> {
+    if text.trim_start().starts_with('[') {
+        return serde_json::from_str(text)
+            .map_err(|error| CliError::data(format!("{label}: {}", at_line(&error, None))));
+    }
+
+    let mut table = InlineTable::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut json = serde_json::Deserializer::from_str(line);
+        (&mut table).deserialize(&mut json).map_err(|error| {
+            // One object that spans several lines is a document, not a table:
+            // say so, instead of reporting a syntax error on line 2.
+            if index == 0 && is_document(text) {
+                return CliError::data(format!(
+                    "{label} is one JSON object, not a table: pass an array of rows, or \
+                     render a chart document with `charton render`"
+                ));
+            }
+            CliError::data(format!("{label}: {}", at_line(&error, Some(index + 1))))
+        })?;
+        json.end().map_err(|error| {
+            CliError::data(format!("{label}: {}", at_line(&error, Some(index + 1))))
+        })?;
+    }
+    Ok(table)
+}
+
+/// Whether the whole text is one JSON object, i.e. a document rather than rows.
+fn is_document(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text).is_ok_and(|value| value.is_object())
+}
+
+/// A JSON error with the position serde reported, if it has one.
+///
+/// `line` replaces serde's own line number when the text was read in pieces —
+/// one NDJSON line at a time — so the message names the line of the input the
+/// caller actually holds, not the line of the fragment.
+fn at_line(error: &serde_json::Error, line: Option<usize>) -> String {
+    // serde_json's message already ends in "at line L column C"; keep the
+    // sentence and place the position once, where it belongs to our input.
+    let message = error.to_string();
+    let message = message.split(" at line ").next().unwrap_or(&message);
+    let line = line.unwrap_or_else(|| error.line());
+    match (line, error.column()) {
+        (0, _) | (_, 0) => message.to_owned(),
+        (line, column) => format!("line {line} column {column}: {message}"),
+    }
+}
+
+/// Read a delimited table.
+///
+/// A column is numeric only when every cell in it parses as a number; one word
+/// makes it text. Deciding per column rather than per cell is what keeps an id
+/// column of "1", "2", "n/a" readable instead of half-numeric.
+fn table_from_csv(text: &str, label: &str, delimiter: u8) -> Result<InlineTable, CliError> {
+    let mut records = records(text, delimiter)
+        .map_err(|error| CliError::data(format!("{label}: {error}")))?
+        .into_iter();
+
+    let headers = records
+        .next()
+        .ok_or_else(|| CliError::data(format!("{label}: the header row is empty")))?;
 
     // One column at a time, so a column's type is decided from all its cells
     // rather than from the first one.
     let mut columns: Vec<Vec<Option<String>>> = vec![Vec::new(); headers.len()];
-    for (index, record) in reader.records().enumerate() {
-        let record = record
-            .map_err(|error| CliError::data(format!("{label}: row {}: {error}", index + 2)))?;
+    for (index, record) in records.enumerate() {
+        if record.len() != headers.len() {
+            return Err(CliError::data(format!(
+                "{label}: row {}: the header names {} columns, this row has {}",
+                index + 2,
+                headers.len(),
+                record.len()
+            )));
+        }
         for (position, cell) in record.iter().enumerate() {
             columns[position].push(Some(cell.to_owned()).filter(|cell| !cell.is_empty()));
         }
     }
 
-    // A column is numeric only when every cell in it parses as a number; one
-    // word makes it text. Deciding per column rather than per cell is what keeps
-    // an id column of "1", "2", "n/a" readable instead of half-numeric.
     let numeric: Vec<bool> = columns
         .iter()
         .map(|column| {
@@ -271,66 +369,224 @@ fn rows_from_csv(text: &str, label: &str, delimiter: u8) -> Result<Vec<InlineRow
         })
         .collect();
 
-    let rows = (0..columns.first().map_or(0, Vec::len))
-        .map(|row| {
-            let mut out = InlineRow::new();
-            for (position, header) in headers.iter().enumerate() {
-                let cell = columns[position][row].as_deref();
-                let value = match (cell, numeric[position]) {
-                    (None, _) => InlineValue::Null(()),
-                    (Some(text), true) => InlineValue::Number(
-                        text.parse().expect("checked when deciding the column type"),
-                    ),
-                    (Some(text), false) => InlineValue::Text(text.to_owned()),
-                };
-                out.insert(header.clone(), value);
-            }
-            out
-        })
-        .collect();
-
-    Ok(rows)
+    let mut table = InlineTable::new();
+    for row in 0..columns.first().map_or(0, Vec::len) {
+        table.start_row();
+        for ((header, column), numeric) in headers.iter().zip(&columns).zip(&numeric) {
+            let value = match (&column[row], *numeric) {
+                (None, _) => InlineValue::Null(()),
+                (Some(text), true) => InlineValue::Number(
+                    text.parse().expect("checked when deciding the column type"),
+                ),
+                (Some(text), false) => InlineValue::Text(text.clone()),
+            };
+            table.set(header, value);
+        }
+    }
+    Ok(table)
 }
 
-fn rows_from_ndjson(text: &str, label: &str) -> Result<Vec<InlineRow>, CliError> {
-    let mut rows = Vec::new();
+/// The records of a delimited text, one `Vec` of fields per record.
+///
+/// RFC 4180: a field may be quoted, a quoted field may hold the delimiter and
+/// line breaks, `""` inside a quoted field is one quote, and a record ends at an
+/// unquoted line break. A blank line is not a record, so a file that ends in a
+/// newline does not gain an empty row.
+///
+/// The only malformed input is a quote that never closes, and its error names
+/// the row the way a person counting lines would: the header is row 1, so the
+/// first record is row 2.
+fn records(text: &str, delimiter: u8) -> Result<Vec<Vec<String>>, String> {
+    let delimiter = char::from(delimiter);
+    let mut records: Vec<Vec<String>> = Vec::new();
+    let mut record: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
 
-    for (index, line) in text.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
+    while let Some(character) = chars.next() {
+        if quoted {
+            match character {
+                '"' if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    field.push('"');
+                }
+                '"' => quoted = false,
+                _ => field.push(character),
+            }
             continue;
         }
-        let value: serde_json::Value = serde_json::from_str(line)
-            .map_err(|error| CliError::data(format!("{label}: line {}: {error}", index + 1)))?;
-        let object = value.as_object().ok_or_else(|| {
-            CliError::data(format!(
-                "{label}: line {}: each line must be a JSON object",
-                index + 1
-            ))
-        })?;
-
-        let mut row = InlineRow::new();
-        for (key, value) in object {
-            row.insert(key.clone(), cell(value, label, index + 1)?);
+        match character {
+            // A quote only opens a field at its start; anywhere else it is a
+            // character like any other, so `4'7"` stays one field.
+            '"' if field.is_empty() => quoted = true,
+            '"' => field.push('"'),
+            character if character == delimiter => {
+                record.push(std::mem::take(&mut field));
+            }
+            '\r' | '\n' => {
+                if character == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                record.push(std::mem::take(&mut field));
+                keep(&mut records, std::mem::take(&mut record));
+            }
+            _ => field.push(character),
         }
-        rows.push(row);
     }
 
-    Ok(rows)
+    if quoted {
+        return Err(format!(
+            "row {}: a quoted field is never closed",
+            records.len() + 1
+        ));
+    }
+    if !field.is_empty() || !record.is_empty() {
+        record.push(field);
+        keep(&mut records, record);
+    }
+    Ok(records)
 }
 
-/// A JSON value as a cell: scalars only.
-fn cell(value: &serde_json::Value, label: &str, line: usize) -> Result<InlineValue, CliError> {
-    match value {
-        serde_json::Value::Null => Ok(InlineValue::Null(())),
-        serde_json::Value::Bool(value) => Ok(InlineValue::Bool(*value)),
-        serde_json::Value::Number(number) => number
-            .as_f64()
-            .map(InlineValue::Number)
-            .ok_or_else(|| CliError::data(format!("{label}: line {line}: number out of range"))),
-        serde_json::Value::String(text) => Ok(InlineValue::Text(text.clone())),
-        serde_json::Value::Array(_) | serde_json::Value::Object(_) => Err(CliError::data(format!(
-            "{label}: line {line}: nested values are not chart cells"
-        ))),
+/// Add a finished record unless it is the empty line a trailing newline leaves.
+fn keep(records: &mut Vec<Vec<String>>, record: Vec<String>) {
+    if record.len() != 1 || !record[0].is_empty() {
+        records.push(record);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_json_array_is_a_table() {
+        let table = table_from_json(r#"[{"name":"a","size":2},{"name":"b","size":4}]"#, "test")
+            .expect("a table");
+        assert_eq!(table.len(), 2);
+        assert_eq!(table.column_names(), ["name", "size"]);
+    }
+
+    #[test]
+    fn ndjson_is_a_table() {
+        let table = table_from_json("{\"g\":\"a\",\"v\":1}\n{\"g\":\"b\",\"v\":2}\n", "test")
+            .expect("a table");
+        assert_eq!(table.len(), 2);
+    }
+
+    #[test]
+    fn a_column_named_late_is_null_in_the_rows_before_it() {
+        let table = table_from_json("[{\"a\":1},{\"a\":2,\"b\":9}]", "test").expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 2);
+        assert!(dataset.is_null("b", 0));
+        assert!(!dataset.is_null("b", 1));
+    }
+
+    #[test]
+    fn a_nested_value_is_refused_by_name() {
+        let error = table_from_json(r#"[{"a":{"b":1}}]"#, "test").expect_err("not a cell");
+        let text = format!("{error}");
+        assert!(text.contains("not an object"), "{text}");
+    }
+
+    #[test]
+    fn a_json_feature_collection_is_geometry_by_content() {
+        let feature_collection = r#"{"type":"FeatureCollection","features":[]}"#;
+        assert_eq!(
+            format_for(Path::new("world.json"), feature_collection),
+            Format::GeoJson
+        );
+        // A row array in the same extension is still ordinary JSON.
+        assert_eq!(
+            format_for(Path::new("rows.json"), r#"[{"a":1}]"#),
+            Format::Json
+        );
+    }
+
+    #[test]
+    fn a_document_is_not_read_as_rows() {
+        let document = "{\n  \"mark\": \"bar\",\n  \"encoding\": {}\n}\n";
+        let error = table_from_json(document, "chart.json").expect_err("not a table");
+        let text = format!("{error}");
+        assert!(text.contains("charton render"), "{text}");
+    }
+
+    #[test]
+    fn a_quoted_cell_may_hold_the_delimiter_and_a_line_break() {
+        let table = table_from_csv("a,b\n\"x,y\",\"one\ntwo\"\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 1);
+        assert_eq!(dataset.get("a", 0).to_string().as_deref(), Some("x,y"));
+        assert_eq!(dataset.get("b", 0).to_string().as_deref(), Some("one\ntwo"));
+    }
+
+    #[test]
+    fn a_doubled_quote_is_one_quote() {
+        let table = table_from_csv("a\n\"say \"\"hi\"\"\"\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(
+            dataset.get("a", 0).to_string().as_deref(),
+            Some("say \"hi\"")
+        );
+    }
+
+    #[test]
+    fn a_quote_inside_a_field_is_literal() {
+        let table = table_from_csv("a\n4'7\"\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.get("a", 0).to_string().as_deref(), Some("4'7\""));
+    }
+
+    #[test]
+    fn crlf_and_a_trailing_newline_do_not_add_a_row() {
+        let table = table_from_csv("a,b\r\n1,2\r\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 1);
+        assert_eq!(dataset.get("b", 0).to_string().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn a_blank_line_is_not_a_row() {
+        let table = table_from_csv("a\n1\n\n2\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.height(), 2);
+    }
+
+    #[test]
+    fn a_tab_separates_fields_like_a_comma() {
+        let table = table_from_csv("a\tb\n1\t2\n", "test", b'\t').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(dataset.get("b", 0).to_string().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn a_row_with_the_wrong_number_of_cells_is_refused_by_row() {
+        let error = table_from_csv("a,b\n1,2\n3\n", "test", b',').expect_err("not a table");
+        let text = format!("{error}");
+        assert!(text.contains("row 3"), "{text}");
+        assert!(text.contains("2 columns"), "{text}");
+    }
+
+    #[test]
+    fn an_unclosed_quote_is_refused_by_row() {
+        let error = table_from_csv("a\n\"open\n", "test", b',').expect_err("not a table");
+        let text = format!("{error}");
+        assert!(text.contains("row 2"), "{text}");
+        assert!(text.contains("never closed"), "{text}");
+    }
+
+    #[test]
+    fn a_csv_column_is_numeric_only_when_every_cell_is() {
+        let table = table_from_csv("a,b\n1,2\nx,3\n", "test", b',').expect("a table");
+        let dataset = table.into_dataset().expect("a dataset");
+        assert_eq!(
+            dataset.column("a").expect("column a").semantic_type(),
+            charton::core::data::SemanticType::Discrete
+        );
+        assert_eq!(
+            dataset.column("b").expect("column b").semantic_type(),
+            charton::core::data::SemanticType::Continuous
+        );
     }
 }

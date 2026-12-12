@@ -1,0 +1,22 @@
+{
+  "data": { "values": [
+    { "category": "a", "score": 1.0 }, { "category": "a", "score": 2.0 },
+    { "category": "a", "score": 3.0 }, { "category": "b", "score": 4.0 },
+    { "category": "b", "score": 5.0 }, { "category": "b", "score": 6.0 }
+  ]},
+  "encoding": { "x": { "field": "category" } },
+  "layer": [
+    { "charton": { "mark": "violin" }, "encoding": { "y": { "field": "score" } } },
+    { "charton": { "mark": "polygon" },
+      "transform": [
+        { "op": "quantile-box", "value": "score", "category": "category",
+          "as": ["qx", "qy", "qpg"] }
+      ],
+      "encoding": {
+        "x": { "field": "qx", "charton": { "categoryField": "category" } },
+        "y": { "field": "qy" },
+        "pathGroup": { "field": "qpg" }
+      }
+    }
+  ]
+}

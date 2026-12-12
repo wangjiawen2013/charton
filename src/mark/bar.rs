@@ -33,7 +33,7 @@ impl MarkBar {
     /// to enable context-aware defaults from the coordinate system.
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("steelblue"),
+            color: SingleColor::literal("steelblue"),
             opacity: 1.0,
             stroke: None,
             stroke_width: None,

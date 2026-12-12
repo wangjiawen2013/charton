@@ -7,7 +7,6 @@ use crate::core::semantic::{Group, Structure};
 use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
 use ab_glyph::FontArc;
-use ahash::AHashMap;
 use krilla::color::rgb;
 use krilla::geom::{Path, PathBuilder, Point, Rect, Transform};
 use krilla::num::NormalizedF32;
@@ -17,6 +16,7 @@ use krilla::paint::{
 use krilla::surface::Surface;
 use krilla::tagging::{Artifact, ArtifactType, ContentTag, Tag, TagGroup, TagTree};
 use krilla::text::{Font, GlyphId, KrillaGlyph};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Bézier constant that approximates a quarter circle.
@@ -36,7 +36,7 @@ pub struct PdfBackend<'a, 'p> {
     surface: &'a mut Surface<'p>,
     /// Fonts already resolved for this document, keyed by family name and then
     /// face request. Each entry is the ordered fallback chain for that stack.
-    fonts: AHashMap<String, AHashMap<FontRequest, FontChain>>,
+    fonts: HashMap<String, HashMap<FontRequest, FontChain>>,
     /// One entry per open scope: what it owes the surface when it closes.
     group_stack: Vec<GroupState>,
     /// Accessibility: when set, tag-worthy scopes become marked content and are
@@ -83,7 +83,7 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
     pub fn new(surface: &'a mut Surface<'p>, tagging: Option<PdfTagging>) -> Self {
         Self {
             surface,
-            fonts: AHashMap::new(),
+            fonts: HashMap::new(),
             group_stack: Vec::new(),
             tag: tagging.map(|tagging| TagBuilder {
                 figure: TagGroup::new(Tag::Figure(tagging.alt_text)),

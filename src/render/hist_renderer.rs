@@ -3,13 +3,9 @@ use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
 use crate::core::semantic::{Group, Role};
-use crate::core::utils::Parallelizable;
 use crate::error::ChartonError;
 use crate::mark::histogram::MarkHist;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 // ============================================================================
 // MARK RENDERING (Histogram Implementation)
@@ -71,10 +67,8 @@ impl MarkRenderer for Chart<MarkHist> {
 
         // --- STEP 4: PARALLEL PROCESSING PER GROUP ---
         // We calculate all rects for all groups in parallel while maintaining the group structure
-        let groups_render_data: Vec<(Option<String>, Vec<RectConfig>)> = grouped_indices
-            .groups
-            .maybe_par_iter()
-            .map(|(group_key, row_indices)| {
+        let groups_render_data: Vec<(Option<String>, Vec<RectConfig>)> =
+            crate::par::map_collect(&(grouped_indices.groups), |(group_key, row_indices)| {
                 let rects: Vec<RectConfig> = row_indices
                     .iter()
                     .filter_map(|&idx| {
@@ -122,8 +116,7 @@ impl MarkRenderer for Chart<MarkHist> {
                     })
                     .collect();
                 (group_key.clone(), rects)
-            })
-            .collect();
+            });
 
         // --- STEP 5: SEQUENTIAL EMISSION ---
         // Iterate through groups in their original order to ensure correct Z-order layering

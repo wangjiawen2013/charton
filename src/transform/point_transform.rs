@@ -4,7 +4,7 @@ use crate::core::data::ColumnVector;
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::scale::Scale;
-use ahash::AHashMap;
+use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
     /// Transforms the point data to support categorical layouts such as Dodging and Beeswarm.
@@ -59,7 +59,7 @@ impl<T: Mark> Chart<T> {
         // Colour is non-positional: a missing value becomes the reserved "NA"
         // lane so it is not lumped into the first group or dropped.
         let color_uniques = color_col.labels_with_missing();
-        let color_map: AHashMap<String, usize> = color_uniques
+        let color_map: HashMap<String, usize> = color_uniques
             .iter()
             .enumerate()
             .map(|(i, v)| (v.clone(), i))
@@ -74,7 +74,7 @@ impl<T: Mark> Chart<T> {
         let mut final_swarm_idx = Vec::with_capacity(row_count);
 
         // Counter to track point density within a specific (Category, Color) intersection.
-        let mut group_counters: AHashMap<(String, String), usize> = AHashMap::new();
+        let mut group_counters: HashMap<(String, String), usize> = HashMap::new();
 
         // --- STEP 4: Iterative Metadata Generation ---
         for i in 0..row_count {

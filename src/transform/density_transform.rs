@@ -23,7 +23,7 @@ use crate::core::data::{ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::stats::kde::Kde;
-use ahash::{AHashMap, AHashSet};
+use std::collections::{HashMap, HashSet};
 
 // The density options and the estimator live in the statistics module so that
 // the density transform and the point layouts share one implementation. They
@@ -216,7 +216,7 @@ impl<T: Mark> Chart<T> {
         let group_order: Vec<Vec<String>> = if params.groupby.is_empty() {
             vec![Vec::new()]
         } else {
-            let mut seen = AHashSet::new();
+            let mut seen = HashSet::new();
             let mut order = Vec::new();
             for i in 0..self.data.height() {
                 let key = group_key(i);
@@ -228,7 +228,7 @@ impl<T: Mark> Chart<T> {
         };
 
         // --- STEP 2: Aggregate Observations by Group ---
-        let mut groups: AHashMap<Vec<String>, Vec<f64>> = AHashMap::new();
+        let mut groups: HashMap<Vec<String>, Vec<f64>> = HashMap::new();
         let row_count = self.data.height();
 
         if !params.groupby.is_empty() {

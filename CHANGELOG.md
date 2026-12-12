@@ -8,6 +8,254 @@ predate this file.
 
 ### Added
 
+- **`charton::wgpu`, and one example that walks every GPU path.**
+  `render_to_surface` takes a `wgpu::TextureView`, so a host application has to
+  name the same `wgpu` version; it is re-exported, and `examples/gpu_paths.rs`
+  uses it to run all three ways pixels come out (`WgpuRenderer::render`,
+  `.save("*.png")`, and the zero-copy `render_to_surface`) into files you can
+  look at. The `wgpu` backend had not compiled since the colour rewrite — three
+  `SingleColor::literal` calls sat where a `String` was wanted — and nothing
+  noticed, which is what CI's new compile step is for.
+
+- **`Chart::with_threads(n)` is the runtime threading control.** `0` uses every
+  available core, `n` uses at most `n`, and an unset chart stays on one worker.
+  The budget is scoped to the chart (and to a page, for compositions) rather
+  than to a process, so two charts rendering concurrently do not share it. It
+  covers both data preparation and rendering for work that starts after the
+  call; set it before the first `.encode(...)`/`.mark_*()` to include binning and
+  domain scans. Results are chunk-ordered, so one worker and many produce the
+  same bytes.
+
+- **Colours are checked where they are written.** A colour in a document is now
+  a validated type rather than a string, so `"color": "facade"` is `E_COLOR` at
+  `/mark/color` instead of a pink mark: six hex digits without a `#` used to be
+  a colour. The grammar is published and closed — a named colour, `#rgb`,
+  `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `hsl()`, `hwb()`, `oklab()`,
+  `oklch()`, `none`, `transparent` — and `lab()`, `lch()`, `hsv()` and the
+  relative-colour syntax are `E_UNSUPPORTED_FIELD`, because a misspelling and a
+  form this build does not implement need different fixes. A bad palette entry
+  is reported at its own `/config/palette/3`, not at the palette.
+- **`charton recipe <name>`**, the discovery half of the ladder: ten named charts
+  (`dumbbell`, `candlestick`, `range`, `lollipop`, `slope`, `ecdf`, `bump`,
+  `ridgeline`, `violin-box`, `raincloud`) drawn from the columns they need.
+  A recipe is a document template plus its inputs — data, not a code path — so
+  `--emit-spec` prints the document it expanded to, and adding the next named
+  chart is a row in `charton-cli/src/recipes.rs`. `charton recipe list` prints the
+  catalogue.
+- **Facet panels can fit their own ranges.** `charton.facetStrategy`
+  (`fixed`, `free`, `free-x`, `free-y`) lowers to the core's `FacetStrategy`;
+  `--facet-strategy` writes it, and `--facet-wrap`/`--facet-row`/`--facet-col`
+  keep the default shared scales.
+- **A two-word mark accepts the hyphen spelling.** `charton density-2d` is the
+  same command as `charton density_2d`; help lists the document's name.
+
+### Removed
+
+- **Nine `*_wgpu` examples.** Each was its CPU twin with the `save` path
+  swapped (2 to 9 lines of difference) and wrote to `target/`, so no book image
+  depended on them. The three without a CPU twin — `rule_wgpu`, `scatter_wgpu`,
+  `text_wgpu` — stay.
+
+- **`assets/notebook.ipynb`**, 37 KB that nothing referenced.
+
+- **The `spec` and `geo` cargo features, and the `terminal_size` dependency.**
+  A chart document and a GeoJSON file are input formats, not render backends, so
+  they are compiled in: `charton = "0.9"` now reads any `.json` chart and any
+  `.geojson` map with no switch to remember, and `spec`/`geo` no longer appear in
+  the feature matrix. The default build carries four more crates
+  (`serde_json`, `serde_core`, `memchr`, `zmij`) for that, which is the whole
+  cost; the backends (`png`, `pdf`, `wgpu`, `terminal`, `arrow`) stay opt-in.
+  What used to be a separate CI run is now part of `cargo test`: the spec corpus,
+  the parse tests and the document-equals-typed-API test were invisible to a
+  default `cargo test` before, and `tests/test_geo_holes.rs` was invisible to
+  every run.
+
+- **The `terminal_size` dependency.** It was four crates (`rustix`, `bitflags`,
+  `linux-raw-sys`, `windows-sys`) for one call. `charton-cli/src/tty.rs` is that
+  call: `ioctl(TIOCGWINSZ)` on unix, `GetConsoleScreenBufferInfo` on Windows, and
+  the library's fallback grid when stdout is not a terminal. `COLUMNS`/`LINES`
+  are deliberately still not read, so an inline chart piped into a file keeps
+  one size.
+
+- **The `parallel` cargo feature and the `rayon` dependency.** The few parallel
+  shapes charton used (`map`, `filter_map`, `fold`/`reduce`) now live behind one
+  internal `par` seam that is always compiled. Threading is a runtime choice
+  (`with_threads`) instead of a build-time one, so there is no second feature
+  combination to build, test or document, and the renderers no longer name a
+  rayon iterator type.
+
+- **The public-API baseline is gone.** `docs/api-baseline.txt` and
+  `tests/api_baseline.rs` recorded every `pub` line under `src/` and failed the
+  build when the file and the source disagreed. It was a line-level text scan,
+  so it could not see the changes that actually break a caller — a struct field
+  or an enum variant typed differently did not appear in the diff — while an
+  intended addition had to be re-committed by hand. One file and one test that
+  watched the wrong thing. What is left watching the surface is the compiler,
+  the code review, and `cargo public-api` when 1.0 makes stability a promise.
+- **The committed JSON Schema and its drift test are gone.** `schema/charton-v0.schema.json`
+  was 2733 generated lines kept in step with the types by `tests/spec_schema.rs`,
+  for a file nothing in the repository ever published. The generator stays —
+  `charton schema` prints the same document from the same types — so the schema
+  is now exactly as current as the binary you are running, and there is no
+  second copy to drift. `$schema` in a document is still a version gate, and
+  documents this crate emits no longer stamp a URL that resolved nowhere.
+- **The CI job that checked the release workflow.** `release_config` downloaded
+  the `cargo-dist` installer from the network on every push to run
+  `cargo dist generate --check`, guarding a drift that only matters at release
+  time. `cargo dist generate` is run by hand when `dist-workspace.toml` changes;
+  the config and the workflow it generates stay.
+
+### Changed
+
+- **CI is one job that only compiles.** `cargo check --all-features --lib` and
+  `cargo check -p charton-cli --all-targets`, on Linux, on a push to `main`.
+  Tests, examples, formatting and clippy are run by hand; what cannot be is
+  exactly this: every feature, on a platform the maintainer is not sitting in
+  front of. The `wgpu` backend had rotted for months without it.
+
+- **The penguins dataset is data again.** 2,445 lines of `Some("MALE"),` became
+  `src/datasets/penguins.tsv` — 344 tab-separated rows, 13 KB — and a twenty-line
+  reader. The table it builds is byte-identical to the one the literals built.
+
+- **Charts serial by default.** A chart now uses one worker unless it asks for
+  more with `with_threads`, so a library user never gets threads they did not
+  request. On `wasm32` the budget is always one; the chunked path never spawns.
+
+- **`SingleColor` can no longer be built from a string that is not a colour.**
+  `SingleColor::new` returns `Result<Self, ColorParseError>` instead of silently
+  becoming black, and `From<&str>`/`From<String>` are gone: a string that comes
+  from data has to say what to do when it is not a colour. A colour *literal* is
+  code, so it keeps the short spelling — `with_color("steelblue")` still
+  compiles, through `From<&'static str>`, and panics on a typo the way
+  `Uri::from_static` does, because the nearest test run should be the one to
+  find it. `"#4c78a8".parse::<SingleColor>()`, `SingleColor::try_from(String)`
+  and `SingleColor::from([76, 120, 168])` cover the rest. A pre-1.0 break, made
+  now because the alternative is a class of bug that never reports itself.
+- **`csscolorparser` is gone; the colour grammar is Charton's own.** The crate
+  was one call that turned a string into four `f32`s, and it accepted syntax
+  nothing documented (`hsv()`, a bare `ff0000`). `src/visual/css_color.rs` is that
+  call, written out: about four hundred lines for the forms the docs publish,
+  with the Oklab matrices, the hwb/hsl conversions and a tokenizer that refuses
+  mixing the comma and slash spellings. Default dependencies are 8 crates
+  instead of 12 — `csscolorparser`, `num-traits`, `libm` and a build dependency
+  leave the tree — and a CLI binary carries about 26 KB less. The three browser
+  conformance suites the crate inherited are replaced by a golden table: 32 forms
+  whose expected bytes are the ones a browser computes, and 24 strings that must
+  be refused. The two parsers were compared on 96 generated colours before the
+  swap and agreed to the byte.
+- **The CLI is one command per mark, and the document is the only IR.** `charton
+  plot --mark bar …` is now `charton bar …`; the 17 mark subcommands are the
+  dialect's own mark list (ten Vega-Lite, seven Charton), generated from one flag
+  table, so `charton bar --help` lists exactly the flags a bar reads. Every flag
+  writes a document field and `--emit-spec` prints the document that was drawn —
+  the same bytes `render` replays.
+- **Layering and transforms are flags now**, not document-only: `--layer` takes a
+  mark name or a record (repeatable), `--transform` takes a record, an array, or
+  `@file` (repeatable, applied in order). The flag table, the clap surface, the
+  published reference and the tests read one source.
+- **The document dialect gained Charton's statistics**: `density`, `density-2d`,
+  `contour`, `band` and `quantile-box` are `transform` entries with an `op` tag,
+  in the same ordered array as the Vega-Lite five. A layer may carry its own
+  `transform` chain, so a violin's outline and its inner box read different
+  tables from one document.
+- **Mark styling is a document field**, not a CLI-only concern: `mark` gained
+  `stroke`, `strokeWidth`, `strokeDash`, `shape` and `interpolate`, and
+  `charton.mark` accepts the same object form as `mark`. Charton-only knobs
+  (layout, bandwidth, kernel, mark width, cap length, cell padding, outlier
+  styling, …) live in `charton.params` and are refused on marks that do not read
+  them. `cellPadding` is shared by the two heatmaps, `rect` and `density_2d`.
+- **Chart-wide appearance is a document field**: `config` holds the background,
+  palette, colour map, legend, grid, tick count, label angle and margins; a
+  channel's `axis` holds its title, format and explicit ticks; `scale.padding`
+  holds the expansion. `charton` gained `flip`, `startAngle`, `endAngle` and
+  `facetStrategy`. Margins are fractions of the canvas, and `--margins` now says
+  so instead of calling them pixels.
+- **`--x-expand` and `--y-expand` take both forms a padding has.** A single
+  number is a fraction of the range; `LOW,HIGH` is explicit room in data units,
+  which is what `scale.padding` already stored.
+- **`--normalize` is a mark parameter.** `charton.params.normalize` lowers to
+  the bar/histogram statistic's normalisation, so counts become proportions; it
+  is refused on a mark that does not count, and it is not the same request as
+  `stack: normalize`.
+- **`--bins` is the alias, not a third meaning.** It stays the bin count on
+  `hist` and `rect`, and on `density_2d`/`contour` it is a hidden alias of the
+  canonical `--grid-size`/`--levels`, so a command line and its document name the
+  same field.
+- **A layer inherits only what its mark can draw**: the primary's `y2` no longer
+  leaks into a point layer, which is what makes a rule-plus-points dumbbell one
+  document.
+- **MCP gained `list_transforms`** and lost nothing: every capability the CLI
+  gains lands in the spec first, so the agent tools, `validate`, `schema` and
+  `render` speak it in the same release.
+- `beeswarm` is no longer a mark (`point` with `charton.params.layout`) and
+  `quantile_box` is no longer a mark (the `quantile-box` transform on a
+  `polygon` layer). `calculate` is not in the vocabulary: a document is data,
+  not a program.
+- **The internal hash maps are `std`'s own.** `ahash` seeded itself from the OS
+  (`runtime-rng`) and needed a second, `compile-time-rng` declaration for
+  `wasm32`, where there is no entropy source — so `Cargo.toml` carried a
+  per-target block just for a hasher, and every key these maps hold is already
+  chosen by the caller, so the hash-flooding defence bought nothing. The crate
+  now uses `std::collections::HashMap` / `HashSet` throughout, which need no
+  entropy: one declaration compiles for native and for `wasm32`. Default
+  dependencies drop from 24 crates to 19 (`ahash`, `getrandom`, `zerocopy`,
+  `once_cell`, `cfg-if` out, nothing in).
+- **No field name is hashed per row.** Three loops resolved a column by name
+  inside the row loop, paying a string hash per row for an answer that cannot
+  change: `transform::bar_transform` (category and colour), `lane_layout`
+  (category and lane) and `render::text_renderer` (the label column). Each now
+  resolves its columns once before the loop. On a 200k-row bar chart that alone
+  is worth more than the hasher change cost.
+- **`thiserror` is gone.** `ChartonError` has eleven variants and `CliError`
+  four, so both now write `Display`, `std::error::Error` and the two `From`
+  conversions the `?` operator needs by hand, some fifty lines in all. That
+  removes the last proc macro from the default build: `thiserror`,
+  `thiserror-impl`, `proc-macro2`, `quote`, `syn` and `unicode-ident` out of the
+  tree, sixteen crates down to ten, and the default build expands no macros. The
+  printed messages and the `source()` chain are unchanged, and the two impls are
+  covered by unit tests so the strings stay a contract. `thiserror` still appears
+  in `Cargo.lock` — `wgpu` uses it — but only when that optional feature is on.
+- **The terminal renderers carry no third-party codec.** Sixel is
+  `src/terminal/sixel.rs`: six-row bands, a median-cut palette of at most 256
+  colours, run-length encoded, with transparency left to the terminal. Base64 is
+  `charton::base64::encode` — a table and a loop — shared by the Kitty and iTerm2
+  payloads and by the MCP image blocks, and a character's cell width now comes
+  from the East Asian width table the text layout already used
+  (`core::utils::cell_width`), so the character grid and the width estimate
+  cannot disagree. `icy_sixel`, `base64` and `unicode-width` leave the manifest:
+  the `terminal` feature costs nine crates instead of thirty-eight, and the CLI's
+  tree drops from 122 to 96. On a chart-like image the palette's mean channel
+  error is 0.34 out of 255, and the encoder is deterministic — the same pixels
+  always produce the same bytes.
+- **The CLI's diagnostics are plain text.** clap's default features bring its
+  colour stack along (`anstream`, `anstyle-parse`, `anstyle-query`,
+  `anstyle-wincon`, `colorchoice`, `is_terminal_polyfill`, `utf8parse`,
+  `once_cell_polyfill`), eight crates that exist to choose escape codes for
+  stderr. Help, `--version` and the `did you mean` suggestions are unchanged;
+  the messages are just plain, which is what a pipe, a log and a snapshot test
+  want.
+- **GeoJSON is read here, not by a crate.** `geojson` and `geo-types` are gone.
+  The seven geometry kinds differ only in how deeply `coordinates` nests, so the
+  walker reads one table of nesting levels (`core::geojson::Layout`) instead of
+  matching each kind and repeating the same three loops — it is shorter than the
+  code it replaced. On the Natural Earth fixture (10 654 vertices, 175 columns)
+  the old and the new reader produce bit-identical datasets, and the five kinds
+  that had no test at all — `Point`, `MultiPoint`, `LineString`,
+  `MultiLineString`, `GeometryCollection` — now have one each, including that a
+  collection's members keep their own kind and part numbering. `geo` is now
+  `dep:serde_json` alone.
+- **The delimited reader is RFC 4180 in ninety lines.** `csv` and `csv-core` are
+  gone: quoted fields may hold the delimiter, a doubled quote and a line break;
+  CRLF and LF both end a record; a blank line is not a row; a row whose length
+  disagrees with the header is refused by the row number a person would count to.
+  A quote is special only at the start of a field, so `4'7"` stays one field. A
+  file using all of it — quoted header, `a, b`, `say ""hi""`, an empty cell, a
+  line break inside a cell, CRLF — renders to the same SVG bytes as before.
+- The CLI's dependency tree is down from 122 crates to 90, and `thiserror` no
+  longer appears in it at all: `geojson` was the last thing that pulled it in.
+
+### Added
+
 - **A text renderer for terminals** (`InlineStyle::Text`,
   `LayeredChart::to_terminal`). It draws the chart rather than a picture of it:
   it implements `RenderBackend` alongside SVG, PNG, PDF and GPU, so it sees the
@@ -19,47 +267,55 @@ predate this file.
   mask a mark, and a double-width (CJK) label reserves its second column.
   Colour is 24-bit ANSI foreground, re-emitted only when it changes.
   It needs no protocol, font or image codec: only UTF-8 and colour.
-- **`charton::delivery`**, the delivery policy both front-ends run: three
+- **JSON tables**, an array of row objects, next to NDJSON: `.json` files and
+  stdin accept `[{"name":"a","size":1}, …]`, and `.json`/`.jsonl`/`.ndjson`
+  all read either shape from the first character. Numbers stay numbers and
+  `null` stays a missing cell, so another program can hand `charton` its own
+  table without a CSV round-trip that would turn a `filesize` into `118.2 kB`.
+  This is how a Nushell pipeline feeds `plot`.
+- **`charton::spec::InlineTable`**, the columnar table a `Dataset` is built
+  from. Rows are pushed one cell at a time, so a reader never materializes a
+  map per row; the spec's inline rows are converted into one. It also
+  deserializes a JSON array of objects — and one object at a time, which is how
+  NDJSON is read — so both shapes share one typing rule: all numbers →
+  continuous, all booleans → categorical, anything else → text.
+- **`charton::delivery`**, the delivery policy the CLI runs: three
   destinations, one flag each — `-o` saves a file, `--inline` draws the chart,
   `--raw`/`--png` emit it on stdout — with the contradictions rejected in one
   place with one message.
-- `charton-cli` gains `--raw` and `--png`, matching the plugin.
-- **`charton plot` and `charton render` accept `--theme auto|light|dark`**, the
-  plugin's flag with the plugin's precedence: the flag wins, a document's own
-  `theme` is kept when the flag is absent, and `auto` follows the destination
-  (the terminal inline, `COLORFGBG` for a saved file). The same shared
-  `Presentation` applies it, so the default point size, palette and 800x600
-  canvas stay identical across the CLI, the plugin and the library.
-- **The CLI declares the plugin's axis flags.** `--x-label`, `--y-label`,
+- `charton-cli` gains `--raw` and `--png`.
+- **`charton plot` and `charton render` accept `--theme auto|light|dark`**:
+  the flag wins, a document's own `theme` is kept when the flag is absent, and
+  `auto` follows the destination (the terminal inline, `COLORFGBG` for a saved
+  file). The shared `Presentation` applies it, so the default point size, palette
+  and 800x600 canvas stay identical across the CLI and the library.
+- **The CLI declares axis flags.** `--x-label`, `--y-label`,
   `--color-label`, `--size-label`, `--shape-label`, `--x-min`/`--x-max`,
   `--y-min`/`--y-max`, `--x-scale` and `--y-scale` fill the document's
-  `encoding.<channel>.title` and `encoding.<channel>.scale`, so a command line
-  moves between the two front-ends without renaming an axis control.
+  `encoding.<channel>.title` and `encoding.<channel>.scale`.
 - **`--bins` means the same thing on every mark that takes it.** It is the bin
   count for `hist`/`rect`, the grid size for `density_2d` and the iso-level
-  count for `contour`; `--grid-size` and `--levels` are the explicit spellings
-  the plugin also declares. The two document fields live in `charton` as
-  `gridSize` and `levels`, so an emitted document replays through `render`.
+  count for `contour`; `--grid-size` and `--levels` are the explicit spellings.
+  The two document fields live in `charton` as `gridSize` and `levels`, so an
+  emitted document replays through `render`.
 - `LayeredChart::to_terminal(cols, rows)` and `charton::terminal::frame_for_text`.
-- **One vocabulary, two shells, checked in CI.** `charton_cli::vocabulary` holds
-  the table: every flag `charton plot` and the Nushell mark commands declare,
-  what kind of value it takes, the document field `plot` fills, and how a
-  concept that cannot be a flag on one side is spelled on the other. `plot`'s
-  clap surface and every plugin mark signature are compared against it, the
-  published table in *One Vocabulary Across Surfaces* is generated from it, so
-  a flag added to one shell without a row fails the build.
+- **One vocabulary, one table, checked in CI.** `charton_cli::vocabulary` holds
+  the table: every flag `charton plot` declares, what kind of value it takes, and
+  the document field it fills. `plot`'s clap surface is compared against it, the
+  published table in *One Vocabulary Across Surfaces* is generated from it, and
+  an integration test drives every row to its document pointer, so a flag added
+  without a row fails the build.
 - **`charton plot` covers the flags that change the chart type, not its
   styling**: `--stack`, `--aggregate`, `--bins` and `--facet-wrap` /
-  `--facet-columns`. Each writes the document field the plugin's equivalent
-  writes (`encoding.y.stack`, `encoding.y.aggregate`,
-  `encoding.x.bin.maxbins`, `facet.field`/`facet.columns`), and each replays
-  through `charton render`.
+  `--facet-columns`. Each writes its document field (`encoding.y.stack`,
+  `encoding.y.aggregate`, `encoding.x.bin.maxbins`, `facet.field`/
+  `facet.columns`), and each replays through `charton render`.
 - **One parser for the shared values.** `StackKind::from_wire` and
-  `AggregateSpec::from_wire` accept every spelling either shell has taken —
+  `AggregateSpec::from_wire` accept every spelling a command line has taken —
   `stacked`/`zero`, `avg`/`average`/`mean` — and return the document's own
   value. `StackKind::stack_mode` is the single place the document's `zero`
-  becomes the encoder's `Stacked`, so `spec::lower` and a front-end that builds
-  a chart directly cannot disagree.
+  becomes the encoder's `Stacked`, so the flag path and the document path cannot
+  disagree.
 - **`render` and `validate` read a document from stdin** (`charton render -`),
   so `-` means stdin in all three commands that take input. A document from a
   pipe resolves its `data.url` against the working directory.
@@ -73,11 +329,20 @@ predate this file.
   `.geojson` input and `--coord cartesian|polar|geo`, plus `--inner-radius` for
   pie/donut/rose charts. A map is spelled the same way as the document:
   `--mark polygon --coord geo`. `charton render` loads a GeoJSON `data.url`;
-  MCP `render_spec` does the same through the shared build path. A geo-coordinate
-  document read from a path works in the Nushell plugin too.
+  MCP `render_spec` does the same through the shared build path.
 
 ### Fixed
 
+- **Layer and transform records accept the flow form a shell delivers.** A
+  command-line record can arrive without its double quotes on Windows
+  PowerShell. `--layer` and `--transform` read both strict JSON and that
+  quote-free form, with strict JSON tried first. `@file` records ignore a UTF-8
+  BOM, and a malformed record file is reported as a record error.
+- **Geo polygons use the loader's path columns.** A polygon under
+  `charton.coord: geo` groups by `_path_id` and splits rings by `_ring_id`, so
+  each feature part is a shape and holes remain holes. `GeometryCollection`
+  members number their paths consecutively, and `.json` FeatureCollections are
+  classified by content.
 - **The terminal text renderer draws the y-axis title horizontally.** A
   character cell cannot rotate a glyph, so the text renderer used to stack the
   title one character per row, which was both unrotated and loosely spaced. It
@@ -106,25 +371,22 @@ predate this file.
   `E_DATA_TYPE /encoding/x` with the fix, instead of failing inside the builder
   as `E_INTERNAL`. With `y2` the interval is per row, so a continuous `x` stays
   valid there.
-- **`--mark` accepts the hyphenated spelling** the Nushell plugin uses as a
-  subcommand: `--mark density-2d` is `density_2d`. A GeoJSON input drawn without
+- **`--mark` accepts the hyphenated spelling:** `--mark density-2d` is
+  `density_2d`. A GeoJSON input drawn without
   `--coord geo` is refused with the spelling it needs, not "polygon needs an
   x channel".
-- **The Nushell plugin's `violin` is the core mark, not a private recipe.** It
-  used to compose density → band → polygon itself, which made `-x` mandatory and
-  drew differently from `--mark violin`. It now calls `mark_violin`, so `-x` is
-  optional and the two front-ends draw the same violin. `path` and `polygon`
+- **`violin` is the core mark, not a recipe.** `-x` stays optional, so a
+  single distribution and a grouped one are the same mark. `path` and `polygon`
   ask for `--path-group`, as the document dialect does.
 
 ### Changed
 
-- **`--inline` can name its renderer for one command, in both front-ends.**
+- **`--inline` can name its renderer for one command.**
   `--inline kitty`, `--inline halfblock`, `--inline iterm2`, `--inline sixel`
   and `--inline text` choose the protocol without setting an environment
   variable. The style follows a space; `--inline=style` is not accepted. Bare
-  `--inline` still uses `CHARTON_INLINE_STYLE`, then `text` (the plugin also
-  reads `inline_style` from its config). The environment/config value is only
-  the default for commands that name no style.
+  `--inline` still uses `CHARTON_INLINE_STYLE`, then `text`. The environment
+  value is only the default for commands that name no style.
 - **The default terminal renderer is `text`, not `halfblock`.** Half-block art
   was the default because it always worked, but it downsamples a whole chart
   into one sample per cell: at 75×28 cells a 19.5px tick label ends up 0.65 of a
@@ -134,45 +396,50 @@ predate this file.
   heatmap, a colour bar), where one cell carrying two colours beats one
   character.
 - **Three flags instead of five.** `--inline-style`, `--no-inline` and
-  `--force-inline` are gone from both front-ends: `-o` saves a file and draws
-  nothing, `--inline` draws the chart (and composes with `-o`), and the renderer
-  is a per-machine setting — `CHARTON_INLINE_STYLE`, or `inline_style` in the
-  plugin's config — because which protocol a terminal implements is a property
-  of the terminal, not of a command.
+  `--force-inline` are gone: `-o` saves a file and draws nothing, `--inline`
+  draws the chart (and composes with `-o`), and the renderer is a per-machine
+  setting, `CHARTON_INLINE_STYLE`, because which protocol a terminal implements
+  is a property of the terminal, not of a command.
 - `charton-cli` drops `-o -`: stdout belongs to `--raw`.
 - **`--stack stacked` is the document's `zero`.** The Rust API's spelling and the
   document's were two names for one mode; the document's wins, and `stacked`
   is accepted as before. An unknown mode now lists the whole vocabulary instead
   of naming one word.
 - **`contour`'s iso-levels and `density-2d`'s grid size have their own flag
-  names in the Nushell plugin** (`--levels`, `--grid-size`). `--bins` used to
-  mean all three things, which made it the one flag whose meaning depended on
-  the mark; it still works on both marks as an alias.
-- **The plugin no longer has a `geo` mark command.** The mark vocabulary is now
-  exactly Charton's public mark list. A map is the ordinary `polygon` mark:
-  `open ... | charton polygon --geojson world.geojson --coord geo -c POP_EST`.
-  This matches the document (`charton.mark: "polygon"` + `charton.coord: "geo"`)
-  and `charton plot --mark polygon --coord geo`, so the three surfaces cannot
-  drift on a name the core does not have.
-- **The CLI and the Nushell plugin now share one terminal presentation policy.**
-  `charton plot` and `charton render` use the plugin's canvas (800x600), font
-  scale (1.5) and terminal cell assumption (9x20), gained `--width`, `--height`,
-  `--scale`, `--font-scale` and `--no-inline`, and draw inline by default when
-  stdout is a terminal (a pipe still writes `chart.svg`). The constants, the
-  light/dark `COLORFGBG` detection, the cell budget and the bitmap-density fit
-  moved into `charton::terminal` as `Presentation`, so the two front-ends cannot
-  drift; the MCP renderer uses the same policy. `charton render` also applies
-  the terminal's light/dark preset when the document names no theme.
+  names** (`--levels`, `--grid-size`). `--bins` used to mean all three things,
+  which made it the one flag whose meaning depended on the mark; it still works
+  on both marks as an alias.
+- **The mark vocabulary is exactly Charton's public mark list.** A map is the
+  ordinary `polygon` mark: `charton plot world.geojson --mark polygon --coord
+  geo -c POP_EST`, which matches the document (`charton.mark: "polygon"` +
+  `charton.coord: "geo"`), so the two cannot drift on a name the core does not
+  have.
+- **The CLI has one terminal presentation policy.** `charton plot` and
+  `charton render` use an 800x600 canvas, font scale 1.5 and a 9x20 terminal cell,
+  take `--width`, `--height`, `--scale` and `--font-scale`, and draw inline by
+  default when stdout is a terminal (a pipe still writes `chart.svg`). The
+  constants, the light/dark `COLORFGBG` detection, the cell budget and the
+  bitmap-density fit live in `charton::terminal` as `Presentation`, and the MCP
+  renderer uses the same policy. `charton render` also applies the terminal's
+  light/dark preset when the document names no theme.
 - **MCP `render_spec` uses the same build path and presentation defaults.**
   It now accepts `width`, `height`, `scale` and `font_scale`, takes the CLI's
   light/dark default when the document names no theme, and calls the shared
   `commands::build_chart` instead of lowering the document itself.
-- **`charton plot --mark bar` / `--mark area` now draw what the Nushell plugin
-  draws.** Charton's bar/area marks sum rows sharing an `(x, colour)` cell; the
-  document dialect remains strict about implicit aggregation (a Vega-Lite
-  reader would draw one mark per row), so `plot` records `"aggregate": "sum"`
-  explicitly in the emitted document. Ranged bars/areas (`--y2`) are per-row in
+- **`charton plot --mark bar` / `--mark area` now sum repeated `(x, colour)`
+  cells.** The document dialect stays strict about implicit aggregation (a
+  Vega-Lite reader would draw one mark per row), so `plot` records
+  `"aggregate": "sum"` explicitly in the emitted document. Ranged bars/areas (`--y2`) are per-row in
   both dialects and are no longer rejected by the document validator.
+
+### Removed
+
+- **`nu_plugin_charton`.** The CLI is the only shell front end: a Nushell
+  table reaches it through `to json` (`ls | to json | charton plot -x name -y
+  size --mark bar`), which keeps the number a filesize holds and the ISO string
+  a date holds. Two front ends meant two flag tables, two chart-building paths
+  and a hard pin on `nu-protocol` for every Nushell minor; the plugin is gone,
+  and *Nushell* in the docs is now a recipe for the CLI.
 
 ### Documentation
 
@@ -183,9 +450,9 @@ predate this file.
   cannot follow (rotation, weight, wide characters, alpha) and what is
   substituted, and the `text`-versus-`halfblock` trade with the note that
   halfblock is a transport for the raster backend rather than a backend of its
-  own. The Nushell plugin internals keep only the plugin-specific part — the
-  `inline_style` transport table, the setting's precedence and the frame
-  contract — and link to the chapter instead of restating it.
+  own. The Nushell section of *The Command Line* is the pipeline recipe
+  (`to json`, documents) and links to the flag reference instead of restating
+  it.
 - `RenderBackend`'s "identical output on every backend" principle is scoped to
   mean semantics, with the terminal's re-layout at cell resolution named as the
   one deliberate exception.

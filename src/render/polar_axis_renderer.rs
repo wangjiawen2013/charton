@@ -14,6 +14,7 @@ use crate::core::ticks::{AxisDirection, resolve_ticks};
 use crate::error::ChartonError;
 use crate::scale::ExplicitTick;
 use crate::theme::Theme;
+use crate::visual::color::SingleColor;
 
 /// Small gap between the ring and the tick labels.
 const LABEL_GAP: f64 = 2.0;
@@ -72,7 +73,7 @@ pub fn render_polar_axes(
             x: center_x as Precision,
             y: center_y as Precision,
             radius: max_r as Precision,
-            fill: "none".into(),
+            fill: SingleColor::literal("none"),
             stroke: theme.grid_color,
             stroke_width: theme.grid_width as Precision,
             opacity: 0.5,
@@ -181,7 +182,7 @@ pub fn render_polar_grid(
         x: center_x as Precision,
         y: center_y as Precision,
         radius: max_r as Precision,
-        fill: "none".into(),
+        fill: SingleColor::literal("none"),
         stroke: theme.grid_color,
         stroke_width: theme.grid_width as Precision,
         opacity: 0.7,

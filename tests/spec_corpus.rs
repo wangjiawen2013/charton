@@ -13,8 +13,6 @@
 //! * **Every rejection has a location.** An error without a pointer is an error
 //!   an agent cannot act on.
 
-#![cfg(feature = "spec")]
-
 use std::path::PathBuf;
 
 use charton::spec::{codes, from_json, inline_dataset_of, lower, validate, validate_with_data};

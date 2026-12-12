@@ -27,6 +27,9 @@
 
 #![warn(clippy::missing_const_for_fn)]
 
+/// Base64, for the textual image payloads the image protocols and the MCP
+/// server carry.
+pub mod base64;
 pub mod chart;
 pub mod composition;
 pub mod coordinate;
@@ -36,6 +39,7 @@ pub mod encode;
 pub mod error;
 pub mod facets;
 pub mod mark;
+pub(crate) mod par;
 pub mod position;
 pub mod render;
 pub mod scale;
@@ -43,17 +47,25 @@ pub mod stats;
 /// Inline terminal rendering: the character-grid renderer, plus the Kitty /
 /// iTerm2 / Sixel / half-block renderers that hand the terminal a bitmap.
 ///
-/// The CLI and the Nushell plugin share these renderers, so a chart looks the
-/// same however it reaches the terminal. Enabled by the `terminal` feature.
+/// Every entry point shares these renderers, so a chart looks the same however
+/// it reaches the terminal. Enabled by the `terminal` feature.
 #[cfg(feature = "terminal")]
 pub mod terminal;
 
 /// Where a finished chart goes: a file, the terminal, or stdout.
 ///
-/// The decision lives in the library so the CLI and the Nushell plugin cannot
-/// drift apart about what `-o`, `--raw` and `--inline` mean.
+/// The decision lives in the library so no entry point can drift about what
+/// `-o`, `--raw` and `--inline` mean.
 #[cfg(feature = "terminal")]
 pub mod delivery;
+
+/// The `wgpu` this build was compiled against.
+///
+/// `render_to_surface` takes a `wgpu::TextureView`, so a host application has to
+/// name the same `wgpu` version; re-exporting it here makes `charton::wgpu` the
+/// easy answer instead of a version-metadata lookup.
+#[cfg(feature = "wgpu")]
+pub use wgpu;
 pub mod theme;
 pub mod transform;
 pub mod visual;
@@ -61,9 +73,9 @@ pub mod visual;
 /// The JSON chart spec: a Vega-Lite v5 **subset** that the CLI, MCP server and
 /// playground all speak.
 ///
-/// Enabled by the `spec` feature. Rust users building charts with types do not
-/// need it and, with the feature off, never compile serde or schemars.
-#[cfg(feature = "spec")]
+/// Always compiled: a document is an input format, not a backend. Rust users
+/// building charts with types never have to touch it, but nothing that reads a
+/// chart is behind a switch.
 pub mod spec;
 
 /// Minimal re-exports of the Apache Arrow building blocks used by the
@@ -134,6 +146,7 @@ pub mod prelude {
     };
     pub use crate::core::guide::LegendPosition;
     pub use crate::core::semantic::A11y;
+    pub use crate::core::utils::geojson_to_dataset;
     pub use crate::datasets::load_dataset;
     pub use crate::facets::FacetSpec;
     pub use crate::mark::{
@@ -158,13 +171,12 @@ pub mod prelude {
         density_transform::{BandwidthType, DensityTransform, KernelType},
         window_transform::{WindowFieldDef, WindowOnlyOp, WindowTransform},
     };
-    pub use crate::visual::color::{ColorMap, ColorPalette, SingleColor};
+    pub use crate::visual::color::{
+        ColorErrorKind, ColorMap, ColorPalette, ColorParseError, SingleColor,
+    };
     pub use crate::visual::shape::PointShape;
     pub use crate::{chart, load_polars_df, load_polars_v44_52};
     pub use time as ctime;
-
-    #[cfg(feature = "geo")]
-    pub use crate::core::utils::geojson_to_dataset;
 }
 
 /// Prefix for the private column names transforms generate.

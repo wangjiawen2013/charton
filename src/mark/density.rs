@@ -51,9 +51,9 @@ pub struct MarkDensity {
 impl MarkDensity {
     pub(crate) fn new() -> Self {
         Self {
-            color: SingleColor::new("gray"),
+            color: SingleColor::literal("gray"),
             opacity: 1.0,
-            stroke: SingleColor::new("none"),
+            stroke: SingleColor::literal("none"),
             stroke_width: 1.0,
             dash: Vec::new(),
 

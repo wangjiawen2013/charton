@@ -8,8 +8,6 @@
 //! 3. The document and the typed API produce *identical* output — there is one
 //!    build path, not one per entry point.
 
-#![cfg(feature = "spec")]
-
 use charton::prelude::*;
 use charton::spec::{codes, from_json, inline_dataset_of, lower, validate_with_data};
 
@@ -135,9 +133,10 @@ fn title_description_and_mark_colour_reach_the_output() {
 }
 
 #[test]
-fn a_mark_without_lowering_is_refused() {
-    // The dialect knows `quantile_box`; this build cannot draw it. It must say so
-    // here, not fail later, so that "validates" keeps meaning "renders".
+fn a_recipe_that_was_once_a_mark_is_a_transformation_now() {
+    // `quantile_box` is a transform, not a mark: the dialect says so, and the
+    // error points at the way to write it instead of pretending it is a mark
+    // this build happens not to draw.
     let errors = from_json(
         r#"{
             "data": { "url": "penguins.csv" },
@@ -147,7 +146,7 @@ fn a_mark_without_lowering_is_refused() {
     )
     .expect_err("must refuse");
 
-    assert_eq!(errors[0].code, codes::UNSUPPORTED_FIELD);
+    assert_eq!(errors[0].code, codes::UNKNOWN_MARK);
     assert_eq!(errors[0].at, "/charton/mark");
 }
 
@@ -333,5 +332,31 @@ fn a_missing_column_says_which_ones_exist() {
         error.expected.iter().any(|column| column == "amount"),
         "the candidates must be the real columns, got {:?}",
         error.expected
+    );
+}
+
+#[test]
+fn a_geo_document_draws_one_path_per_geojson_feature() {
+    // Two islands share `_ring_id` 0 but have distinct `_path_id`s. Under geo
+    // coordinates the document names only the colour; lowering reads the
+    // loader's grouping columns, so each feature part is one filled path.
+    let svg = render(
+        r##"{
+            "data": { "values": [
+                { "_lon": 0.0,  "_lat": 0.0,  "_path_id": "feature_0#0", "_ring_id": 0, "value": 10 },
+                { "_lon": 2.0,  "_lat": 0.0,  "_path_id": "feature_0#0", "_ring_id": 0, "value": 10 },
+                { "_lon": 1.0,  "_lat": 2.0,  "_path_id": "feature_0#0", "_ring_id": 0, "value": 10 },
+                { "_lon": 10.0, "_lat": 10.0, "_path_id": "feature_1#0", "_ring_id": 0, "value": 20 },
+                { "_lon": 12.0, "_lat": 10.0, "_path_id": "feature_1#0", "_ring_id": 0, "value": 20 },
+                { "_lon": 11.0, "_lat": 12.0, "_path_id": "feature_1#0", "_ring_id": 0, "value": 20 }
+            ]},
+            "charton": { "mark": "polygon", "coord": "geo" },
+            "encoding": { "color": { "field": "value" } }
+        }"##,
+    );
+    let fills = svg.matches(r#"fill-rule="evenodd""#).count();
+    assert_eq!(
+        fills, 2,
+        "each feature must be its own path, got {fills} filled path(s)"
     );
 }

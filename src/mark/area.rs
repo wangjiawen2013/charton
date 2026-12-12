@@ -19,9 +19,9 @@ impl MarkArea {
     pub(crate) fn new() -> Self {
         Self {
             // (0.500, 0.992, 0.553, 0.235), // #fd8d3c
-            color: SingleColor::new("gray"),
+            color: SingleColor::literal("gray"),
             opacity: 1.0,
-            stroke: SingleColor::new("none"),
+            stroke: SingleColor::literal("none"),
             stroke_width: 1.0,
             dash: vec![],
         }

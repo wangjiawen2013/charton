@@ -2,13 +2,9 @@ use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RenderBackend, TextConfig};
-use crate::core::utils::IntoParallelizable;
 use crate::error::ChartonError;
 use crate::mark::text::MarkText;
 use crate::visual::color::SingleColor;
-
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
 
 // ============================================================================
 // MARK RENDERING (Text implementation)
@@ -64,11 +60,18 @@ impl MarkRenderer for Chart<MarkText> {
             Some(s.scale_type().normalize_column(s, col))
         });
 
+        // Resolved once, outside the loop: `column` hashes the field name, and a
+        // hash per label is a hash per row.
+        let text_col = self
+            .encoding
+            .text
+            .as_ref()
+            .map(|text_enc| df_source.column(&text_enc.field));
+
         // --- STEP 3: PARALLEL PROCESSING ---
         // We process rows independently to handle high-density text labels efficiently.
-        let render_configs: Vec<TextConfig> = (0..row_count)
-            .maybe_into_par_iter()
-            .filter_map(|i| {
+        let render_configs: Vec<TextConfig> =
+            crate::par::filter_map_collect_indexed(row_count, |i| {
                 // Extract normalized coordinates
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
@@ -85,16 +88,15 @@ impl MarkRenderer for Chart<MarkText> {
 
                 // 3. Text Content Resolution:
                 // Prioritize data field from encoding, fallback to static mark text.
-                let content = if let Some(ref text_enc) = self.encoding.text {
-                    df_source
-                        .column(&text_enc.field)
+                let content = match &text_col {
+                    Some(col) => col
+                        .as_ref()
                         .ok()?
                         .get(i)
                         .to_string()
                         .unwrap_or_default()
-                        .to_string()
-                } else {
-                    mark_config.text.clone()
+                        .to_string(),
+                    None => mark_config.text.clone(),
                 };
 
                 Some(TextConfig {
@@ -111,8 +113,7 @@ impl MarkRenderer for Chart<MarkText> {
                     opacity: mark_config.opacity as Precision,
                     angle: 0.0, // Data labels are horizontal by default
                 })
-            })
-            .collect();
+            });
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Dispatch draw calls to the backend in deterministic data order.

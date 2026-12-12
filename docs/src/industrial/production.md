@@ -30,17 +30,16 @@ PNGs only inside one pinned image.
 
 ## Keep the build small
 
-The default feature set has no rasterizer, no PDF encoder and no GPU backend:
+The default feature set has no rasterizer, no PDF encoder, no GPU backend and
+no terminal renderer:
 
 ```toml
-charton = { version = "0.9" }                              # SVG only
-charton = { version = "0.9", features = ["png"] }          # + CPU raster
-charton = { version = "0.9", features = ["pdf"] }          # + tagged PDF
+charton = { version = "0.9" }
 ```
 
-Build the backend in the image that uses it. A validation-only job needs no
-renderer at all; a report job needs `png`/`pdf`; a desktop or WASM build adds
-`wgpu`. The full matrix is in [Installation](../getting_started/installation.md).
+Build the backend in the image that uses it: a validation-only job needs no
+renderer, a report job adds `png`/`pdf`, a desktop or WASM build adds `wgpu`.
+The full matrix is in [Installation](../getting_started/installation.md).
 
 ## The guards that make a change reviewable
 
@@ -48,12 +47,10 @@ The repository already runs the checks a downstream project would write:
 
 | Guard | Where |
 |---|---|
-| Public API surface | `tests/api_baseline.rs` vs `docs/api-baseline.txt` |
-| Dialect schema | `tests/spec_schema.rs` vs `schema/charton-v0.schema.json` |
 | Accept / reject corpus | `tests/spec_corpus.rs` vs `tests/spec/{accept,reject}/` |
 | Document == typed API bytes | `tests/spec_lower.rs` |
 | CLI and MCP behaviour | `charton-cli/tests/{cli,mcp}.rs` |
-| One flag vocabulary, two shells | `charton-cli/src/vocabulary.rs`, checked from `cli.rs`, `tests/cli.rs` and the plugin's tests |
+| One flag vocabulary, one table | `charton-cli/src/vocabulary.rs`, checked from `cli.rs` and `tests/cli.rs` |
 
 Adopting the same idea in your own repository is enough: render a reference SVG
 per report, compare bytes, and run `charton validate` on every document before it

@@ -4,8 +4,8 @@
 //! [`crate::commands::Delivery`]); this module only renders into a terminal it
 //! has been told to use. It resolves which renderer to use — `--inline STYLE`,
 //! else `CHARTON_INLINE_STYLE`, else the text renderer — and hands the chart to
-//! [`charton::terminal::frame_for_chart`], which is shared with the Nushell
-//! plugin so the two front-ends cannot draw the same chart differently.
+//! [`charton::terminal::frame_for_chart`], which every entry point shares, so the
+//! CLI and the MCP server cannot draw the same chart differently.
 //!
 //! A style named on the command line is for that one command; the environment is
 //! the per-machine default. The text renderer is the fallback because it needs
@@ -14,7 +14,7 @@
 use std::io::Write;
 
 use charton::core::composite::LayeredChart;
-use charton::terminal::{self, FALLBACK_COLS, FALLBACK_ROWS, InlineStyle, Presentation};
+use charton::terminal::{self, InlineStyle, Presentation};
 
 use crate::errors::CliError;
 
@@ -51,9 +51,7 @@ pub fn show(
     presentation: &Presentation,
     renderer: InlineStyle,
 ) -> Result<(), CliError> {
-    let (cols, rows) = terminal_size::terminal_size()
-        .map(|(w, h)| (w.0 as usize, h.0 as usize))
-        .unwrap_or((FALLBACK_COLS, FALLBACK_ROWS));
+    let (cols, rows) = crate::tty::size();
     let (max_cols, max_rows) = terminal::cell_budget(cols, rows);
 
     // The library chooses the renderer and adds the cursor framing; this module

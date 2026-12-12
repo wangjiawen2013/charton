@@ -7,20 +7,20 @@ use charton::spec::{ErrorReport, SpecError};
 use crate::exit::Exit;
 
 /// Anything a command can fail with.
-#[derive(Debug, thiserror::Error)]
+///
+/// The four variants are the exit codes: the message is the whole diagnostic,
+/// except for a spec failure, which summarises the report it carries.
+#[derive(Debug)]
 pub enum CliError {
     /// The command line was wrong.
-    #[error("{0}")]
     Usage(String),
 
     /// The data could not be read or parsed.
-    #[error("{0}")]
     Data(String),
 
     /// The spec is invalid. `json` remembers whether the caller asked for
     /// machine-readable output, so the report is printed exactly once, in the
     /// right stream.
-    #[error("{} problem(s) in the spec", .errors.len())]
     Spec {
         /// Every diagnostic, not just the first.
         errors: Vec<SpecError>,
@@ -29,9 +29,21 @@ pub enum CliError {
     },
 
     /// Building, rendering or writing failed.
-    #[error("{0}")]
     Render(String),
 }
+
+impl std::fmt::Display for CliError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Usage(message) | Self::Data(message) | Self::Render(message) => {
+                f.write_str(message)
+            }
+            Self::Spec { errors, .. } => write!(f, "{} problem(s) in the spec", errors.len()),
+        }
+    }
+}
+
+impl std::error::Error for CliError {}
 
 impl CliError {
     /// A usage error.
@@ -105,5 +117,21 @@ fn at(error: &SpecError) -> &str {
         "(document root)"
     } else {
         &error.at
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_is_printed_verbatim() {
+        assert_eq!(CliError::data("no such file").to_string(), "no such file");
+    }
+
+    #[test]
+    fn a_spec_failure_counts_its_diagnostics() {
+        let error = CliError::spec(Vec::new(), false);
+        assert_eq!(error.to_string(), "0 problem(s) in the spec");
     }
 }

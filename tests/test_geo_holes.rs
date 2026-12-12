@@ -1,7 +1,5 @@
 //! Geographic polygons with holes.
 
-#![cfg(feature = "geo")]
-
 use charton::prelude::*;
 use std::error::Error;
 

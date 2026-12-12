@@ -2,7 +2,7 @@
 
 # Charton
 
-**A declarative plotting engine for Rust, the shell, and AI agents.**
+**A lightweight, declarative, AI-native plotting engine.**
 
 > *"Really nice project. ... This works perfectly as an ecosystem."*
 > — [**Ritchie Vink**](https://github.com/pola-rs/polars/issues/25941), Creator of Polars
@@ -17,14 +17,16 @@
   <i>standard blocks — limitless charts</i>
 </p>
 
-Charton is a high-performance plotting engine that brings a grammar of graphics
-to Rust, the shell, and AI agents. Describe a chart in Rust code, as a JSON
-document, from the command line, in a Nushell pipeline, or through an MCP tool
-call — and render it to SVG, PNG, or PDF, or draw it inline in the terminal.
-Every interface shares the same chart model, scales, and styling, so a chart
-looks the same no matter where you build it.
+Charton is a high-performance plotting engine for developers, data scientists,
+and AI agents. Built around a unified declarative chart model, it brings
+visualization to Rust, the command line, notebooks, WebAssembly, and AI-powered
+workflows.
 
-Its API is inspired by [Altair](https://altair-viz.github.io/), with [Polars](https://github.com/pola-rs/polars) for fast data processing. It also runs in Jupyter through evcxr_jupyter, in the browser through WebAssembly, and on the GPU through wgpu.
+Charton's declarative API takes inspiration from
+[Altair](https://altair-viz.github.io/), but Charton is an independent Rust
+implementation — not a port — with its own `Dataset` table type; it also
+accepts [Polars](https://github.com/pola-rs/polars) DataFrames. It renders on the
+CPU, or on the GPU through wgpu.
 
 <table>
     <tr>
@@ -84,7 +86,7 @@ Choose how you want to use Charton:
 | --- | --- | --- |
 | Rust library | Rust developers | `cargo add charton` |
 | Command line | Shell and automation | [Charton CLI](charton-cli/README.md) |
-| Nushell plugin | Nushell pipeline charts | [Nushell plugin](nu_plugin_charton/README.md) |
+| Nushell | Pipeline charts in a Nushell session | [Charton CLI](charton-cli/README.md#nushell) |
 | MCP server | AI agents | [Charton CLI](charton-cli/README.md#the-mcp-server) |
 
 The examples below draw a simple scatter plot to show each interface in use.
@@ -103,46 +105,35 @@ chart!(x, y)?
     .save("scatter.svg")?;
 ```
 
-The `chart!` macro is the shortest path. For production pipelines, use `Chart::build` with a `Dataset` or a Polars `DataFrame`.
+The `chart!` macro is the shortest path. For production pipelines, use `Chart::build` with a `Dataset` or a Polars `DataFrame` (`load_polars_df!`).
 
 ### Command line
 
-```sh
-charton plot points.csv --mark point --x x --y y -o scatter.svg
-charton plot points.csv --mark point --x x --y y      # drawn where you are looking
-```
-
-A single static binary with `plot`, `render`, `validate`, `schema`, and `mcp`.
-It reads CSV, TSV, NDJSON, or stdin — no Rust toolchain, Node, or Python. A
-terminal is shown the chart, using a renderer that needs nothing from the
-terminal: labels are real characters, marks are blocks and braille. `-o` writes a
-file, `--inline` draws the chart, and `--raw` writes it to stdout. `--inline STYLE`
-(or `CHARTON_INLINE_STYLE` for a machine-wide default) picks `text`
-(default), `kitty`, `iterm2`, `sixel`, or `halfblock`; labels and default marks
-use the terminal's own foreground, so they read on a light or a dark screen.
-
-How to install it (a prebuilt binary for Linux x64, Windows x64 and Apple Silicon,
-or `cargo install charton-cli`) and the full flag reference are in the
+One static binary, one subcommand per mark, reading CSV, TSV, JSON or GeoJSON
+from a file or stdin — install it and find every flag in the
 [CLI README](charton-cli/README.md).
 
-### Nushell plugin
-
-```nu
-open points.csv | charton point -x x -y y -o scatter.svg
-open points.csv | charton point -x x -y y
+```sh
+charton point points.csv --x x --y y -o scatter.svg  # save an image
+charton point points.csv --x x --y y                 # draw it in the terminal
 ```
 
-The first command saves an image; the second draws it in the terminal.
+### Nushell
 
-How to install it (a prebuilt binary, or `cargo install nu_plugin_charton`), the
-`plugin add` step and the command reference are in the [plugin
-README](nu_plugin_charton/README.md); it is built against Nushell 0.117, and its
-[compatibility table](nu_plugin_charton/README.md#compatibility) says which
-release to use.
+The same binary inside a Nushell pipeline, where `to json` is the one step that
+turns a table into what `charton` reads — more in
+[Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
+
+```nu
+open points.csv | to json | charton point - -x x -y y -o scatter.svg  # save an image
+open points.csv | to json | charton point - -x x -y y                 # draw it in the terminal
+```
 
 ### MCP server
 
-Point your MCP client at the directory the server is allowed to work in:
+The same binary as an MCP server: point your client at a directory and the agent
+gets eight tools to profile, write, validate and render — tool and protocol
+reference in the [CLI README](charton-cli/README.md#the-mcp-server).
 
 ```json
 {
@@ -157,11 +148,7 @@ Point your MCP client at the directory the server is allowed to work in:
 
 Pi reads this entry from `.pi/mcp.json` in the project (or
 `~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
-same `mcpServers` shape. Once connected, the agent has seven tools to profile
-the data, write a chart document, validate it, and render it — without running
-generated code. Add `--allow-write` if it should also save documents. The tool
-and protocol reference is in the [CLI
-README](charton-cli/README.md#the-mcp-server).
+same `mcpServers` shape.
 
 ## The Rust library
 
@@ -169,21 +156,24 @@ The quick start above shows the smallest possible chart. The rest of this sectio
 
 ### Feature flags
 
-Enable only what you need:
+The default build draws SVG and reads and writes chart documents; every other
+backend is opt-in. That SVG is semantic — role classes and ids on every element
+— so a stylesheet can retheme a chart (dark mode, brand, print) without
+re-rendering, and screen readers get its title and description. See
+[Semantic Output](https://wangjiawen2013.github.io/charton/export/semantic_output.html).
 
 ```toml
 [dependencies]
-charton = "0.9"                                            # Standard (Single-threaded + SVG export)
-charton = { version = "0.9", features = ["png"] }          # PNG export on the CPU (no GPU required)
-charton = { version = "0.9", features = ["pdf"] }          # Export charts to PDF format
-charton = { version = "0.9", features = ["wgpu", "png"] }  # Local Desktop with GPU acceleration + PNG export
-charton = { version = "0.9", features = ["wgpu"] }         # Web Browsers (WebAssembly/Wasm target)
-charton = { version = "0.9", features = ["parallel"] }     # Multi-threaded data processing (Rayon)
-charton = { version = "0.9", features = ["geo"] }          # Enable geospatial coordinate support
-charton = { version = "0.9", features = ["spec"] }         # JSON chart documents (the format used by the CLI/MCP)
-charton = { version = "0.9", features = ["arrow"] }        # Apache Arrow RecordBatch ingestion
-charton = { version = "0.9", features = ["terminal"] }     # Terminal protocols (pair with "png" to rasterize a chart)
+charton = "0.9"
 ```
+
+| Feature | Adds |
+|:--|:--|
+| `png` | Bitmap export (`.png`) |
+| `pdf` | PDF export (`.pdf`) |
+| `wgpu` | GPU rendering |
+| `arrow` | `RecordBatch` ingestion |
+| `terminal` | Inline terminal rendering |
 
 ### From macros to production API
 
@@ -225,11 +215,11 @@ Chart::build(ds)? // Equivalent to chart!(ds)?
     .save("scatter.svg")?;
 ```
 
-**Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported. The standard macro is tested against Polars 0.53, 0.54, and 0.55.
+**Compatibility Note**: Charton uses versioned macros to handle Polars' rapid API evolutions. Versions below 0.44 are no longer supported.
 
 | Polars Version           | Macro to Use               | Status            |
 |:-------------------------|:---------------------------|:------------------|
-| 0.53+ (incl. 0.54/0.55)  | `load_polars_df!(df)?`     | Latest (Standard) |
+| 0.53+                    | `load_polars_df!(df)?`     | Latest (Standard) |
 | 0.44 - 0.52              | `load_polars_v44_52!(df)?` | Legacy Support    |
 | < 0.44                   | N/A                        | Unsupported       |
 
@@ -270,8 +260,6 @@ Charton offers two integration paths for GUI applications: `render_to_surface` f
 Charton supports WebAssembly and modern web frontends. Below is an interactive demo that simulates a 50,000-point Lorenz Attractor at 60 FPS, demonstrating how WebAssembly enables high-performance, real-time data visualization in the browser.
 
 <p align="center"> <img src="assets/lorenz.gif" alt="Charton Wasm demo"> </p>
-
-The SVG it returns is a semantic document: elements carry role classes (`charton-axis`, `charton-mark`, `charton-legend`, …) and identity attributes, so a page stylesheet can restyle a chart — dark mode, brand colors, print — without re-rendering it, and screen readers get the chart's title and description instead of a stream of tick numbers. Exported PDFs carry the equivalent structure as tags. See [Semantic Output](https://wangjiawen2013.github.io/charton/export/semantic_output.html).
 
 ## Interactive Notebooks (Jupyter)
 

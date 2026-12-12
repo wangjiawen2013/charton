@@ -14,7 +14,7 @@ use crate::input;
 /// Fails on unreadable input (exit 3), an invalid spec (exit 4), a bad output
 /// combination (exit 2), or a failed render (exit 5).
 pub fn run(args: RenderArgs) -> Result<(), CliError> {
-    let delivery = commands::Delivery::from_args(&args.output, false)?;
+    let delivery = commands::Delivery::from_args(&args.delivery, false)?;
 
     let text = input::read_document(&args.spec)?;
     let spec = from_json(&text).map_err(|errors| CliError::spec(errors, false))?;

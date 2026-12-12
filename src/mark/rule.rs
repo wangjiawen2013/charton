@@ -18,7 +18,7 @@ impl MarkRule {
     pub(crate) fn new() -> Self {
         Self {
             // (0.875, 0.651, 0.212, 0.012), // #a63603
-            color: SingleColor::new("black"),
+            color: SingleColor::literal("black"),
             opacity: 1.0,
             stroke_width: 1.0,
         }
