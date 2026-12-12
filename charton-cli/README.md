@@ -64,17 +64,10 @@ charton point --help
 
 ## The four levels
 
-Four ways to use `charton`, from one line to a full recipe:
-
-```text
- 1. MARKS                2. COMPOSE              3. TRANSFORM              4. COMPOSE + TRANSFORM
- point, hist, …          --layer                 --transform               all three
-
- draw the rows    →    stack marks      →      rewrite the table     →     full recipes
- ───────────────flags ──────────────          ───────────────── document ────────────────────
-
- charton bar …          --layer point           --transform '[ … ]'    --layer + --transform
-```
+Chart types are endless; the pieces are not. One command per mark, plus two
+ways to combine them — `--layer` and `--transform`. Rarer charts (ridgeline,
+candlestick, waterfall) are built from those pieces, so the command list never
+grows. Most charts are Level 1.
 
 | Level | You use | When you reach for it |
 |---|---|---|
@@ -82,14 +75,6 @@ Four ways to use `charton`, from one line to a full recipe:
 | 2. Compose | `--layer` | one mark is not enough |
 | 3. Transform | `--transform` | no mark computes the numbers you need |
 | 4. Compose + transform | `--layer` + `--transform` | a complete recipe |
-
-Chart types are endless; the pieces are not. So there is a command for each kind
-of mark, plus two ways to combine them — layering and transforms. A chart without
-its own command (ridgeline, candlestick, waterfall) is built from those pieces,
-not skipped. Level 1 is one line; the higher levels ask you to know the pieces,
-but the list never grows and a new chart type needs no release.
-
-Most charts are Level 1.
 
 ---
 
