@@ -16,8 +16,6 @@ path = "src/main.rs"
 
 [dependencies]
 charton = { path = "..", version = "0.9", features = ["png", "pdf", "terminal"] }
-# Command-line parsing. The colour stack is off: these diagnostics go to stderr
-# and into pipes, where plain text is what a log and a snapshot test want.
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
 schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
