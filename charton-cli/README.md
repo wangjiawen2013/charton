@@ -341,9 +341,9 @@ is in [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md).
 ## The MCP server
 
 `charton mcp` is a stdio [MCP](https://modelcontextprotocol.io) server: an agent
-starts it, not you, so there is nothing to run by hand. `--root` is the folder
-its tools may touch — every path is relative to it — and `--allow-write` also
-lets `export_spec` save files there.
+starts it and speaks JSON-RPC over stdin/stdout, so running it in a terminal
+just waits for input. `--root` is the folder its tools may touch — every path is
+relative to it — and `--allow-write` also lets `export_spec` save files there.
 
 Register it with your client. For Pi that is one command, which writes the
 project's `.pi/mcp.json` (`-l`; leave it off for `~/.pi/agent/mcp.json`):
