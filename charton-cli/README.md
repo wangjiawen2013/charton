@@ -48,19 +48,17 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/
 irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.ps1 | iex
 ```
 
-Both drop `charton` into `$CARGO_HOME/bin` (`~/.cargo/bin` by default) and wire
-that directory into your shell's `PATH`. Or build it from source; this installs the same binary:
+Or, with Rust installed:
 
 ```sh
 cargo install charton-cli
 ```
 
 Verify:
-
 ```sh
 charton --version
-charton point --help # every flag, with its value range
-```
+charton point --help
+```sh
 
 ---
 
