@@ -13,13 +13,16 @@ On the command line, a chart takes three steps:
 3. You get a chart: drawn in the terminal, or saved with `-o chart.svg`
    (`.png` and `.pdf` work too).
 
+Some charts need several layers and a transform to build. For the common ones,
+`charton recipe` ships a ready-made version — for example
+`charton recipe candlestick data.csv …` draws a candlestick in one command.
+
 The same chart can also be saved as a JSON file: add `--emit-spec chart.json`
 to any drawing command. It holds settings — which table, which columns, which
 colours — not a picture and not a program. Any tool can use it: `charton render`
 draws it again, and so can an AI assistant through `charton mcp`.
-
-`recipe` draws a standard chart by name (bump, candlestick, waterfall);
-`validate` checks a chart file and `schema` prints its format.
+`charton validate` checks that JSON file before you draw it, and `charton schema`
+prints its format — what an editor or an assistant needs to write one.
 
 <p align="center">
   <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
