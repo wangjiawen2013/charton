@@ -2262,7 +2262,7 @@ impl LayeredChart {
             host_html_element
                 .style()
                 .set_property(
-                    "background_color",
+                    "background-color",
                     &self.theme.background_color.to_css_string(),
                 )
                 .map_err(|_| {
