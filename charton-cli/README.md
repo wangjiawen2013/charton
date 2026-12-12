@@ -13,16 +13,11 @@ On the command line, a chart takes three steps:
 3. You get a chart: drawn in the terminal, or saved with `-o chart.svg`
    (`.png` and `.pdf` work too).
 
-Some charts need several layers and a transform to build. For the common ones,
-`charton recipe` ships a ready-made version — for example
-`charton recipe candlestick data.csv …` draws a candlestick in one command.
-
-The same chart can also be saved as a JSON file: add `--emit-spec chart.json`
-to any drawing command. It holds settings — which table, which columns, which
-colours — not a picture and not a program. Any tool can use it: `charton render`
-draws it again, and so can an AI assistant through `charton mcp`.
-`charton validate` checks that JSON file before you draw it, and `charton schema`
-prints its format — what an editor or an assistant needs to write one.
+Most charts are one command. For the rest, `--layer` and `--transform` compose
+the same pieces, [recipes](#recipes--the-same-pieces-named) name the common
+combinations, and any chart can be saved as a
+[JSON document](#documents--a-chart-you-can-save-review-and-replay) to review
+and replay.
 
 <p align="center">
   <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
@@ -287,7 +282,8 @@ different data.
 ## Recipes — the same pieces, named
 
 Some charts have a name. `charton recipe <name>` draws one from the columns it
-needs, so a reader who does not want to assemble pieces can still get the chart:
+needs; behind it is the Level 4 assembly — layers plus a transform — saved as a
+template (`charton-cli/src/recipes.rs`):
 
 ```sh
 charton recipe list                       # every recipe, and the columns it takes
@@ -296,9 +292,8 @@ charton recipe ridgeline assets/data.csv --value score --category category
 charton recipe violin-box assets/data.csv --value score --category category
 ```
 
-A recipe is a saved template plus the columns it needs (see
-`charton-cli/src/recipes.rs`). `--emit-spec` prints the file it expands to, so it
-is a starting point you can change:
+`--emit-spec` prints the template it expands to, so it is a starting point you
+can change:
 
 ```sh
 charton recipe bump assets/bump.csv --x year --y value --series country --emit-spec bump.json
@@ -315,8 +310,9 @@ The list is short and fixed: `dumbbell`, `candlestick`,
 ## Documents — a chart you can save, review and replay
 
 Everything at Levels 2–4 is a JSON chart file — a small subset of Vega-Lite v5
-that `render` draws. That file is what you commit and review, and what the
-library and an agent can draw again.
+that `render` draws. It holds settings — which table, which columns, which
+colours — not a picture and not a program. That file is what you commit and
+review, and what the library and an agent can draw again.
 
 ```sh
 charton render chart.json -o report.pdf
@@ -344,7 +340,8 @@ cat assets/sales.csv | charton render chart.json -o b.svg
 ```
 
 An editor that reads JSON Schema gets completion and inline errors from
-`charton schema`.
+`charton schema`. `charton validate` checks the file before you draw it, and
+`charton mcp` hands the same document to an AI assistant.
 
 ---
 
