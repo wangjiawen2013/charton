@@ -177,14 +177,8 @@ tables they read.
 
 `INPUT` is a CSV, TSV, JSON or GeoJSON file; omit it or pass `-` to read stdin.
 A GeoJSON FeatureCollection is the data source for a `polygon` mark under
-`--coord geo`; any other use of it is refused with a hint, not a confusing
-"missing x column".
-
-Anything the mark cannot draw is an error, not a silently dropped setting:
-`--cell-padding` on `point`, `--y2` on `line`, `--interpolation` on `bar` are all
-refused, and the error names the marks that do read them. The subcommand has the
-same name as `"mark"` in a chart file, so the word you type is the word you see
-in the file.
+`--coord geo`; any other use of it is refused rather than reported as a
+confusing "missing x column".
 
 ---
 
@@ -496,15 +490,7 @@ The full transform catalogue is in
 | `--raw` | Write the chart to stdout for a pipe (SVG; PNG with `--png`). |
 | `--png` | With `--raw`, PNG bytes instead of SVG text. |
 | `--inline [STYLE]` | Also draw the chart in the terminal. A style after a space chooses the renderer for this command; bare `--inline` uses `CHARTON_INLINE_STYLE`. |
-| `--scale <FACTOR>` | Raster pixel density; `>1` gives a higher-density asset. |
-
-An unknown value is refused with the whole vocabulary, not a guess:
-
-```text
-$ charton bar assets/sales.csv -x region -y revenue --stack wobble
-error: invalid value 'wobble' for '--stack <VALUE>'
-  [possible values: none, zero, normalize, center, stacked]
-```
+| `--scale <FACTOR>` | Make a PNG sharper: `2` doubles the pixels. |
 
 ---
 
@@ -693,13 +679,6 @@ charton bar assets/sales.csv -x region -y revenue --raw | rsvg-convert -o bars.p
 A mark command never writes a log line to stdout, so `--raw` and `--emit-spec -` are safe
 to pipe or redirect. On Windows, prefer `-o file.svg` over `> file.svg` in
 PowerShell: redirection rewrites the bytes into UTF-16.
-
-## Uninstall
-
-Remove the binary — `cargo uninstall charton-cli` if it came from `cargo install`,
-or delete `~/.cargo/bin/charton` (`.exe` on Windows). Nothing else is written:
-no config file, no cache, no data directory. If an MCP client still points at
-`charton mcp`, remove that entry from its configuration too.
 
 ## Learn more
 
