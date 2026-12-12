@@ -826,26 +826,27 @@ fn whole_text(value: &str) -> Result<String, String> {
     }
 }
 
+/// Parse a record: strict JSON first, then the same record with bare keys and
+/// values.
+fn parse_record(text: &str) -> Result<serde_json::Value, String> {
+    match serde_json::from_str(text) {
+        Ok(value) => Ok(value),
+        Err(strict) => crate::relaxed_json::parse(text).map_err(|_| strict.to_string()),
+    }
+}
+
 /// A transform flag: one record, or an array of them.
 ///
 /// The array spelling is what a document holds, so a pipeline copied out of a
 /// document replays without being split by hand.
 fn parse_transform(value: &str) -> Result<Vec<Transform>, String> {
     let text = whole_text(value)?;
-    let parsed = match serde_json::from_str::<serde_json::Value>(&text) {
-        Ok(parsed) => parsed,
-        // A Windows shell may have removed the quotes; read the same document
-        // with bare keys and values before reporting a parse error.
-        Err(error) => match crate::relaxed_json::parse(&text) {
-            Ok(parsed) => parsed,
-            Err(_) => {
-                return Err(format!(
-                    "{error}\nA transform is a record with an `op` ({}) or a Vega-Lite key (window).",
-                    "density, density-2d, contour, band, quantile-box"
-                ));
-            }
-        },
-    };
+    let parsed = parse_record(&text).map_err(|error| {
+        format!(
+            "{error}\nA transform is a record with an `op` ({}) or a Vega-Lite key (window).",
+            "density, density-2d, contour, band, quantile-box"
+        )
+    })?;
     let entries = match parsed {
         serde_json::Value::Array(entries) => entries,
         other => vec![other],
@@ -863,32 +864,25 @@ fn parse_transform(value: &str) -> Result<Vec<Transform>, String> {
         .collect()
 }
 
+/// A layer flag: a mark name, or a record inline or from `@file`.
 fn parse_layer(value: &str) -> Result<serde_json::Value, String> {
     let from_file = value.starts_with('@');
     let text = whole_text(value)?;
-    let parsed = match serde_json::from_str::<serde_json::Value>(&text) {
+    let parsed = match parse_record(&text) {
         Ok(parsed) => parsed,
-        // A Windows shell may have removed the quotes, so try the same document
-        // with bare keys and values before treating the argument as a mark name.
-        Err(error) => match crate::relaxed_json::parse(&text) {
-            Ok(parsed) => parsed,
-            Err(_) => {
-                // A record that does not parse is not a mark name. Reporting
-                // `Unknown mark {…}` hid the real problem, and for `@file` it
-                // even reported the path as the mark.
-                let trimmed = text.trim_start();
-                if from_file || trimmed.starts_with('{') || trimmed.starts_with('[') {
-                    return Err(format!(
-                        "{error}\nA layer is a mark name or a JSON record. \
-                         If the shell removed the record's double quotes, or the \
-                         record contains commas or quotes, write it to a UTF-8 \
-                         file and use `--layer @layer.json`."
-                    ));
-                }
-                // `--layer point` is a mark name, not JSON.
-                return Ok(serde_json::json!({ "mark": value }));
+        Err(error) => {
+            // A bare word is a mark name. A record — inline or from a file —
+            // must parse as a record.
+            let trimmed = text.trim_start();
+            if from_file || trimmed.starts_with('{') || trimmed.starts_with('[') {
+                return Err(format!(
+                    "{error}\nA layer is a mark name or a JSON record. \
+                     For a record with punctuation, write it to a UTF-8 file \
+                     and use `--layer \"@layer.json\"`."
+                ));
             }
-        },
+            return Ok(serde_json::json!({ "mark": value }));
+        }
     };
     match parsed {
         serde_json::Value::String(mark) => Ok(serde_json::json!({ "mark": mark })),

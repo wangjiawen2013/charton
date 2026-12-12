@@ -158,18 +158,15 @@ list, the first entry being the main mark, with its columns under `encoding`.
 A layer only takes what its mark can draw, so the dumbbell's points do not
 inherit the rule's `y2`.
 
-### JSON records inline or from a file
+### Records inline or from a file
 
-Windows PowerShell does not preserve embedded double quotes when it starts a
-native program, so a record it passes can arrive as `{mark:point,y:y2011}`.
-The CLI reads that quote-free form too, for `--layer` and `--transform`. Use
-`@file` (saved as UTF-8) when a record contains commas, quotes, or values that
-look like numbers or `true`/`false`/`null` — the shell has already removed the
-quotes that made them strings. In Windows PowerShell 5.1, `>` and `Out-File`
-default to UTF-16; write the file with an editor or `Set-Content -Encoding utf8`.
+`--layer` and `--transform` take a JSON record. A record can be written on the
+command line or named with `@file`. Both strict JSON and the same record with
+bare keys and values are accepted: bare text is read as a string, while numbers
+and `true`/`false`/`null` keep their JSON meaning.
 
-Write the record once and name it with `@` — quoted in PowerShell, where a
-bare `@layer.json` would be splatting syntax:
+Quote the file path, because shells differ on a leading `@` (PowerShell reads a
+bare `@name` as splatting):
 
 `layer.json`:
 
@@ -187,6 +184,12 @@ bare `@layer.json` would be splatting syntax:
 charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer "@layer.json"
 charton area assets/data.csv -x value -y density --transform "@transform.json"
 ```
+
+A file is the safer choice when a record contains commas, quotes, or values
+that look like numbers or booleans: the quote-free form has lost the markers
+that made them strings. Save the file as UTF-8; in Windows PowerShell 5.1, `>`
+and `Out-File` default to UTF-16, so use an editor or
+`Set-Content -Encoding utf8`.
 
 A whole composition can be emitted to a document and rendered from there — no
 shell quoting involved:

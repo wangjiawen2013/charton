@@ -333,24 +333,16 @@ predate this file.
 
 ### Fixed
 
-- **`--layer` and `--transform` read the JSON a Windows shell delivers.**
-  PowerShell 5.1 removes embedded double quotes before a native executable
-  starts, so the documented `--layer '{"mark":"point"}'` arrived as
-  `{mark:point}` and was reported as `E_UNKNOWN_MARK` for the whole record.
-  Both flags now fall back to a tolerant flow reader that treats bare keys and
-  values as strings while keeping numbers and `true`/`false`/`null`; strict
-  JSON is still tried first. Nested records, arrays and `@file` are unchanged.
-  An `@file` record ignores a UTF-8 BOM, and a malformed layer file is reported
-  as a layer error instead of an unknown mark named after its path.
-- **A geo polygon groups by the loader's real columns.** Lowering a
-  `polygon` under `charton.coord: geo` asked the renderer to group by `_ring`,
-  which no loader writes, so every country collapsed into one path and the map
-  was covered in lines joining unrelated vertices. It now groups by `_path_id`
-  with `_ring_id` as the subpath, so each feature part is its own shape and
-  holes stay holes. A `GeometryCollection` also numbers its members' paths
-  apart, instead of letting two polygons share part 0. And a `.json` file whose
-  content is a GeoJSON FeatureCollection is loaded as geometry, as the docs
-  already promised, not refused as a one-object table.
+- **Layer and transform records accept the flow form a shell delivers.** A
+  command-line record can arrive without its double quotes on Windows
+  PowerShell. `--layer` and `--transform` read both strict JSON and that
+  quote-free form, with strict JSON tried first. `@file` records ignore a UTF-8
+  BOM, and a malformed record file is reported as a record error.
+- **Geo polygons use the loader's path columns.** A polygon under
+  `charton.coord: geo` groups by `_path_id` and splits rings by `_ring_id`, so
+  each feature part is a shape and holes remain holes. `GeometryCollection`
+  members number their paths consecutively, and `.json` FeatureCollections are
+  classified by content.
 - **The terminal text renderer draws the y-axis title horizontally.** A
   character cell cannot rotate a glyph, so the text renderer used to stack the
   title one character per row, which was both unrotated and loosely spaced. It

@@ -259,9 +259,8 @@ fn build_tree(
             if geo {
                 encoding.x = Some(X::new("_lon"));
                 encoding.y = Some(Y::new("_lat"));
-                // One path per feature part (`_path_id`), with each ring of a
-                // polygon as its own subpath (`_ring_id`), so a MultiPolygon
-                // country is not stitched into one shape and holes punch out.
+                // A polygon groups by feature part (`_path_id`) and splits
+                // rings by `_ring_id`; even-odd fill turns the rings into holes.
                 encoding.path_group = Some(PathGroup::new("_path_id").with_subpath("_ring_id"));
             }
             base.mark_polygon()?

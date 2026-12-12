@@ -1,26 +1,27 @@
-//! A tolerant reader for the JSON a Windows shell hands a native command.
+//! A flow-style JSON reader for command-line records.
 //!
-//! Windows PowerShell 5.1 removes the embedded double quotes of an argument
-//! before the executable receives it. The documented spelling
+//! A record passed as a command-line argument is JSON, but some shells remove
+//! the embedded double quotes before a native program starts. The same record
+//! then arrives without string delimiters:
 //!
 //! ```text
-//! --layer '{"mark":"point","y":"y2011"}'
+//! {mark:point,y:y2011}
 //! ```
 //!
-//! therefore arrives as `{mark:point,y:y2011}` — the same document with every
-//! quote gone. Strict JSON rejects it, and the layer parser used to fall back
-//! to "this is a mark name", which produced `E_UNKNOWN_MARK` for the whole
-//! object. This module reads that shape: bare keys and bare values are text,
-//! numbers and `true`/`false`/`null` keep their JSON meaning, and quotes and
-//! escapes, when a shell leaves them, are read as JSON.
+//! This module reads that form. Keys and values are taken as text, numbers and
+//! `true`/`false`/`null` keep their JSON meaning, and quoted strings and their
+//! escapes are read as JSON when a shell leaves them in place.
 //!
-//! It is a fallback. Callers try `serde_json` first, so a valid document is
-//! never reinterpreted. The relaxed form is not a second dialect: it is the
-//! document's own JSON with its punctuation freed from shell quoting.
+//! It is the fallback after `serde_json`: a valid document is never
+//! reinterpreted, and the quote-free form is not a separate chart dialect. It
+//! is the same record with its string punctuation removed by the shell.
+//!
+//! The form is lossy for text that contains the record's own punctuation. An
+//! `@file` carries the intact JSON and is the precise spelling.
 
 use serde_json::{Map, Value};
 
-/// Read JSON, or the same text with its string quotes removed.
+/// Read a record, or the same record with its string quotes removed.
 ///
 /// # Errors
 ///
@@ -230,7 +231,7 @@ mod tests {
     use super::parse;
 
     #[test]
-    fn a_layer_whose_quotes_a_shell_removed_is_read() {
+    fn a_record_with_unquoted_keys_and_values_is_read() {
         let value = parse("{mark:point,y:y2011}").expect("a record");
         assert_eq!(value["mark"], "point");
         assert_eq!(value["y"], "y2011");

@@ -8,10 +8,10 @@
 //! |---|---|
 //! | `_lon`, `_lat` | the position |
 //! | `_geometry_type` | `Point`, `Polygon`, … |
-//! | `_part_id` | which path of the feature this vertex belongs to |
+//! | `_part_id` | the path's number within the feature, across all its geometries |
 //! | `_ring_id` | which ring of a polygon: 0 is the outline, 1.. are holes |
 //! | `_vertex_order` | the vertex's place along its ring |
-//! | `_path_id` | `feature_<n>#<part>`, which `path_group` draws as one path |
+//! | `_path_id` | `feature_<n>#<path>`, which `path_group` draws as one path |
 //!
 //! The seven geometry kinds differ only in how deeply `coordinates` nests, so
 //! the walker reads one table of nesting levels ([`Layout`]) instead of matching
@@ -67,8 +67,7 @@ pub(crate) fn to_dataset(text: &str) -> Result<Dataset, ChartonError> {
         if !feature.is_object() {
             return Err(bad(format!("feature {index} is not an object")));
         }
-        vertices.feature = format!("feature_{index}");
-        vertices.part_base = 0;
+        vertices.begin_feature(index);
         let before = vertices.len();
 
         match feature.get("geometry") {
@@ -132,16 +131,21 @@ struct Vertices {
     path_id: Vec<String>,
     /// The tag of the feature being walked, e.g. `feature_3`.
     feature: String,
-    /// Offset added to a geometry's local part numbering. A
-    /// `GeometryCollection` walks its members one after another, and each
-    /// member starts a fresh local numbering; the offset keeps their paths
-    /// apart instead of overlapping on part 0.
+    /// The path number where the geometry being walked starts. Numbering is
+    /// feature-wide, so the members of a `GeometryCollection` continue one
+    /// sequence rather than each starting at zero.
     part_base: u32,
 }
 
 impl Vertices {
     const fn len(&self) -> usize {
         self.lon.len()
+    }
+
+    /// Start a feature: its rows share a tag, and its paths start at zero.
+    fn begin_feature(&mut self, index: usize) {
+        self.feature = format!("feature_{index}");
+        self.part_base = 0;
     }
 
     /// Walk one geometry object, emitting a row per position.
@@ -233,8 +237,8 @@ impl Vertices {
     }
 }
 
-/// How many paths one geometry contributes, so a collection can number the
-/// next member after it.
+/// How many paths a geometry adds, so the next member of a collection starts
+/// after them.
 fn paths_in(coordinates: &Value, layout: &Layout) -> u32 {
     match layout.part {
         // MultiPoint, MultiLineString and MultiPolygon nest their paths at the
@@ -624,10 +628,9 @@ mod tests {
     }
 
     #[test]
-    fn a_geometry_collection_numbers_each_members_paths_apart() {
-        // Both members are polygons with their own part 0 and ring 0. Without
-        // an offset they would share `feature_0#0` and be joined into one
-        // shape; the collection must number the second polygon as path 1.
+    fn a_geometry_collection_numbers_member_paths_consecutively() {
+        // Both members are polygons with their own part 0 and ring 0. Path
+        // numbering is feature-wide, so the second polygon is path 1.
         let dataset = load(
             r#"{"type": "FeatureCollection", "features": [
                  {"type": "Feature", "properties": {"name": "two-polygons"},

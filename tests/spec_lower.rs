@@ -337,10 +337,9 @@ fn a_missing_column_says_which_ones_exist() {
 
 #[test]
 fn a_geo_document_draws_one_path_per_geojson_feature() {
-    // Two separate islands, each its own feature in the loader's vocabulary:
-    // the same `_ring_id` (0) but a different `_path_id`. Under geo coordinates
-    // the document names only the colour; lowering must read the loader's
-    // grouping columns or both islands end up joined by one stray edge.
+    // Two islands share `_ring_id` 0 but have distinct `_path_id`s. Under geo
+    // coordinates the document names only the colour; lowering reads the
+    // loader's grouping columns, so each feature part is one filled path.
     let svg = render(
         r##"{
             "data": { "values": [

@@ -44,12 +44,11 @@ A composition saved with `--emit-spec` renders from its document:
 charton render spec.json -o chart.svg
 ```
 
-Windows PowerShell strips embedded double quotes before a native program
-starts, so the CLI also reads the resulting quote-free form
-(`{mark:point,y:y2011}`). Use `@file` (saved as UTF-8) when a record contains
-commas, quotes, or values that look like numbers or booleans — the shell has
-removed the quotes that made them strings. In Windows PowerShell 5.1, `>` and
-`Out-File` default to UTF-16; use an editor or `Set-Content -Encoding utf8`.
+A record can also be written inline with bare keys and values. A file is safer
+for commas, quotes, or values that look like numbers or booleans, because the
+quote-free form has lost the markers that made them strings. Save files as
+UTF-8; Windows PowerShell 5.1's `>` and `Out-File` default to UTF-16, so use an
+editor or `Set-Content -Encoding utf8`.
 
 Some of those compositions have a name, and `charton recipe <name>` draws one
 from the columns it reads (`charton recipe list` shows them all). A recipe is a

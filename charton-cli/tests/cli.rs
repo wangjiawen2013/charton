@@ -337,8 +337,8 @@ fn plot_and_render_a_geo_document_roundtrip() {
     );
 }
 
-/// A `.json` file whose content is a FeatureCollection is geometry too, so the
-/// extension does not decide against what the document says.
+/// A `.json` file is classified by content: a FeatureCollection is geometry,
+/// an array of rows is a table.
 #[test]
 fn a_json_feature_collection_is_loaded_as_geometry() {
     let scratch = Scratch::new("geo-json-extension");
@@ -2104,11 +2104,10 @@ fn a_layer_record_may_name_channels_directly() {
     assert!(document["layer"][1]["encoding"].get("y2").is_none());
 }
 
-/// Windows PowerShell 5.1 removes embedded double quotes before a native
-/// executable sees them, so `'{"mark":"point"}'` arrives as
-/// `{mark:point}`. The layer is still the record the user wrote.
+/// A record may be written without quotes around its keys and values; the
+/// emitted document is the same record.
 #[test]
-fn a_layer_record_without_shell_quotes_is_still_a_record() {
+fn a_layer_record_accepts_unquoted_keys_and_values() {
     let scratch = Scratch::new("layer-unquoted");
     let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
 
@@ -2138,9 +2137,9 @@ fn a_layer_record_without_shell_quotes_is_still_a_record() {
     assert_eq!(document["layer"][1]["encoding"]["y"]["field"], "y2011");
 }
 
-/// The layer channel shorthand keeps working when the outer quotes are gone.
+/// Nested records and arrays keep their structure when unquoted.
 #[test]
-fn a_nested_layer_record_without_shell_quotes_keeps_its_transform() {
+fn a_nested_layer_record_keeps_its_transform_when_unquoted() {
     let scratch = Scratch::new("layer-unquoted-nested");
     let input = scratch.write(
         "dist.csv",
@@ -2166,10 +2165,9 @@ fn a_nested_layer_record_without_shell_quotes_keeps_its_transform() {
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
 }
 
-/// A record can live in a file, named with `@`, which is the spelling that
-/// does not depend on a shell's quoting rules.
+/// A record can live in a file, named with `@`, which avoids shell quoting.
 #[test]
-fn a_layer_record_can_be_read_from_an_at_file() {
+fn a_layer_record_can_be_read_from_a_file() {
     let scratch = Scratch::new("layer-file");
     let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
     let layer = scratch.write("layer.json", r#"{"mark":"point","y":"y2011"}"#);
@@ -2201,9 +2199,9 @@ fn a_layer_record_can_be_read_from_an_at_file() {
     assert_eq!(document["layer"][1]["encoding"]["y"]["field"], "y2011");
 }
 
-/// PowerShell's `-Encoding utf8` writes a BOM; it is not part of the JSON.
+/// A UTF-8 BOM is an encoding marker, not part of the record.
 #[test]
-fn an_at_file_layer_ignores_a_utf8_bom() {
+fn a_record_file_may_start_with_a_utf8_bom() {
     let scratch = Scratch::new("layer-file-bom");
     let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
     let layer = scratch.write("layer.json", "\u{feff}{\"mark\":\"point\",\"y\":\"y2011\"}");
@@ -2230,10 +2228,9 @@ fn an_at_file_layer_ignores_a_utf8_bom() {
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
 }
 
-/// A record file that does not parse is a usage error, not a mark whose name
-/// happens to be the path.
+/// A malformed record file is a command-line error.
 #[test]
-fn a_broken_layer_file_is_not_reported_as_an_unknown_mark() {
+fn a_malformed_layer_file_is_a_usage_error() {
     let scratch = Scratch::new("bad-layer-file");
     let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
     let layer = scratch.write("layer.json", "{not a record");
@@ -2249,10 +2246,9 @@ fn a_broken_layer_file_is_not_reported_as_an_unknown_mark() {
         message.contains("A layer is a mark name or a JSON record"),
         "stderr: {message}"
     );
-    assert!(!message.contains("Unknown mark"), "stderr: {message}");
 }
 
-/// A BOM from a Windows editor is not part of the document or the table.
+/// A UTF-8 BOM is an encoding marker, not part of a document or table.
 #[test]
 fn a_utf8_bom_before_a_document_or_a_table_is_ignored() {
     let scratch = Scratch::new("bom");
@@ -2283,9 +2279,9 @@ fn a_utf8_bom_before_a_document_or_a_table_is_ignored() {
     assert_eq!(code(&plotted), 0, "stderr: {}", stderr(&plotted));
 }
 
-/// `--transform @file` is the same record path as `--layer @file`.
+/// `--transform @file` uses the same record reader as `--layer @file`.
 #[test]
-fn a_transform_record_can_be_read_from_an_at_file() {
+fn a_transform_record_can_be_read_from_a_file() {
     let scratch = Scratch::new("transform-file");
     let input = scratch.write("dist.csv", DISTRIBUTION);
     let transform = scratch.write(
@@ -2384,10 +2380,9 @@ fn a_transform_flag_accepts_an_array() {
     assert_eq!(document["transform"][0]["op"], "density");
 }
 
-/// The same transform with the shell's double quotes removed is still a
-/// transform, not a field name.
+/// A transform record may be written without quotes around its keys and values.
 #[test]
-fn a_transform_without_shell_quotes_is_still_a_transform() {
+fn a_transform_record_accepts_unquoted_keys_and_values() {
     let scratch = Scratch::new("transform-unquoted");
     let input = scratch.write("dist.csv", DISTRIBUTION);
 

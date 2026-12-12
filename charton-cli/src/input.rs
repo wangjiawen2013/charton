@@ -21,9 +21,11 @@
 //! - **GeoJSON** (`.geojson`, or a `.json` FeatureCollection): geometry, not a
 //!   table, and loaded as polygons.
 //!
-//! The format comes from the extension, or from the first non-space character
-//! when reading stdin, so `cat sales.csv | charton bar -` and
-//! `ls | to json | charton bar -` both work without a file name.
+//! The format comes from the extension, with one content check: a `.json` file
+//! may hold a row table or a GeoJSON FeatureCollection, and the value decides
+//! which. Stdin has no extension, so its first non-space character decides.
+//! `cat sales.csv | charton bar -` and `ls | to json | charton bar -` both work
+//! without a file name. A leading UTF-8 BOM is removed at this boundary.
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
@@ -108,9 +110,8 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     })
 }
 
-/// A UTF-8 BOM is not part of a text file's content, but Windows editors and
-/// PowerShell's `-Encoding utf8` write one. Every CLI reader drops it once, so
-/// a JSON document, a CSV header and a GeoJSON FeatureCollection all start at
+/// A UTF-8 BOM is an encoding marker, not content. Strip it once at the input
+/// boundary so a document, a CSV header and a GeoJSON collection all begin at
 /// their first real character.
 pub(crate) fn strip_bom(text: String) -> String {
     match text.strip_prefix('\u{feff}') {
@@ -228,8 +229,9 @@ impl Format {
     }
 }
 
-/// The format of a file: its extension, with a `.json` file asking the
-/// content whether it is a table or a GeoJSON FeatureCollection.
+/// A file's format. `.json` may be either a row table or a GeoJSON
+/// FeatureCollection, so its content decides; every other extension is
+/// decisive.
 fn format_for(path: &Path, text: &str) -> Format {
     match Format::from_extension(path) {
         Some(Format::Json) if matches!(sniff(text), Format::GeoJson) => Format::GeoJson,
@@ -238,8 +240,9 @@ fn format_for(path: &Path, text: &str) -> Format {
     }
 }
 
-/// Guess the format of stdin: a GeoJSON FeatureCollection, another JSON value,
-/// or a delimited table.
+/// Classify text by its first non-space character: a GeoJSON
+/// FeatureCollection, another JSON value, or a delimited table. Stdin uses it,
+/// and so does a `.json` file whose content the extension cannot settle.
 fn sniff(text: &str) -> Format {
     let trimmed = text.trim_start();
     if trimmed.starts_with('{') {
