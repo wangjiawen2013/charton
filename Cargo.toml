@@ -18,13 +18,13 @@ keywords = ["plotting", "visualization", "grammar-of-graphics", "ai", "mcp"]
 categories = ["visualization", "science", "graphics", "wasm"]
 
 [features]
-default = []
-
-# PDF export.
-pdf = ["dep:krilla", "dep:ab_glyph", "dep:fontdb"]
+default = ["png", "pdf", "terminal", "wgpu", "arrow"]
 
 # PNG export (CPU raster).
 png = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
+
+# PDF export.
+pdf = ["dep:krilla", "dep:ab_glyph", "dep:fontdb"]
 
 # Terminal renderers: the character grid, Kitty, iTerm2, Sixel and truecolor
 # half-blocks. Only the bitmap renderers need a codec, which is `png`.
