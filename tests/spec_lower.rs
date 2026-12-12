@@ -334,3 +334,30 @@ fn a_missing_column_says_which_ones_exist() {
         error.expected
     );
 }
+
+#[test]
+fn a_geo_document_draws_one_path_per_geojson_feature() {
+    // Two separate islands, each its own feature in the loader's vocabulary:
+    // the same `_ring_id` (0) but a different `_path_id`. Under geo coordinates
+    // the document names only the colour; lowering must read the loader's
+    // grouping columns or both islands end up joined by one stray edge.
+    let svg = render(
+        r##"{
+            "data": { "values": [
+                { "_lon": 0.0,  "_lat": 0.0,  "_path_id": "feature_0#0", "_ring_id": 0, "value": 10 },
+                { "_lon": 2.0,  "_lat": 0.0,  "_path_id": "feature_0#0", "_ring_id": 0, "value": 10 },
+                { "_lon": 1.0,  "_lat": 2.0,  "_path_id": "feature_0#0", "_ring_id": 0, "value": 10 },
+                { "_lon": 10.0, "_lat": 10.0, "_path_id": "feature_1#0", "_ring_id": 0, "value": 20 },
+                { "_lon": 12.0, "_lat": 10.0, "_path_id": "feature_1#0", "_ring_id": 0, "value": 20 },
+                { "_lon": 11.0, "_lat": 12.0, "_path_id": "feature_1#0", "_ring_id": 0, "value": 20 }
+            ]},
+            "charton": { "mark": "polygon", "coord": "geo" },
+            "encoding": { "color": { "field": "value" } }
+        }"##,
+    );
+    let fills = svg.matches(r#"fill-rule="evenodd""#).count();
+    assert_eq!(
+        fills, 2,
+        "each feature must be its own path, got {fills} filled path(s)"
+    );
+}

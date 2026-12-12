@@ -259,7 +259,10 @@ fn build_tree(
             if geo {
                 encoding.x = Some(X::new("_lon"));
                 encoding.y = Some(Y::new("_lat"));
-                encoding.path_group = Some(PathGroup::new("_ring"));
+                // One path per feature part (`_path_id`), with each ring of a
+                // polygon as its own subpath (`_ring_id`), so a MultiPolygon
+                // country is not stitched into one shape and holes punch out.
+                encoding.path_group = Some(PathGroup::new("_path_id").with_subpath("_ring_id"));
             }
             base.mark_polygon()?
                 .configure_polygon(|mark| style_polygon(mark, &style))
