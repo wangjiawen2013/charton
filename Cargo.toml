@@ -62,7 +62,7 @@ png = { version = "0.18", optional = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Browser DOM/canvas bindings for the `wgpu` path.
 wasm-bindgen = { version = "0.2", optional = true }
-web-sys = { version = "0.3", optional = true, features = ["CssStyleDeclaration", "HtmlCanvasElement", "CanvasRenderingContext2d"] }
+web-sys = { version = "0.3", optional = true, features = ["CssStyleDeclaration", "Document", "Element", "HtmlCanvasElement", "HtmlElement", "Node", "Window", "CanvasRenderingContext2d"] }
 
 # Release profile for shipped binaries.
 [profile.release]

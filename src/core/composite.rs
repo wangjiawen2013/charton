@@ -2298,27 +2298,65 @@ impl LayeredChart {
                             ))
                         })?;
 
-                // Style configurations for matching overlay alignment and blending
-                html_element
-                    .style()
-                    .set_property("position", "absolute")
-                    .unwrap();
-                html_element.style().set_property("top", "0").unwrap();
-                html_element.style().set_property("left", "0").unwrap();
-                html_element.style().set_property("width", "100%").unwrap();
-                html_element.style().set_property("height", "100%").unwrap();
-                html_element
-                    .style()
-                    .set_property("pointer-events", "none")
-                    .unwrap();
-                html_element
-                    .style()
-                    .set_property("background", "transparent")
-                    .unwrap();
-
-                if let Some(parent) = host_canvas.parent_node() {
-                    parent.append_child(&text_canvas).unwrap();
+                fn set_style(
+                    element: &web_sys::HtmlElement,
+                    name: &str,
+                    value: &str,
+                ) -> Result<(), ChartonError> {
+                    element.style().set_property(name, value).map_err(|_| {
+                        ChartonError::Render(format!("Failed to set the CSS property {name}"))
+                    })
                 }
+
+                // The overlay is positioned over the host canvas, so its containing
+                // block must be the parent that holds both of them. A parent that is
+                // not positioned already would make `left`/`top` resolve against a
+                // further ancestor, so give it a positioning context of its own.
+                let parent = host_canvas.parent_element().ok_or_else(|| {
+                    ChartonError::Render(String::from("Canvas has no parent element"))
+                })?;
+                let parent_position = window
+                    .get_computed_style(&parent)
+                    .map_err(|_| {
+                        ChartonError::Render(String::from("Failed to read parent style"))
+                    })?
+                    .map(|style| style.get_property_value("position").unwrap_or_default())
+                    .unwrap_or_default();
+                if parent_position == "static" {
+                    let parent_html = parent.dyn_ref::<web_sys::HtmlElement>().ok_or_else(|| {
+                        ChartonError::Render(String::from("Parent is not an HtmlElement"))
+                    })?;
+                    set_style(parent_html, "position", "relative")?;
+                }
+                parent.append_child(&text_canvas).map_err(|_| {
+                    ChartonError::Render(String::from("Failed to append the text canvas"))
+                })?;
+
+                // Match the canvas' CSS box, so the text lands on the pixels the GPU
+                // drew underneath it even when the parent is larger than the canvas.
+                let css_width = match host_canvas.client_width() {
+                    0 => self.width as i32,
+                    width => width,
+                };
+                let css_height = match host_canvas.client_height() {
+                    0 => self.height as i32,
+                    height => height,
+                };
+                set_style(html_element, "position", "absolute")?;
+                set_style(
+                    html_element,
+                    "left",
+                    &format!("{}px", host_canvas.offset_left()),
+                )?;
+                set_style(
+                    html_element,
+                    "top",
+                    &format!("{}px", host_canvas.offset_top()),
+                )?;
+                set_style(html_element, "width", &format!("{}px", css_width))?;
+                set_style(html_element, "height", &format!("{}px", css_height))?;
+                set_style(html_element, "pointer-events", "none")?;
+                set_style(html_element, "background", "transparent")?;
 
                 let instance = wgpu::Instance::default();
                 let surface_target = wgpu::SurfaceTarget::Canvas(host_canvas.clone());
