@@ -315,73 +315,45 @@ charton validate chart.json --data assets/sales.csv   # the document and its tab
 charton schema > charton.schema.json                  # the format, for editors and agents
 ```
 
-`validate` names the problem, the exact spot and a hint; `schema` is the JSON
-Schema an editor or an assistant reads for completion and inline errors; and
-`charton mcp` hands the same document to an agent. Every key — `data`, `mark`,
-`encoding`, `charton`, `transform`, `layer`, `facet`, `config` — is in
+`validate` tells you what is wrong, where, and how to fix it. `-` reads the
+document from stdin, `--json` prints the report for scripts, and exit code 4
+means there are problems. `schema` prints the JSON Schema of the document: hand
+it to an editor or an assistant and you get completion and error messages,
+because it is built from the same rules `validate` checks. There is no published
+copy — run the command when you need it. `charton mcp` gives an agent the same
+document. Every key — `data`, `mark`, `encoding`, `charton`, `transform`,
+`layer`, `facet`, `config` — is in
 [Writing a chart document](../docs/src/spec/index.md).
 
 ---
 
 ## Flags
 
-A flag that names a column means a column of your table — `-x`, `-y`, `-c`,
-`--size`, `--shape`, `--text`, `--path-group`, `--z`, `--y2`,
-`--category-field`. A fixed value lives one level up, at the mark:
-`--mark-color red`, not `-c red`. Only five flags carry a short form —
-`-x`, `-y`, `-c`, `-o`, `-t` — so a short letter always means the same thing.
-
-Each mark lists only the flags it reads, with a line of help each:
-`charton bar --help`. Every flag, the marks that read it and the document field
-it fills are in the generated table at [One Vocabulary Across
-Surfaces](../docs/src/concepts/vocabulary.md).
+A flag that names a column takes a column of your table; a fixed value goes one
+level up, at the mark: `--mark-color red`, not `-c red`. Only five flags carry a
+short form — `-x`, `-y`, `-c`, `-o`, `-t` — so a short letter always means the
+same thing. Each mark lists only the flags it reads, with a line of help each —
+`charton bar --help`. The full table, with the document field every flag fills,
+is in [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md).
 
 ---
 
-## Commands
+## The MCP server
 
-A mark command and `render` both go through a document: flags in, checked, drawn.
+`charton mcp` is a stdio [MCP](https://modelcontextprotocol.io) server: an agent
+starts it, not you, so there is nothing to run by hand. `--root` is the folder
+its tools may touch — every path is relative to it — and `--allow-write` also
+lets `export_spec` save files there.
 
-### `validate` — check before you draw
-
-```sh
-charton validate chart.json
-charton validate chart.json --data assets/sales.csv
-charton validate - --json < chart.json
-```
-
-Without `--json` you get a one-line `ok:` or the problems on stderr; with
-`--json` the report goes to stdout, and every problem has a `code`, the exact
-spot (`at`) and usually a `hint`. `--data` also checks the table: column names,
-value types, row shape. Exit code 4 means "the file has problems". The codes are
-in [Writing a chart document](../docs/src/spec/index.md#when-it-is-wrong).
-
-### `schema` — the document format, for tools
+Register it with your client. For Pi that is one command, which writes the
+project's `.pi/mcp.json` (`-l`; leave it off for `~/.pi/agent/mcp.json`):
 
 ```sh
-charton schema > charton.schema.json
-charton schema -o charton.schema.json --force
-charton schema -o - | jq '.properties.mark'
+pi mcp add -l charton -- charton mcp --root ./data
 ```
 
-Prints the JSON Schema for this build — the same rules the validator checks, so
-your editor and `charton` agree. It is not published anywhere; run this when you
-want the file.
-
-### The MCP server
-
-```sh
-charton mcp --root ./data
-charton mcp --root ./data --allow-write
-```
-
-A stdio [MCP](https://modelcontextprotocol.io) server. `--root` is the folder the
-tools may touch: every path is relative to it, and `--allow-write` lets
-`export_spec` save files there too.
-
-For Pi, put the entry in `.pi/mcp.json` in the project (or in
-`~/.pi/agent/mcp.json` to use it everywhere); Claude Code and other clients use
-the same `mcpServers` shape, only the file differs.
+Claude Code, Cursor and most other clients read the same `mcpServers` object;
+only the file that holds it differs. VS Code calls the key `servers`.
 
 ```json
 {
@@ -392,10 +364,6 @@ the same `mcpServers` shape, only the file differs.
     }
   }
 }
-```
-
-```sh
-pi mcp add -l charton -- charton mcp --root ./data
 ```
 
 The eight tools, the sandbox and the protocol are in
