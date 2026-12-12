@@ -1,25 +1,25 @@
 # charton-cli
 
-Turn a table into a chart — inline in the terminal, or saved as SVG, PNG or PDF.
-No Rust toolchain, no Node, no Python.
+`charton` turns a table into a chart — in the terminal, or saved as SVG, PNG or
+PDF — with no Rust toolchain, no Node and no Python. It is the command-line front
+end of the [charton](https://github.com/wangjiawen2013/charton) engine: one
+static binary that runs in many shells, or under an AI agent.
 
-`charton` is the command-line front end of the
-[charton](https://github.com/wangjiawen2013/charton) engine: one static binary
-that works the same in any shell (Bash, PowerShell and Nushell are tested) or
-under an AI agent. It works in three steps:
+On the command line, a chart takes three steps:
 
 1. Give it a table — CSV, TSV, JSON or GeoJSON, as a file or through a pipe.
-2. Pick what to draw (`point`, `bar`, `line`, …) and name the columns:
+2. Use a drawing command on that table, for example
    `charton point data.csv -x a -y b`.
 3. You get a chart: drawn in the terminal, or saved with `-o chart.svg`
    (`.png` and `.pdf` work too).
 
-To keep the chart and draw it again later, add `--emit-spec chart.json` to that
-command. `charton render chart.json` then draws the same chart wherever you are.
+The same chart can also be saved as a JSON file: add `--emit-spec chart.json`
+to any drawing command. It holds settings — which table, which columns, which
+colours — not a picture and not a program. Any tool can use it: `charton render`
+draws it again, and so can an AI assistant through `charton mcp`.
 
 `recipe` draws a standard chart by name (bump, candlestick, waterfall);
-`validate` checks a chart file, `schema` prints its format, and `mcp` lets an AI
-assistant run all of this.
+`validate` checks a chart file and `schema` prints its format.
 
 <p align="center">
   <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
