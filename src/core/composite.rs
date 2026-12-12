@@ -2238,9 +2238,7 @@ impl LayeredChart {
                 .get_element_by_id(canvas_id)
                 .ok_or_else(|| ChartonError::Render(format!("Canvas {} not found", canvas_id)))?
                 .dyn_into::<HtmlCanvasElement>()
-                .map_err(|_| {
-                    ChartonError::Render(String::from("Element is not a canvas"))
-                })?;
+                .map_err(|_| ChartonError::Render(String::from("Element is not a canvas")))?;
 
             let dpr = window.device_pixel_ratio();
             let display_width = (self.width as f64 * dpr).round() as u32;
@@ -2266,9 +2264,7 @@ impl LayeredChart {
                     &self.theme.background_color.to_css_string(),
                 )
                 .map_err(|_| {
-                    ChartonError::Render(String::from(
-                        "Failed to set CSS background property",
-                    ))
+                    ChartonError::Render(String::from("Failed to set CSS background property"))
                 })?;
 
             let state = if let Some(cached) =
@@ -2293,9 +2289,7 @@ impl LayeredChart {
                     text_canvas
                         .dyn_ref::<web_sys::HtmlElement>()
                         .ok_or_else(|| {
-                            ChartonError::Render(String::from(
-                                "Failed to cast to HtmlElement",
-                            ))
+                            ChartonError::Render(String::from("Failed to cast to HtmlElement"))
                         })?;
 
                 fn set_style(
@@ -2317,15 +2311,14 @@ impl LayeredChart {
                 })?;
                 let parent_position = window
                     .get_computed_style(&parent)
-                    .map_err(|_| {
-                        ChartonError::Render(String::from("Failed to read parent style"))
-                    })?
+                    .map_err(|_| ChartonError::Render(String::from("Failed to read parent style")))?
                     .map(|style| style.get_property_value("position").unwrap_or_default())
                     .unwrap_or_default();
                 if parent_position == "static" {
-                    let parent_html = parent.dyn_ref::<web_sys::HtmlElement>().ok_or_else(|| {
-                        ChartonError::Render(String::from("Parent is not an HtmlElement"))
-                    })?;
+                    let parent_html =
+                        parent.dyn_ref::<web_sys::HtmlElement>().ok_or_else(|| {
+                            ChartonError::Render(String::from("Parent is not an HtmlElement"))
+                        })?;
                     set_style(parent_html, "position", "relative")?;
                 }
                 parent.append_child(&text_canvas).map_err(|_| {
@@ -2462,13 +2455,9 @@ impl LayeredChart {
                 .text_canvas
                 .get_context("2d")
                 .map_err(|e| ChartonError::Render(format!("Could not get 2D context: {:?}", e)))?
-                .ok_or_else(|| {
-                    ChartonError::Render(String::from("2D context unavailable"))
-                })?
+                .ok_or_else(|| ChartonError::Render(String::from("2D context unavailable")))?
                 .dyn_into::<CanvasRenderingContext2d>()
-                .map_err(|_| {
-                    ChartonError::Render(String::from("Failed to cast 2D context"))
-                })?;
+                .map_err(|_| ChartonError::Render(String::from("Failed to cast 2D context")))?;
 
             ctx.clear_rect(0.0, 0.0, display_width as f64, display_height as f64);
             ctx.save();
