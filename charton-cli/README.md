@@ -14,7 +14,7 @@ On the command line, a chart takes three steps:
    (`.png` and `.pdf` work too).
 
 <p align="center">
-  <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
+  <img src="assets/shell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
 </p>
 
 ---

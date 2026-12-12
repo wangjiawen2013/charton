@@ -17,5 +17,5 @@ target
 docs/book
 
 # Generated while recording the CLI demo GIF
-charton-cli/assets/nushell-demo.raw.gif
+charton-cli/assets/shell-demo.raw.gif
 charton-cli/assets/demo-chart.png

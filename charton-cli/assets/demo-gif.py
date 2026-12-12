@@ -16,9 +16,9 @@ from pathlib import Path
 from PIL import Image
 
 ASSETS = Path(__file__).resolve().parent
-RAW = ASSETS / "nushell-demo.raw.gif"
+RAW = ASSETS / "shell-demo.raw.gif"
 CHART = ASSETS / "demo-chart.png"
-OUT = ASSETS / "nushell-demo.gif"
+OUT = ASSETS / "shell-demo.gif"
 
 # `demo.tape` clears the setup at 3.2 s and the command completes at 7.9 s,
 # at 25 frames per second.

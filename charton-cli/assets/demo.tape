@@ -10,7 +10,7 @@
 # capture the Kitty, iTerm2 or Sixel escape sequences the CLI sends, so the
 # recording shows the bitmap those protocols carry instead.
 
-Output assets/nushell-demo.raw.gif
+Output assets/shell-demo.raw.gif
 
 Set Shell "bash"
 Set Width 1024
