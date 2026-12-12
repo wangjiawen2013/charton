@@ -173,55 +173,49 @@ That covers anything that is "the same rows, several shapes".
 
 ## Level 3 — Transform the table (`--transform`)
 
-Some numbers are not in your table yet: a smooth density curve, a running total,
-a percentile box. `--transform` computes them first, then the mark draws the
-result. Give it a JSON object, a list of them, or `@file.json` for a long recipe;
-repeat the flag and the steps run in the order given. The JSON can wrap across
-lines inside its quotes, so a long one stays one command.
+Some numbers are not in your table yet: a smooth curve, a running total, a
+quartile box. `--transform` computes them first and the mark draws the result.
+Give it one JSON object, a list of them, or `@file.json`; repeat the flag and the
+steps run in the order given.
 
 ```sh
 # score (raw values) --density--> value + density (curve points)
 charton area assets/data.csv -x value -y density --transform '{"op":"density","field":"score","as":["value","density"]}'
 ```
 
-There are ten transforms, and these are all of them:
+Ten transforms, and these are all of them:
 
-| Transform | What it does | Uses | Adds (default `as`) |
-|---|---|---|---|
-| `filter` | Keep only the rows a predicate accepts | `field` + `equal`/`range`/`oneOf` | the same table, fewer rows |
-| `fold` | Turn columns into a `key`/`value` pair | `fold`, `as` | `key`, `value` |
-| `aggregate` | Collapse rows into one per group | `aggregate`, `groupby` | the `as` names |
-| `bin` | Write the edges of each row's bin as two columns | `bin`, `field`, `as` | `bin_<field>`, `bin_<field>_end` |
-| `window` | A running total or a rank; one row in, one row out | `window`, `groupby` | the `as` name |
-| `density` | A smooth curve of where the values cluster | `field`, `group-by`, `bandwidth`, `kernel`, `cumulative`, `counts`, `trim` | `<field>`, `density` |
-| `density-2d` | The same, for two columns at once | `x`, `y`, `grid-size`, `bandwidth`, `padding` | `x`, `y`, `density` |
-| `contour` | Lines of equal value on a grid | `x`, `y`, `z`, `levels`, `level-as` | `x`, `y`, `path_group` |
-| `band` | A ribbon as wide as another column (half a violin, a ridge) | `value`, `width`, `center`, `group`, `side`, `scale`, `band-width`, `overlap`, `span`, `split`, `position` | `x`, `y`, `path_group` |
-| `quantile-box` | A box around the middle half of the values | `value`, `category`, `group`, `width`, `box-width`, `span`, `position` | `x`, `y`, `path_group` |
+| Transform | What it does | Adds (default `as`) |
+|---|---|---|
+| `filter` | Keeps the rows a predicate accepts | the same table, fewer rows |
+| `fold` | Turns columns into a `key`/`value` pair | `key`, `value` |
+| `aggregate` | Collapses rows into one per group | the `as` names |
+| `bin` | Writes the edges of each row's bin | `bin_<field>`, `bin_<field>_end` |
+| `window` | A running total or a rank; one row in, one row out | the `as` name |
+| `density` | A smooth curve of where the values cluster | `<field>`, `density` |
+| `density-2d` | The same for two columns at once | `x`, `y`, `density` |
+| `contour` | Lines of equal value on a grid | `x`, `y`, `path_group` |
+| `band` | A ribbon as wide as another column (half a violin, a ridge) | `x`, `y`, `path_group` |
+| `quantile-box` | A box around the middle half of the values | `x`, `y`, `path_group` |
 
-Five of them are written Vega-Lite's way, such as `{"window": [...]}`; the other
-five say `op`, such as `{"op": "density", ...}`. You can mix them in one list.
+The first five are written Vega-Lite's way (`{"window": [...]}`); the last five
+carry `op` (`{"op": "density", ...}`), and one list can mix both. Each takes its
+own keys, and a wrong one is an error that lists what it accepts:
 
-`window` supports `rank`, `row_number`, `cume_dist` and `cumulative_sum`; other
-names are rejected. An unknown transform, a missing key or a mistyped column is
-an error pointing at the exact spot, never silently ignored. The saved chart
-keeps the whole chain:
-
-```sh
-charton line assets/data.csv -x score -y ecdf -c group --interpolation step --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
+```text
+at fields: unknown field `fields`, expected one of `op`, `field`, `as`, `group-by`, `bandwidth`, `kernel`, `cumulative`, `counts`, `trim`
 ```
 
-An ECDF is a step line over a `cume_dist` window; a running total is a
-`cumulative_sum`. Folding is how a wide table becomes a chart with a legend:
+An ECDF is a `cume_dist` window drawn as a step line (a running total is
+`cumulative_sum`), and folding is how a wide table becomes a chart with a legend:
 
 ```sh
+# an ECDF: a cume_dist window, drawn step by step
+charton line assets/data.csv -x score -y ecdf -c group --interpolation step --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
+
+# a wide table: fold two columns into key/value, then colour by key
 charton point assets/dumbbell.csv -x country -y value -c year --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
 ```
-
-There is no `calculate`: a chart file holds data, not code. If you need a new
-column, compute it before `charton` runs (`jq`, `awk`, `python -c`). A waterfall,
-for example, needs a running total and a base column; `charton` then draws it as
-a floating bar with `--y base --y2 total`.
 
 ---
 
