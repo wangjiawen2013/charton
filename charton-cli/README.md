@@ -289,21 +289,11 @@ The list is short and fixed: `dumbbell`, `candlestick`,
 
 ## Documents — a chart you can save, review and replay
 
-Everything at Levels 2–4 is a JSON chart file — a small subset of Vega-Lite v5
-that `render` draws. It holds settings (which table, which columns, which
-colours), not a picture or a program, so you can commit it, review it, and let a
-library or an agent draw it again.
-
-```sh
-charton render chart.json -o report.pdf
-charton render chart.json                     # inline in a terminal
-charton render - -o report.svg < chart.json   # a document from stdin
-```
-
-Every key — `data`, `mark`, `encoding`, `charton`, `transform`, `layer`, `facet`,
-`config` — is in [Writing a chart document](../docs/src/spec/index.md).
-
-A mark command's `--emit-spec` writes the chart you just drew as a JSON file:
+Every chart is settings — which table, which columns, which colours — not a
+picture and not a program. Add `--emit-spec chart.json` to any drawing command,
+from a single mark to a recipe, and that chart becomes a JSON document: a small
+subset of Vega-Lite v5 that `render` draws. It is what you commit and review,
+and what the library and an agent can draw again:
 
 ```sh
 charton bar assets/sales.csv -x region -y revenue --emit-spec chart.json -o a.svg
@@ -311,17 +301,28 @@ charton render chart.json -o b.svg
 cmp a.svg b.svg        # identical
 ```
 
-Both commands build the chart the same way, so the document *is* the chart. With
-stdin input the document records `"url": "-"`, so it replays through a pipe:
+Both commands build the chart the same way, so the document *is* the chart.
+`render` draws it wherever a chart can go:
+
+```sh
+charton render chart.json -o report.pdf
+charton render chart.json                     # inline in a terminal
+charton render - -o report.svg < chart.json   # a document from stdin
+```
+
+With stdin input the document records `"url": "-"`, so it replays through a pipe:
 
 ```sh
 cat assets/sales.csv | charton point - --x region --y revenue --emit-spec chart.json -o a.svg
 cat assets/sales.csv | charton render chart.json -o b.svg
 ```
 
-An editor that reads JSON Schema gets completion and inline errors from
-`charton schema`. `charton validate` checks the file before you draw it, and
-`charton mcp` hands the same document to an AI assistant.
+Three commands work on the document itself. `charton validate` checks it before
+you draw — with `--data`, the table it names too. `charton schema` prints its
+JSON Schema, the completion and inline errors an editor or an assistant needs to
+write one. `charton mcp` hands the same document to an agent. Every key —
+`data`, `mark`, `encoding`, `charton`, `transform`, `layer`, `facet`, `config` —
+is in [Writing a chart document](../docs/src/spec/index.md).
 
 ---
 
