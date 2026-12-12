@@ -348,7 +348,7 @@ A mark command and `render` both go through a document: flags in, checked, drawn
 
 ```sh
 charton validate chart.json
-charton validate chart.json --data assets/data.csv
+charton validate chart.json --data assets/sales.csv
 charton validate - --json < chart.json
 ```
 
@@ -489,7 +489,7 @@ command reads from `-`, so the same binary and flags apply:
 
 ```nu
 ls | select name size | to json | charton bar - -x name -y size
-open sales.csv | to json | charton line - -x month -y revenue -o revenue.svg
+open assets/sales.csv | to json | charton line - -x quarter -y revenue -o revenue.svg
 ```
 
 The [command line](../docs/src/getting_started/cli.md#nushell) chapter has the
