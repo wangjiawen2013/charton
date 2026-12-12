@@ -283,7 +283,6 @@ and what the library and an agent can draw again:
 ```sh
 charton bar assets/sales.csv -x region -y revenue --emit-spec chart.json -o a.svg
 charton render chart.json -o b.svg
-cmp a.svg b.svg        # identical
 ```
 
 Both commands build the chart the same way, so the document *is* the chart.
@@ -292,7 +291,6 @@ Both commands build the chart the same way, so the document *is* the chart.
 ```sh
 charton render chart.json -o report.pdf
 charton render chart.json                     # inline in a terminal
-charton render - -o report.svg < chart.json   # a document from stdin
 ```
 
 With stdin input the document records `"url": "-"`, so it replays through a pipe:
