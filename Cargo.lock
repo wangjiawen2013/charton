@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "charton-cli"
-version = "0.1.0"
+version = "0.9.3"
 dependencies = [
  "charton",
  "clap",

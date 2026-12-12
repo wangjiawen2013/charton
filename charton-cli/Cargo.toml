@@ -1,6 +1,6 @@
 [package]
 name = "charton-cli"
-version = "0.1.0"
+version = "0.9.3"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/wangjiawen2013/charton"
@@ -15,7 +15,7 @@ name = "charton"
 path = "src/main.rs"
 
 [dependencies]
-charton = { path = "..", version = "0.9", features = ["png", "pdf", "terminal"] }
+charton = { path = "..", version = "0.9.3", features = ["png", "pdf", "terminal"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
 schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
