@@ -58,7 +58,7 @@ Verify:
 ```sh
 charton --version
 charton point --help
-```sh
+```
 
 ---
 
