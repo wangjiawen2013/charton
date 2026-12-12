@@ -13,12 +13,6 @@ On the command line, a chart takes three steps:
 3. You get a chart: drawn in the terminal, or saved with `-o chart.svg`
    (`.png` and `.pdf` work too).
 
-Most charts are one command. For the rest, `--layer` and `--transform` compose
-the same pieces, [recipes](#recipes--the-same-pieces-named) name the common
-combinations, and any chart can be saved as a
-[JSON document](#documents--a-chart-you-can-save-review-and-replay) to review
-and replay.
-
 <p align="center">
   <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
 </p>
@@ -45,11 +39,8 @@ Or, with Rust installed:
 cargo install charton-cli
 ```
 
-Verify:
-```sh
-charton --version
-charton point --help
-```
+Install, then check: `charton --version`, and `charton point --help` for the
+flags of one mark.
 
 ---
 
@@ -87,8 +78,7 @@ two kinds:
 
 ### Quick start
 
-The mark is the subcommand and `-x` / `-y` name the columns. That is the whole
-essentials:
+The mark is the subcommand and `-x` / `-y` name the columns. The essentials:
 
 ```sh
 # Draw inline
@@ -113,10 +103,9 @@ Everything else is optional:
 charton bar assets/sales.csv -x region -y revenue -c quarter --stack stacked
 charton bar assets/sales.csv -x region -y revenue --aggregate mean
 
-# Points and lines: a beeswarm, one line per group, an area
+# Points and lines: a beeswarm, one line per group
 charton point assets/data.csv -x group -y score --layout beeswarm
 charton line assets/data.csv -x t -y v -c group
-charton area assets/data.csv -x t -y v -c group
 
 # Computing marks: a density curve, a violin, a histogram, a boxplot
 charton density assets/data.csv -x score -c group --opacity 0.5
@@ -130,8 +119,8 @@ charton errorbar assets/data.csv -x category -y score
 
 # A heatmap (the cell's value is its colour), contour, and a 2-D density
 charton rect assets/grid.csv -x x -y y -c z
-charton contour assets/grid.csv -x x -y y --z z -o contour.svg
-charton density_2d assets/data.csv -x a -y b -o density_2d.svg
+charton contour assets/grid.csv -x x -y y --z z
+charton density_2d assets/data.csv -x a -y b
 
 # Polar: pie / donut (omit -x so y is the slice size), rose (x is the angle)
 charton bar assets/data.csv -y amount -c category --coord polar --inner-radius 0.5
@@ -139,9 +128,11 @@ charton bar assets/data.csv -x category -y amount --coord polar
 
 # Facets, a map, and labels next to points
 charton point assets/data.csv -x a -y b --facet-wrap group
-charton polygon assets/world.geojson --coord geo -c POP_EST -o world.png
+charton polygon assets/world.geojson --coord geo -c POP_EST
 charton text assets/data.csv -x a -y b --text category
 ```
+
+Run the examples from `charton-cli/`; `assets/` holds the tables they read.
 
 ---
 
@@ -162,11 +153,10 @@ charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer '
 charton rule assets/ohlc.csv -x date -y low --y2 high -c direction --layer '{"mark":"bar","y":"open","y2":"close"}'
 ```
 
-Each layer is a small chart of its own. In the saved JSON it sits in a `layer`
-list, the first one being the main mark, and its columns go under `encoding`: the
-short form above (`"y": "y2011"`) is stored as
-`{"encoding": {"y": {"field": "y2011"}}}`. A layer only takes what its mark can
-draw, which is why the points in the dumbbell do not inherit the rule's `y2`.
+Each layer is a small chart of its own: in the saved JSON it sits in a `layer`
+list, the first entry being the main mark, with its columns under `encoding`.
+A layer only takes what its mark can draw, so the dumbbell's points do not
+inherit the rule's `y2`.
 
 Other one-liners at this level:
 
@@ -213,10 +203,9 @@ Five of them are written Vega-Lite's way, such as `{"window": [...]}`; the other
 five say `op`, such as `{"op": "density", ...}`. You can mix them in one list.
 
 `window` supports `rank`, `row_number`, `cume_dist` and `cumulative_sum`; other
-names are rejected.
-An unknown transform, a missing key or a mistyped column is an error that points
-at the exact spot, never silently ignored. The saved chart file keeps the whole
-chain, so `--emit-spec` turns it into a file you can edit:
+names are rejected. An unknown transform, a missing key or a mistyped column is
+an error pointing at the exact spot, never silently ignored. The saved chart
+keeps the whole chain:
 
 ```sh
 charton line assets/data.csv -x score -y ecdf -c group --interpolation step --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
@@ -255,16 +244,7 @@ charton violin assets/data.csv -x category -y score --layer '{
 ```
 
 A ridgeline is the same pieces on their side: a density, a one-sided band and a
-polygon, with `--flip`.
-
-```sh
-charton polygon assets/data.csv -x x -y y --path-group path_group --category-field category -c category --flip --opacity 0.85 --stroke '#2c3e50' --transform '[
-  {"op": "density", "field": "score", "as": ["value", "density"], "group-by": ["category"]},
-  {"op": "band", "value": "value", "width": "density", "center": "category",
-   "side": "right", "scale": "per-group", "overlap": 2.5, "band-width": 1.0,
-   "as": ["x", "y", "path_group"]}
-]'
-```
+polygon, with `--flip`. `charton recipe ridgeline` expands to exactly that.
 
 A bump chart ranks the rows, then draws a line with its points:
 
@@ -310,9 +290,9 @@ The list is short and fixed: `dumbbell`, `candlestick`,
 ## Documents — a chart you can save, review and replay
 
 Everything at Levels 2–4 is a JSON chart file — a small subset of Vega-Lite v5
-that `render` draws. It holds settings — which table, which columns, which
-colours — not a picture and not a program. That file is what you commit and
-review, and what the library and an agent can draw again.
+that `render` draws. It holds settings (which table, which columns, which
+colours), not a picture or a program, so you can commit it, review it, and let a
+library or an agent draw it again.
 
 ```sh
 charton render chart.json -o report.pdf
@@ -345,122 +325,24 @@ An editor that reads JSON Schema gets completion and inline errors from
 
 ---
 
-## Flag reference
+## Flags
 
-Every flag that names a column means a column of your table: `--size`, `--shape`
-and `-c` are all columns. To pin one fixed value instead, write it in the chart
-file's `mark` object. Only five flags carry a short form — `-x`, `-y`,
-`-c`, `-o`, `-t` — so a short letter always means the same thing. Each mark lists
-only the flags it reads, so `charton bar --help` stays about bars. The full rule
-set is [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md).
+A flag that names a column means a column of your table — `-x`, `-y`, `-c`,
+`--size`, `--shape`, `--text`, `--path-group`, `--z`, `--y2`,
+`--category-field`. A fixed value lives one level up, at the mark:
+`--mark-color red`, not `-c red`. Only five flags carry a short form —
+`-x`, `-y`, `-c`, `-o`, `-t` — so a short letter always means the same thing.
 
-### Encodings
-
-| Flag | Meaning |
-|---|---|
-| `-x, --x <COLUMN>` | Column for the x axis. |
-| `-y, --y <COLUMN>` | Column for the y axis (`hist` uses a generated count, `density` a generated density, `violin` needs only this one). |
-| `-c, --color <COLUMN>` | Column that sets the colour, and so the groups (required for `rect`). |
-| `--path-group <COLUMN>` | Column grouping rows into one `path` / `polygon`. |
-| `--y2 <COLUMN>` | Second y value: the upper bound for `errorbar`/`rule`, or a floating `bar`. |
-| `--text <COLUMN>` | Label column for `text`. |
-| `--size <COLUMN>`, `--shape <COLUMN>` | Point size and shape, as columns (`point`). |
-| `--z <COLUMN>` | Value column for `contour`. |
-| `--category-field <COLUMN>` | Which category each band belongs to (violin outline, quantile box, ridge). |
-
-### Compose and transform
-
-| Flag | Meaning |
-|---|---|
-| `--layer <MARK\|JSON\|@FILE>` | Another mark on the same axes. A bare mark name keeps every setting; a JSON object changes only what it names. Repeatable. |
-| `--transform <JSON\|@FILE>` | One transform, a list of them, or a file. Repeatable; the steps run in the order given. |
-
-The full transform catalogue is in
-[Level 3](#level-3--transform-the-table---transform).
-
-### Statistics
-
-| Flag | Meaning |
-|---|---|
-| `--stack <MODE>` | Bar/area stacking: `none` \| `zero` \| `normalize` \| `center`. `stacked` is another name for `zero`. |
-| `--aggregate <OP>` | Aggregate y per x group: `sum` \| `mean` \| `median` \| `min` \| `max` \| `count` (`avg` and `average` mean `mean`). |
-| `--normalize` | Turn counts into proportions (`hist`, `bar`); not the same as `--stack normalize`. |
-| `--bins <N>` | Bin count for the horizontal axis (`hist`, `rect`); `--y-bins` for a heatmap's vertical axis. On `density_2d` and `contour` it is another spelling of `--grid-size` and `--levels`. |
-| `--grid-size <N>` | Cells per axis for `density_2d` (alias `--bins`). |
-| `--levels <N>` | How many lines to draw for `contour` (alias `--bins`). |
-
-### Mark parameters
-
-| Flag | Meaning |
-|---|---|
-| `--mark-color`, `--mark-size`, `--opacity` | Fixed colour, size and opacity. |
-| `--stroke`, `--stroke-width`, `--dash` | Outline colour, width and dash pattern (`6,4`). |
-| `--mark-shape` | Fixed symbol shape (`point`). |
-| `--interpolation` | `linear` \| `step` \| `step-before` (`line`). |
-| `--mark-width` | How wide each mark is within its slot (`bar`, `point`, `boxplot`, `errorbar`, `violin`). |
-| `--layout`, `--quasirandom-method` | Symbol placement (`point`): `standard` \| `jitter` \| `beeswarm` \| `quasirandom`. |
-| `--density-bandwidth`, `--density-kernel`, `--cumulative`, `--counts` | Settings for the density curve (`density`, `violin`). |
-| `--loess`, `--loess-bandwidth` | Smooth a line (`line`). |
-| `--cell-padding` | Heatmap cell padding (`rect`, `density_2d`). |
-| `--cap-length`, `--no-center` | Error bar caps and centre mark (`errorbar`). |
-| `--outlier-color`, `--outlier-size`, `--no-outliers` | Boxplot outliers (`boxplot`). |
-| `--anchor`, `--weight`, `--italic` | Where the text sits, its weight and italic (`text`). |
-
-### Scales, axes, and layout
-
-| Flag | Meaning |
-|---|---|
-| `--x-scale`, `--y-scale` | Axis scale: `linear` \| `log` \| `band` \| `point` \| `ordinal` \| `time` \| `utc`. |
-| `--x-min`, `--x-max`, `--y-min`, `--y-max` | Fix an axis bound (min and max go together). |
-| `--x-expand`, `--y-expand` | Padding beyond the data range: a fraction of it, or `LOW,HIGH` in data units. |
-| `--x-ticks`, `--y-ticks` | Explicit tick values, comma separated (`0,2,4`). |
-| `--x-format`, `--y-format`, `--legend-format` | Label format: `compact` \| `percent` \| `thousands`, or a JSON object (`{"prefix":"$","precision":2}`). |
-| `--x-label`, `--y-label` | Axis titles. |
-| `--color-label`, `--size-label`, `--shape-label` | Legend titles. |
-| `--x-angle` | Rotate x tick labels by this many degrees. |
-| `--tick-count <N>` | Aim for about this many ticks per axis. |
-| `--facet-wrap <COLUMN>`, `--facet-columns <N>` | Wrap panels by a column, in N columns. |
-| `--facet-row`, `--facet-col` | An explicit facet grid. |
-| `--facet-strategy` | How facet panels share scales: `fixed` (default) \| `free` \| `free-x` \| `free-y`. |
-| `--flip` | Swap the horizontal and vertical axes. |
-| `--coord <COORD>` | `cartesian` (default) \| `polar` \| `geo`. |
-| `--inner-radius`, `--start-angle`, `--end-angle` | Polar radius (`0.0`–`1.0`) and arc (`degrees`). |
-| `--geojson <FILE>` | The GeoJSON geometry to draw, with `--coord geo`. |
-
-### Appearance
-
-| Flag | Meaning |
-|---|---|
-| `-t, --title <TEXT>` | Chart title. |
-| `--description <TEXT>` | A sentence for screen readers; saved in the file and in the PDF, never drawn. |
-| `--theme <THEME>` | `auto` (default) \| `light` \| `dark`. |
-| `--background <COLOR>` | Canvas background, overriding the theme's. |
-| `--legend <POSITION>` | `left` \| `right` \| `top` \| `bottom` \| `none`. |
-| `--grid`, `--no-grid` | Force grid lines on or off. |
-| `--color-map <MAP>` | Continuous colour map (`viridis`, `magma`, …). |
-| `--margins <T,R,B,L>` | Canvas margins as fractions of the canvas. |
-| `--width`, `--height` | Pixel canvas size (default 800×600). |
-| `--font-scale <FACTOR>` | Multiply every chart font and its spacing; default 1.5. |
-
-### The document and the destination
-
-| Flag | Meaning |
-|---|---|
-| `--emit-spec <FILE>` | Also write the equivalent document (`-` for stdout). |
-| `-o, --output <FILE>` | Save a copy to `.svg`, `.png` or `.pdf`, and draw nothing. |
-| `--force` | Overwrite existing files (the image and the emitted document). |
-| `--raw` | Write the chart to stdout for a pipe (SVG; PNG with `--png`). |
-| `--png` | With `--raw`, PNG bytes instead of SVG text. |
-| `--inline [STYLE]` | Also draw the chart in the terminal. A style after a space chooses the renderer for this command; bare `--inline` uses `CHARTON_INLINE_STYLE`. |
-| `--scale <FACTOR>` | Make a PNG sharper: `2` doubles the pixels. |
+Each mark lists only the flags it reads, with a line of help each:
+`charton bar --help`. Every flag, the marks that read it and the document field
+it fills are in the generated table at [One Vocabulary Across
+Surfaces](../docs/src/concepts/vocabulary.md).
 
 ---
 
 ## Commands
 
-A mark command and `render` build a chart the same way: the flags become a
-document, and that document is checked and drawn. So `--emit-spec` gives you the
-chart itself, not a description of it.
+A mark command and `render` both go through a document: flags in, checked, drawn.
 
 ### `validate` — check before you draw
 
@@ -564,9 +446,9 @@ charton point assets/data.csv -x a -y b --inline kitty
 charton rect assets/grid.csv -x x -y y -c z --inline halfblock
 ```
 
-`--inline` draws the chart in the terminal, and may name the renderer for this
-command; the style follows a space (`--inline=kitty` is not accepted). Bare
-`--inline` uses `CHARTON_INLINE_STYLE`, and `text` when that is unset.
+`--inline` draws the chart in the terminal and may name the renderer after a
+space (`--inline=kitty` is not accepted); bare `--inline` uses
+`CHARTON_INLINE_STYLE`, and `text` when that is unset.
 
 | Style | What you get |
 |---|---|
@@ -584,9 +466,9 @@ light or a dark screen. Which characters `text` uses is in
 
 ## Theme
 
-`--theme` picks the colours: `auto` (default), `light` or `dark`. It changes
-colours only, never the layout. `auto` follows where the chart is going — the
-terminal's own background, or a white page for a saved file.
+`--theme` picks the colours: `auto` (default), `light` or `dark`; colours only,
+never layout. `auto` follows where the chart is going — the terminal's own
+background, or a white page for a saved file.
 
 ## Environment variables
 
@@ -603,8 +485,7 @@ looks wrong in the terminal, `text` always works.
 ## Nushell
 
 A Nushell pipeline is a table, and `to json` turns it into the JSON array a mark
-command reads from `-` — one step, then the same binary and the same flags as
-any other shell.
+command reads from `-`, so the same binary and flags apply:
 
 ```nu
 ls | select name size | to json | charton bar - -x name -y size
@@ -626,18 +507,13 @@ for spec in charts/*.json; do
   charton validate "$spec" --data assets/data.csv --json > /dev/null || exit 1
 done
 
-# draw every table in a directory
-for csv in data/*.csv; do
-  charton line "$csv" -x date -y value -o "out/$(basename "${csv%.csv}").svg" --force
-done
-
 # hand the chart to another program instead of writing it first
 charton bar assets/sales.csv -x region -y revenue --raw | rsvg-convert -o bars.png
 ```
 
-A mark command never writes a log line to stdout, so `--raw` and `--emit-spec -` are safe
-to pipe or redirect. On Windows, prefer `-o file.svg` over `> file.svg` in
-PowerShell: redirection rewrites the bytes into UTF-16.
+A mark command never writes a log line to stdout, so `--raw` and `--emit-spec -`
+are safe to pipe or redirect. On Windows, prefer `-o file.svg` over `> file.svg`
+in PowerShell: redirection rewrites the bytes into UTF-16.
 
 ## Learn more
 
