@@ -1,8 +1,8 @@
 name: Check
 
 # Runs on a push to main. Compiles the library with every feature and the CLI,
-# on Linux and macOS, so a broken backend or a unix-only mistake shows up here
-# instead of at release time.
+# on Linux and macOS, plus the library for wasm32, so a broken backend or a
+# platform-only mistake shows up here instead of at release time.
 #
 # Tests, examples, formatting and clippy are run by hand.
 on:
@@ -41,3 +41,22 @@ jobs:
 
       - name: CLI, its tests and its examples
         run: cargo check -p charton-cli --all-targets
+
+  wasm:
+    name: Compile (wasm32)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Library with the browser backend
+        run: cargo check --target wasm32-unknown-unknown --features wgpu
