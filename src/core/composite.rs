@@ -2229,17 +2229,17 @@ impl LayeredChart {
             }
 
             let window = web_sys::window()
-                .ok_or_else(|| ChartonError::Render(SingleColor::literal("No window found")))?;
+                .ok_or_else(|| ChartonError::Render(String::from("No window found")))?;
             let document = window
                 .document()
-                .ok_or_else(|| ChartonError::Render(SingleColor::literal("No document found")))?;
+                .ok_or_else(|| ChartonError::Render(String::from("No document found")))?;
 
             let host_canvas = document
                 .get_element_by_id(canvas_id)
                 .ok_or_else(|| ChartonError::Render(format!("Canvas {} not found", canvas_id)))?
                 .dyn_into::<HtmlCanvasElement>()
                 .map_err(|_| {
-                    ChartonError::Render(SingleColor::literal("Element is not a canvas"))
+                    ChartonError::Render(String::from("Element is not a canvas"))
                 })?;
 
             let dpr = window.device_pixel_ratio();
@@ -2255,7 +2255,7 @@ impl LayeredChart {
                 host_canvas
                     .dyn_ref::<web_sys::HtmlElement>()
                     .ok_or_else(|| {
-                        ChartonError::Render(SingleColor::literal(
+                        ChartonError::Render(String::from(
                             "Failed to cast host canvas to HtmlElement",
                         ))
                     })?;
@@ -2266,7 +2266,7 @@ impl LayeredChart {
                     &self.theme.background_color.to_css_string(),
                 )
                 .map_err(|_| {
-                    ChartonError::Render(SingleColor::literal(
+                    ChartonError::Render(String::from(
                         "Failed to set CSS background property",
                     ))
                 })?;
@@ -2280,11 +2280,11 @@ impl LayeredChart {
                 let text_canvas = document
                     .create_element("canvas")
                     .map_err(|_| {
-                        ChartonError::Render(SingleColor::literal("Failed to create text canvas"))
+                        ChartonError::Render(String::from("Failed to create text canvas"))
                     })?
                     .dyn_into::<HtmlCanvasElement>()
                     .map_err(|_| {
-                        ChartonError::Render(SingleColor::literal("Text element is not a canvas"))
+                        ChartonError::Render(String::from("Text element is not a canvas"))
                     })?;
 
                 text_canvas.set_id(&format!("{}_text_layer", canvas_id));
@@ -2293,7 +2293,7 @@ impl LayeredChart {
                     text_canvas
                         .dyn_ref::<web_sys::HtmlElement>()
                         .ok_or_else(|| {
-                            ChartonError::Render(SingleColor::literal(
+                            ChartonError::Render(String::from(
                                 "Failed to cast to HtmlElement",
                             ))
                         })?;
@@ -2425,11 +2425,11 @@ impl LayeredChart {
                 .get_context("2d")
                 .map_err(|e| ChartonError::Render(format!("Could not get 2D context: {:?}", e)))?
                 .ok_or_else(|| {
-                    ChartonError::Render(SingleColor::literal("2D context unavailable"))
+                    ChartonError::Render(String::from("2D context unavailable"))
                 })?
                 .dyn_into::<CanvasRenderingContext2d>()
                 .map_err(|_| {
-                    ChartonError::Render(SingleColor::literal("Failed to cast 2D context"))
+                    ChartonError::Render(String::from("Failed to cast 2D context"))
                 })?;
 
             ctx.clear_rect(0.0, 0.0, display_width as f64, display_height as f64);
