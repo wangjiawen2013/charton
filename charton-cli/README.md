@@ -6,16 +6,16 @@ No Rust toolchain, no Node, no Python.
 `charton` is the command-line front end of the
 [charton](https://github.com/wangjiawen2013/charton) engine: one static binary
 that works the same in any shell (Bash, PowerShell and Nushell are tested) or
-under an AI agent.
+under an AI agent. It works in three steps:
 
-```text
-draw it     table ──► charton point -x a -y b ──► chart in the terminal,
-            CSV, TSV, JSON, GeoJSON, a file or a pipe    or SVG, PNG, PDF
+1. Give it a table — CSV, TSV, JSON or GeoJSON, as a file or through a pipe.
+2. Pick what to draw (`point`, `bar`, `line`, …) and name the columns:
+   `charton point data.csv -x a -y b`.
+3. You get a chart: drawn in the terminal, or saved with `-o chart.svg`
+   (`.png` and `.pdf` work too).
 
-keep it     any command above + --emit-spec chart.json ──► chart.json
-
-redraw it   charton render chart.json ──► the same chart, later
-```
+To keep the chart and draw it again later, add `--emit-spec chart.json` to that
+command. `charton render chart.json` then draws the same chart wherever you are.
 
 `recipe` draws a standard chart by name (bump, candlestick, waterfall);
 `validate` checks a chart file, `schema` prints its format, and `mcp` lets an AI
