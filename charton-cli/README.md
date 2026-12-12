@@ -5,22 +5,21 @@ No Rust toolchain, no Node, no Python.
 
 `charton` is the command-line front end of the
 [charton](https://github.com/wangjiawen2013/charton) engine: one static binary
-that works the same in any shell (Bash, PowerShell and Nushell are tested), or
-under an AI agent. Feed it a table — CSV, TSV, JSON or GeoJSON, from a file or a
-pipe — and it draws the chart: in the terminal, or as SVG, PNG or PDF. The same
-chart can be saved as a JSON file and drawn again later with `charton render`.
-One binary: a subcommand per mark, plus `recipe`, `render`, `validate`, `schema`
-and `mcp`.
+that works the same in any shell (Bash, PowerShell and Nushell are tested) or
+under an AI agent.
 
 ```text
-charton point     draw a chart from a table: say which column is x, which is y
-                  (line, bar, hist, violin and the others work the same way)
-charton recipe    draw a standard chart — bump, candlestick, waterfall — by name
-charton render    draw a chart you saved earlier as a JSON file
-charton validate  check such a file before you draw it
-charton schema    show the format of that JSON file
-charton mcp       let an AI assistant run these commands for you
+draw it     table ──► charton point -x a -y b ──► chart in the terminal,
+            CSV, TSV, JSON, GeoJSON, a file or a pipe    or SVG, PNG, PDF
+
+keep it     any command above + --emit-spec chart.json ──► chart.json
+
+redraw it   charton render chart.json ──► the same chart, later
 ```
+
+`recipe` draws a standard chart by name (bump, candlestick, waterfall);
+`validate` checks a chart file, `schema` prints its format, and `mcp` lets an AI
+assistant run all of this.
 
 <p align="center">
   <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
