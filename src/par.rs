@@ -4,6 +4,9 @@
 //! the scheduling here means the renderers, scales and transforms never name a
 //! thread or a pool.
 //!
+//! The primitive set and the scoped budget follow the shapes rayon offered
+//! (`map`/`filter_map`/`fold`+`reduce` and `scope`), which this module replaced.
+//!
 //! A chart installs its budget with [`enter_scope`]; the primitives read it and
 //! fall back to a single worker otherwise. Chunks are reduced in index order,
 //! so the output never depends on the worker count.
