@@ -19,8 +19,8 @@ Set FontSize 16
 Set Padding 20
 Set Theme "Builtin Dark"
 
-# Wait for the shell, then set the prompt and the demo title without leaving
-# setup text in the recording.
+# Wait for the shell, then set the prompt without leaving setup text in the
+# recording.
 Sleep 2s
 Set TypingSpeed 20ms
 Type "source assets/demo-setup.sh"
