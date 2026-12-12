@@ -5,7 +5,7 @@ default-members = ["."]
 
 [package]
 name = "charton"
-version = "0.9.2"
+version = "0.9.3"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/wangjiawen2013/charton"
@@ -18,7 +18,7 @@ keywords = ["plotting", "visualization", "grammar-of-graphics", "ai", "mcp"]
 categories = ["visualization", "science", "graphics", "wasm"]
 
 [features]
-default = ["png", "pdf", "wgpu", "arrow", "terminal"]
+default = []
 
 # PNG export (CPU raster).
 png = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
