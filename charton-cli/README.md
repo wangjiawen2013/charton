@@ -28,10 +28,6 @@ prints its format — what an editor or an assistant needs to write one.
   <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
 </p>
 
-```sh
-charton point assets/demo.csv -x x -y y -c group --size size --theme dark --title 'charton - bubble scatter in your terminal'
-```
-
 ---
 
 ## Install
@@ -83,9 +79,9 @@ grows. Most charts are Level 1.
 A mark is one way of drawing your rows, and each mark is a subcommand. There are
 two kinds:
 
-- **Plain marks** draw each row as it is: one row in, one shape out. `-x` and
+- Plain marks draw each row as it is: one row in, one shape out. `-x` and
   `-y` name columns you already have.
-- **Computing marks** do the maths first — a count, a density curve, a
+- Computing marks do the maths first — a count, a density curve, a
   five-number summary — and draw the result. `-y` is often a column they make
   for you.
 
@@ -93,10 +89,6 @@ two kinds:
 |---|---|
 | Plain | `point` `line` `path` `polygon` `bar` `area` `rect` `rule` `text` `tick` |
 | Computing | `hist` `boxplot` `violin` `errorbar` `density` `density_2d` `contour` |
-
-A map is not a separate mark: it is `polygon` with `--coord geo` and `--geojson`
-naming the file; `-c` picks the colour column. A beeswarm is `point --layout
-beeswarm`. A quantile box is a transform, not a mark.
 
 ### Quick start
 
