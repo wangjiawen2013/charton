@@ -25,10 +25,14 @@ OUT = ASSETS / "nushell-demo.gif"
 START_FRAME = 80
 CHART_FRAME = 198
 
+# The terminal leaves its block cursor on the blank line below the command;
+# the band above the chart is painted black so the gap stays clean.
+CURSOR_BAND_TOP = 43
+
 # The chart is pasted just below the command line, centred in the 1024x640
 # canvas. The background matches the terminal.
 CHART_LEFT = 32
-CHART_TOP = 42
+CHART_TOP = 52
 BACKGROUND = (12, 12, 12, 255)
 
 
@@ -47,6 +51,7 @@ def main() -> None:
             recording.convert("RGBA"),
         ).convert("RGB")
         if index >= CHART_FRAME:
+            frame.paste((0, 0, 0), (0, CURSOR_BAND_TOP, frame.width, CHART_TOP))
             frame.paste(chart, (CHART_LEFT, CHART_TOP))
         frames.append(frame)
         durations.append(recording.info.get("duration", 40))
