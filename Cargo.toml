@@ -18,7 +18,7 @@ keywords = ["plotting", "visualization", "grammar-of-graphics", "ai", "mcp"]
 categories = ["visualization", "science", "graphics", "wasm"]
 
 [features]
-default = ["png", "pdf", "terminal", "wgpu", "arrow"]
+default = []
 
 # PNG export (CPU raster).
 png = ["dep:tiny-skia", "dep:ab_glyph", "dep:fontdb"]
