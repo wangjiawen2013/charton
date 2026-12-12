@@ -99,6 +99,9 @@ essentials:
 # Draw inline
 charton line assets/data.csv -x date -y value
 
+# Or pipe the rows in — the data path is `-`
+cat assets/data.csv | charton line - -x date -y value
+
 # Save instead — the format follows the extension
 charton point assets/data.csv -x a -y b -o chart.svg
 charton bar assets/data.csv -x group -y score -o chart.png
@@ -144,14 +147,6 @@ charton point assets/data.csv -x a -y b --facet-wrap group
 charton polygon assets/world.geojson --coord geo -c POP_EST -o world.png
 charton text assets/data.csv -x a -y b --text category
 ```
-
-Run the examples from the `charton-cli/` directory; `assets/` holds the fixture
-tables they read.
-
-`INPUT` is a CSV, TSV, JSON or GeoJSON file; omit it or pass `-` to read stdin.
-A GeoJSON FeatureCollection is the data source for a `polygon` mark under
-`--coord geo`; any other use of it is refused rather than reported as a
-confusing "missing x column".
 
 ---
 
