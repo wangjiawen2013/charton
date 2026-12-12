@@ -18,7 +18,8 @@
 //!   own table through: Nushell's `to json` writes `size` as bytes and a date as
 //!   ISO-8601, where `to csv` writes the *display* form (`4.0 kB`) and loses
 //!   the number.
-//! - **GeoJSON** (`.geojson`): geometry, not a table, and loaded as polygons.
+//! - **GeoJSON** (`.geojson`, or a `.json` FeatureCollection): geometry, not a
+//!   table, and loaded as polygons.
 //!
 //! The format comes from the extension, or from the first non-space character
 //! when reading stdin, so `cat sales.csv | charton bar -` and
@@ -70,7 +71,7 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
         let path = source.expect("checked above");
         let text = std::fs::read_to_string(path)
             .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
-        let format = Format::from_extension(path).unwrap_or_else(|| sniff(&text));
+        let format = format_for(path, &text);
         (text, path.display().to_string(), format)
     };
 
@@ -210,6 +211,16 @@ impl Format {
             "geojson" => Some(Self::GeoJson),
             _ => None,
         }
+    }
+}
+
+/// The format of a file: its extension, with a `.json` file asking the
+/// content whether it is a table or a GeoJSON FeatureCollection.
+fn format_for(path: &Path, text: &str) -> Format {
+    match Format::from_extension(path) {
+        Some(Format::Json) if matches!(sniff(text), Format::GeoJson) => Format::GeoJson,
+        Some(format) => format,
+        None => sniff(text),
     }
 }
 
@@ -460,6 +471,20 @@ mod tests {
         let error = table_from_json(r#"[{"a":{"b":1}}]"#, "test").expect_err("not a cell");
         let text = format!("{error}");
         assert!(text.contains("not an object"), "{text}");
+    }
+
+    #[test]
+    fn a_json_feature_collection_is_geometry_by_content() {
+        let feature_collection = r#"{"type":"FeatureCollection","features":[]}"#;
+        assert_eq!(
+            format_for(Path::new("world.json"), feature_collection),
+            Format::GeoJson
+        );
+        // A row array in the same extension is still ordinary JSON.
+        assert_eq!(
+            format_for(Path::new("rows.json"), r#"[{"a":1}]"#),
+            Format::Json
+        );
     }
 
     #[test]

@@ -333,6 +333,15 @@ predate this file.
 
 ### Fixed
 
+- **A geo polygon groups by the loader's real columns.** Lowering a
+  `polygon` under `charton.coord: geo` asked the renderer to group by `_ring`,
+  which no loader writes, so every country collapsed into one path and the map
+  was covered in lines joining unrelated vertices. It now groups by `_path_id`
+  with `_ring_id` as the subpath, so each feature part is its own shape and
+  holes stay holes. A `GeometryCollection` also numbers its members' paths
+  apart, instead of letting two polygons share part 0. And a `.json` file whose
+  content is a GeoJSON FeatureCollection is loaded as geometry, as the docs
+  already promised, not refused as a one-object table.
 - **The terminal text renderer draws the y-axis title horizontally.** A
   character cell cannot rotate a glyph, so the text renderer used to stack the
   title one character per row, which was both unrotated and loosely spaced. It

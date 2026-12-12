@@ -68,6 +68,7 @@ pub(crate) fn to_dataset(text: &str) -> Result<Dataset, ChartonError> {
             return Err(bad(format!("feature {index} is not an object")));
         }
         vertices.feature = format!("feature_{index}");
+        vertices.part_base = 0;
         let before = vertices.len();
 
         match feature.get("geometry") {
@@ -131,6 +132,11 @@ struct Vertices {
     path_id: Vec<String>,
     /// The tag of the feature being walked, e.g. `feature_3`.
     feature: String,
+    /// Offset added to a geometry's local part numbering. A
+    /// `GeometryCollection` walks its members one after another, and each
+    /// member starts a fresh local numbering; the offset keeps their paths
+    /// apart instead of overlapping on part 0.
+    part_base: u32,
 }
 
 impl Vertices {
@@ -171,7 +177,9 @@ impl Vertices {
             .get("coordinates")
             .ok_or_else(|| bad(format!("feature {feature}: `{kind}` has no `coordinates`")))?;
         let mut indices = [0usize; 3];
-        self.walk(coordinates, &layout, kind, feature, 0, &mut indices)
+        self.walk(coordinates, &layout, kind, feature, 0, &mut indices)?;
+        self.part_base += paths_in(coordinates, &layout);
+        Ok(())
     }
 
     /// Read one level of `coordinates`, descending until a position is reached.
@@ -214,6 +222,7 @@ impl Vertices {
     }
 
     fn push(&mut self, lon: f64, lat: f64, kind: &str, part: u32, ring: u32, order: u32) {
+        let part = self.part_base + part;
         self.lon.push(lon);
         self.lat.push(lat);
         self.geometry_type.push(kind.to_string());
@@ -221,6 +230,18 @@ impl Vertices {
         self.ring_id.push(ring);
         self.order.push(order);
         self.path_id.push(format!("{}#{part}", self.feature));
+    }
+}
+
+/// How many paths one geometry contributes, so a collection can number the
+/// next member after it.
+fn paths_in(coordinates: &Value, layout: &Layout) -> u32 {
+    match layout.part {
+        // MultiPoint, MultiLineString and MultiPolygon nest their paths at the
+        // first level.
+        Some(_) => coordinates.as_array().map_or(0, |items| items.len() as u32),
+        // Point, LineString and Polygon are each one path.
+        None => 1,
     }
 }
 
@@ -594,7 +615,40 @@ mod tests {
             ["Point", "LineString", "LineString"]
         );
         assert_eq!(column(&dataset, "_vertex_order"), ["0", "0", "1"]);
-        assert_eq!(column(&dataset, "_path_id"), ["feature_0#0"; 3]);
+        // The point is the collection's path 0, the line its path 1.
+        assert_eq!(
+            column(&dataset, "_path_id"),
+            ["feature_0#0", "feature_0#1", "feature_0#1"]
+        );
+        assert_eq!(column(&dataset, "_part_id"), ["0", "1", "1"]);
+    }
+
+    #[test]
+    fn a_geometry_collection_numbers_each_members_paths_apart() {
+        // Both members are polygons with their own part 0 and ring 0. Without
+        // an offset they would share `feature_0#0` and be joined into one
+        // shape; the collection must number the second polygon as path 1.
+        let dataset = load(
+            r#"{"type": "FeatureCollection", "features": [
+                 {"type": "Feature", "properties": {"name": "two-polygons"},
+                  "geometry": {"type": "GeometryCollection", "geometries": [
+                    {"type": "Polygon", "coordinates": [
+                      [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]]},
+                    {"type": "Polygon", "coordinates": [
+                      [[10.0, 10.0], [11.0, 10.0], [10.0, 11.0], [10.0, 10.0]]]}]}}
+               ]}"#,
+        );
+        assert_eq!(
+            column(&dataset, "_path_id"),
+            ["feature_0#0"; 4]
+                .into_iter()
+                .chain(["feature_0#1"; 4])
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            column(&dataset, "_part_id"),
+            ["0"; 4].into_iter().chain(["1"; 4]).collect::<Vec<_>>()
+        );
     }
 
     #[test]

@@ -337,6 +337,30 @@ fn plot_and_render_a_geo_document_roundtrip() {
     );
 }
 
+/// A `.json` file whose content is a FeatureCollection is geometry too, so the
+/// extension does not decide against what the document says.
+#[test]
+fn a_json_feature_collection_is_loaded_as_geometry() {
+    let scratch = Scratch::new("geo-json-extension");
+    let input = scratch.write("world.json", GEOJSON);
+
+    let plot = run(
+        &scratch,
+        &[
+            "polygon",
+            input.to_str().unwrap(),
+            "--coord",
+            "geo",
+            "--color",
+            "value",
+            "-o",
+            "plot.svg",
+        ],
+    );
+    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+    assert!(scratch.join("plot.svg").exists());
+}
+
 /// A polar bar without `x` is a pie/donut; with `x` it is a rose chart.
 #[test]
 fn plot_and_render_polar_documents_roundtrip() {
