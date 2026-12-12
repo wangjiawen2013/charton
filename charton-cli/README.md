@@ -418,17 +418,13 @@ space (`--inline=kitty` is not accepted); bare `--inline` uses
 | `sixel` | A sharp bitmap, where the terminal implements DEC Sixel |
 | `halfblock` | Truecolor `▀` cells — a dense colour field such as a heatmap |
 
-The bitmap protocols depend on your terminal and its version, so you pick one by
-name; `text` always works. Colour is 24-bit: labels, axes and marks left at their
-default colour borrow the terminal's own text colour, so they stay readable on a
-light or a dark screen. Which characters `text` uses is in
-[Rendering Backends](../docs/src/concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
-
 ## Theme
 
 `--theme` picks the colours: `auto` (default), `light` or `dark`; colours only,
 never layout. `auto` follows where the chart is going — the terminal's own
-background, or a white page for a saved file.
+background, or a white page for a saved file. In the terminal, anything left at
+its default colour borrows the terminal's own text colour, so labels and marks
+stay readable on a light or a dark screen.
 
 ## Environment variables
 
