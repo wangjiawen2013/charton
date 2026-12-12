@@ -317,12 +317,18 @@ cat assets/sales.csv | charton point - --x region --y revenue --emit-spec chart.
 cat assets/sales.csv | charton render chart.json -o b.svg
 ```
 
-Three commands work on the document itself. `charton validate` checks it before
-you draw — with `--data`, the table it names too. `charton schema` prints its
-JSON Schema, the completion and inline errors an editor or an assistant needs to
-write one. `charton mcp` hands the same document to an agent. Every key —
-`data`, `mark`, `encoding`, `charton`, `transform`, `layer`, `facet`, `config` —
-is in [Writing a chart document](../docs/src/spec/index.md).
+Check the file, and get its format, before anything is drawn:
+
+```sh
+charton validate chart.json --data assets/sales.csv   # the document and its table
+charton schema > charton.schema.json                  # the format, for editors and agents
+```
+
+`validate` names the problem, the exact spot and a hint; `schema` is the JSON
+Schema an editor or an assistant reads for completion and inline errors; and
+`charton mcp` hands the same document to an agent. Every key — `data`, `mark`,
+`encoding`, `charton`, `transform`, `layer`, `facet`, `config` — is in
+[Writing a chart document](../docs/src/spec/index.md).
 
 ---
 
