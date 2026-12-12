@@ -2,12 +2,17 @@
 # `.github/workflows/release.yml` is generated from this file: edit here, then
 # run `cargo dist generate`. `cargo dist plan` prints what a tag would ship.
 #
-# Versions are per crate. `charton-cli` has its own number, starting at 0.1.0,
-# and is released on its own schedule, so a tag names the package it ships:
-# `charton-cli-vX.Y.Z`. dist only ships `charton-cli` — `charton` is a library
-# with no binaries — and it reads `<package>-v<version>` as "release only that
-# package". The bare `vX.Y.Z` tags up to v0.9.2 are from when the two shared a
-# number.
+# Versions are in lockstep: `charton-cli` carries the same number as the
+# `charton` library, and its dependency on `charton` pins that exact version, so
+# a release cannot ship a CLI built against a different library. One tag,
+# `vX.Y.Z`, releases both. dist only builds `charton-cli` — `charton` is a
+# library with no binaries — but the shared number keeps `charton --version`,
+# the MCP server's `serverInfo`, and the crate on crates.io in agreement. Never
+# publish one without the other.
+#
+# `<package>-v<version>` tags (`charton-cli-vX.Y.Z`) are still accepted by dist
+# as "release only that package", and the bare `vX.Y.Z` tags up to v0.9.2 are
+# from when the two shared a number too.
 
 [workspace]
 members = ["cargo:."]
