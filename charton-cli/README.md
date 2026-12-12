@@ -272,15 +272,6 @@ charton recipe ridgeline assets/data.csv --value score --category category
 charton recipe violin-box assets/data.csv --value score --category category
 ```
 
-`--emit-spec` prints the template it expands to, so it is a starting point you
-can change:
-
-```sh
-charton recipe bump assets/bump.csv --x year --y value --series country --emit-spec bump.json
-$EDITOR bump.json          # add a layer, change a scale, drop a column
-charton render bump.json -o bump.svg
-```
-
 The list is short and fixed: `dumbbell`, `candlestick`,
 `range`, `lollipop`, `slope`, `ecdf`, `bump`, `ridgeline`, `violin-box`,
 `raincloud`.
