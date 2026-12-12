@@ -8,6 +8,7 @@ mod inline;
 mod input;
 mod mcp;
 mod output;
+mod relaxed_json;
 mod sandbox;
 mod tty;
 

@@ -333,6 +333,15 @@ predate this file.
 
 ### Fixed
 
+- **`--layer` and `--transform` read the JSON a Windows shell delivers.**
+  PowerShell 5.1 removes embedded double quotes before a native executable
+  starts, so the documented `--layer '{"mark":"point"}'` arrived as
+  `{mark:point}` and was reported as `E_UNKNOWN_MARK` for the whole record.
+  Both flags now fall back to a tolerant flow reader that treats bare keys and
+  values as strings while keeping numbers and `true`/`false`/`null`; strict
+  JSON is still tried first. Nested records, arrays and `@file` are unchanged.
+  An `@file` record ignores a UTF-8 BOM, and a malformed layer file is reported
+  as a layer error instead of an unknown mark named after its path.
 - **A geo polygon groups by the loader's real columns.** Lowering a
   `polygon` under `charton.coord: geo` asked the renderer to group by `_ring`,
   which no loader writes, so every country collapsed into one path and the map

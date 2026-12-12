@@ -818,9 +818,11 @@ pub struct McpArgs {
 fn whole_text(value: &str) -> Result<String, String> {
     match value.strip_prefix('@') {
         Some(path) => {
-            std::fs::read_to_string(path).map_err(|error| format!("cannot read `{path}`: {error}"))
+            let text = std::fs::read_to_string(path)
+                .map_err(|error| format!("cannot read `{path}`: {error}"))?;
+            Ok(crate::input::strip_bom(text))
         }
-        None => Ok(value.to_owned()),
+        None => Ok(crate::input::strip_bom(value.to_owned())),
     }
 }
 
@@ -830,12 +832,20 @@ fn whole_text(value: &str) -> Result<String, String> {
 /// document replays without being split by hand.
 fn parse_transform(value: &str) -> Result<Vec<Transform>, String> {
     let text = whole_text(value)?;
-    let parsed = serde_json::from_str::<serde_json::Value>(&text).map_err(|error| {
-        format!(
-            "{error}\nA transform is a record with an `op` ({}) or a Vega-Lite key (window).",
-            "density, density-2d, contour, band, quantile-box"
-        )
-    })?;
+    let parsed = match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(parsed) => parsed,
+        // A Windows shell may have removed the quotes; read the same document
+        // with bare keys and values before reporting a parse error.
+        Err(error) => match crate::relaxed_json::parse(&text) {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                return Err(format!(
+                    "{error}\nA transform is a record with an `op` ({}) or a Vega-Lite key (window).",
+                    "density, density-2d, contour, band, quantile-box"
+                ));
+            }
+        },
+    };
     let entries = match parsed {
         serde_json::Value::Array(entries) => entries,
         other => vec![other],
@@ -854,15 +864,36 @@ fn parse_transform(value: &str) -> Result<Vec<Transform>, String> {
 }
 
 fn parse_layer(value: &str) -> Result<serde_json::Value, String> {
+    let from_file = value.starts_with('@');
     let text = whole_text(value)?;
-    match serde_json::from_str::<serde_json::Value>(&text) {
-        Ok(serde_json::Value::String(mark)) => Ok(serde_json::json!({ "mark": mark })),
-        Ok(value @ serde_json::Value::Object(_)) => Ok(value),
-        Ok(_) => Err("a layer is a mark name or a record".to_owned()),
-        Err(_) => {
-            // `--layer point` is a mark name, not JSON.
-            Ok(serde_json::json!({ "mark": value }))
-        }
+    let parsed = match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(parsed) => parsed,
+        // A Windows shell may have removed the quotes, so try the same document
+        // with bare keys and values before treating the argument as a mark name.
+        Err(error) => match crate::relaxed_json::parse(&text) {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                // A record that does not parse is not a mark name. Reporting
+                // `Unknown mark {…}` hid the real problem, and for `@file` it
+                // even reported the path as the mark.
+                let trimmed = text.trim_start();
+                if from_file || trimmed.starts_with('{') || trimmed.starts_with('[') {
+                    return Err(format!(
+                        "{error}\nA layer is a mark name or a JSON record. \
+                         If the shell removed the record's double quotes, or the \
+                         record contains commas or quotes, write it to a UTF-8 \
+                         file and use `--layer @layer.json`."
+                    ));
+                }
+                // `--layer point` is a mark name, not JSON.
+                return Ok(serde_json::json!({ "mark": value }));
+            }
+        },
+    };
+    match parsed {
+        serde_json::Value::String(mark) => Ok(serde_json::json!({ "mark": mark })),
+        value @ serde_json::Value::Object(_) => Ok(value),
+        _ => Err("a layer is a mark name or a record".to_owned()),
     }
 }
 

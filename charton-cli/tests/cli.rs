@@ -2104,6 +2104,218 @@ fn a_layer_record_may_name_channels_directly() {
     assert!(document["layer"][1]["encoding"].get("y2").is_none());
 }
 
+/// Windows PowerShell 5.1 removes embedded double quotes before a native
+/// executable sees them, so `'{"mark":"point"}'` arrives as
+/// `{mark:point}`. The layer is still the record the user wrote.
+#[test]
+fn a_layer_record_without_shell_quotes_is_still_a_record() {
+    let scratch = Scratch::new("layer-unquoted");
+    let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
+
+    let output = run(
+        &scratch,
+        &[
+            "rule",
+            input.to_str().unwrap(),
+            "-x",
+            "country",
+            "-y",
+            "y2011",
+            "--y2",
+            "y2021",
+            "--flip",
+            "--layer",
+            "{mark:point,y:y2011}",
+            "--emit-spec",
+            "-",
+            "-o",
+            "dumbbell.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(document["layer"][1]["mark"], "point");
+    assert_eq!(document["layer"][1]["encoding"]["y"]["field"], "y2011");
+}
+
+/// The layer channel shorthand keeps working when the outer quotes are gone.
+#[test]
+fn a_nested_layer_record_without_shell_quotes_keeps_its_transform() {
+    let scratch = Scratch::new("layer-unquoted-nested");
+    let input = scratch.write(
+        "dist.csv",
+        "category,score\na,1\na,2\na,3\na,4\na,5\nb,2\nb,3\nb,4\n",
+    );
+
+    let output = run(
+        &scratch,
+        &[
+            "violin",
+            input.to_str().unwrap(),
+            "-x",
+            "category",
+            "-y",
+            "score",
+            "--layer",
+            "{charton:{mark:polygon},x:qx,y:qy,path_group:qpg,category-field:category,\
+             transforms:[{op:quantile-box,value:score,category:category,as:[qx,qy,qpg]}]}",
+            "-o",
+            "violin-box.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+}
+
+/// A record can live in a file, named with `@`, which is the spelling that
+/// does not depend on a shell's quoting rules.
+#[test]
+fn a_layer_record_can_be_read_from_an_at_file() {
+    let scratch = Scratch::new("layer-file");
+    let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
+    let layer = scratch.write("layer.json", r#"{"mark":"point","y":"y2011"}"#);
+    let layer_arg = format!("@{}", layer.display());
+
+    let output = run(
+        &scratch,
+        &[
+            "rule",
+            input.to_str().unwrap(),
+            "-x",
+            "country",
+            "-y",
+            "y2011",
+            "--y2",
+            "y2021",
+            "--flip",
+            "--layer",
+            &layer_arg,
+            "--emit-spec",
+            "-",
+            "-o",
+            "dumbbell.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(document["layer"][1]["mark"], "point");
+    assert_eq!(document["layer"][1]["encoding"]["y"]["field"], "y2011");
+}
+
+/// PowerShell's `-Encoding utf8` writes a BOM; it is not part of the JSON.
+#[test]
+fn an_at_file_layer_ignores_a_utf8_bom() {
+    let scratch = Scratch::new("layer-file-bom");
+    let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
+    let layer = scratch.write("layer.json", "\u{feff}{\"mark\":\"point\",\"y\":\"y2011\"}");
+    let layer_arg = format!("@{}", layer.display());
+
+    let output = run(
+        &scratch,
+        &[
+            "rule",
+            input.to_str().unwrap(),
+            "-x",
+            "country",
+            "-y",
+            "y2011",
+            "--y2",
+            "y2021",
+            "--flip",
+            "--layer",
+            &layer_arg,
+            "-o",
+            "dumbbell.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+}
+
+/// A record file that does not parse is a usage error, not a mark whose name
+/// happens to be the path.
+#[test]
+fn a_broken_layer_file_is_not_reported_as_an_unknown_mark() {
+    let scratch = Scratch::new("bad-layer-file");
+    let input = scratch.write("dumbbell.csv", "country,y2011,y2021\na,1,3\nb,2,4\n");
+    let layer = scratch.write("layer.json", "{not a record");
+    let layer_arg = format!("@{}", layer.display());
+
+    let output = run(
+        &scratch,
+        &["rule", input.to_str().unwrap(), "--layer", &layer_arg],
+    );
+    assert_eq!(code(&output), 2, "stderr: {}", stderr(&output));
+    let message = stderr(&output);
+    assert!(
+        message.contains("A layer is a mark name or a JSON record"),
+        "stderr: {message}"
+    );
+    assert!(!message.contains("Unknown mark"), "stderr: {message}");
+}
+
+/// A BOM from a Windows editor is not part of the document or the table.
+#[test]
+fn a_utf8_bom_before_a_document_or_a_table_is_ignored() {
+    let scratch = Scratch::new("bom");
+    let document = scratch.write(
+        "chart.json",
+        "\u{feff}{\"data\":{\"values\":[{\"x\":\"a\",\"y\":1}]},\"mark\":\"point\",\"encoding\":{\"x\":{\"field\":\"x\"},\"y\":{\"field\":\"y\"}}}",
+    );
+    let rendered = run(
+        &scratch,
+        &["render", document.to_str().unwrap(), "-o", "chart.svg"],
+    );
+    assert_eq!(code(&rendered), 0, "stderr: {}", stderr(&rendered));
+
+    let table = scratch.write("rows.csv", "\u{feff}x,y\na,1\nb,2\n");
+    let plotted = run(
+        &scratch,
+        &[
+            "point",
+            table.to_str().unwrap(),
+            "-x",
+            "x",
+            "-y",
+            "y",
+            "-o",
+            "points.svg",
+        ],
+    );
+    assert_eq!(code(&plotted), 0, "stderr: {}", stderr(&plotted));
+}
+
+/// `--transform @file` is the same record path as `--layer @file`.
+#[test]
+fn a_transform_record_can_be_read_from_an_at_file() {
+    let scratch = Scratch::new("transform-file");
+    let input = scratch.write("dist.csv", DISTRIBUTION);
+    let transform = scratch.write(
+        "transform.json",
+        r#"{"op":"density","field":"score","as":["value","density"]}"#,
+    );
+    let transform_arg = format!("@{}", transform.display());
+
+    let output = run(
+        &scratch,
+        &[
+            "area",
+            input.to_str().unwrap(),
+            "-x",
+            "value",
+            "-y",
+            "density",
+            "--transform",
+            &transform_arg,
+            "--emit-spec",
+            "-",
+            "-o",
+            "chart.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(document["transform"][0]["op"], "density");
+}
+
 /// `--transform` rewrites the table before the mark draws, and the emitted
 /// document replays to the same image.
 #[test]
@@ -2170,6 +2382,36 @@ fn a_transform_flag_accepts_an_array() {
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
     let document: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
     assert_eq!(document["transform"][0]["op"], "density");
+}
+
+/// The same transform with the shell's double quotes removed is still a
+/// transform, not a field name.
+#[test]
+fn a_transform_without_shell_quotes_is_still_a_transform() {
+    let scratch = Scratch::new("transform-unquoted");
+    let input = scratch.write("dist.csv", DISTRIBUTION);
+
+    let output = run(
+        &scratch,
+        &[
+            "area",
+            input.to_str().unwrap(),
+            "-x",
+            "value",
+            "-y",
+            "density",
+            "--transform",
+            "{op:density,field:score,as:[value,density]}",
+            "--emit-spec",
+            "-",
+            "-o",
+            "chart.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(document["transform"][0]["op"], "density");
+    assert_eq!(document["transform"][0]["field"], "score");
 }
 
 /// A violin with an inner box was the plugin's Level 4 example: the box is a

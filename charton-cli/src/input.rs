@@ -65,12 +65,14 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
         std::io::stdin()
             .read_to_string(&mut text)
             .map_err(|error| CliError::data(format!("cannot read stdin: {error}")))?;
+        let text = strip_bom(text);
         let format = sniff(&text);
         (text, "stdin".to_owned(), format)
     } else {
         let path = source.expect("checked above");
         let text = std::fs::read_to_string(path)
             .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
+        let text = strip_bom(text);
         let format = format_for(path, &text);
         (text, path.display().to_string(), format)
     };
@@ -106,14 +108,26 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     })
 }
 
+/// A UTF-8 BOM is not part of a text file's content, but Windows editors and
+/// PowerShell's `-Encoding utf8` write one. Every CLI reader drops it once, so
+/// a JSON document, a CSV header and a GeoJSON FeatureCollection all start at
+/// their first real character.
+pub(crate) fn strip_bom(text: String) -> String {
+    match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    }
+}
+
 /// Read a file as UTF-8 text, for specs and for `--data`.
 ///
 /// # Errors
 ///
 /// Fails when the file cannot be read.
 pub fn read_text(path: &Path) -> Result<String, CliError> {
-    std::fs::read_to_string(path)
-        .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
+    Ok(strip_bom(text))
 }
 
 /// Read a chart document from a path, or from stdin when the path is `-`.
@@ -137,7 +151,7 @@ pub fn read_document(path: &Path) -> Result<String, CliError> {
     if text.trim().is_empty() {
         return Err(CliError::data("stdin contains no document"));
     }
-    Ok(text)
+    Ok(strip_bom(text))
 }
 
 /// Resolve a document's `data.url` against the document file's directory.

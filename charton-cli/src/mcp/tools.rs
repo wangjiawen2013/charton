@@ -465,6 +465,7 @@ fn spec_from(value: &Value, sandbox: &Sandbox) -> Result<Spec, Outcome> {
             let text = std::fs::read_to_string(&path).map_err(|error| {
                 Outcome::failed(format!("cannot read {}: {error}", path.display()))
             })?;
+            let text = input::strip_bom(text);
             from_json(&text).map_err(|errors| report(errors, true))
         }
         Value::Object(_) => {

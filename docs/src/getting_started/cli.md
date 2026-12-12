@@ -30,7 +30,26 @@ mark (`--mark-color`, `--mark-size`, `--opacity`) or to a Charton parameter
 The two ways of combining marks are flags too: `--layer` stacks another mark on
 the same axes, and `--transform` rewrites the table before the mark draws. A
 chart nobody named — a candlestick, a ridgeline, a raincloud — is a composition
-of those, never a missing command.
+of those, never a missing command. Both take JSON, or a quoted `@file` (in
+PowerShell a bare `@name` is splatting):
+
+```sh
+charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer "@layer.json"
+charton area assets/data.csv -x value -y density --transform "@transform.json"
+```
+
+A composition saved with `--emit-spec` renders from its document:
+
+```sh
+charton render spec.json -o chart.svg
+```
+
+Windows PowerShell strips embedded double quotes before a native program
+starts, so the CLI also reads the resulting quote-free form
+(`{mark:point,y:y2011}`). Use `@file` (saved as UTF-8) when a record contains
+commas, quotes, or values that look like numbers or booleans — the shell has
+removed the quotes that made them strings. In Windows PowerShell 5.1, `>` and
+`Out-File` default to UTF-16; use an editor or `Set-Content -Encoding utf8`.
 
 Some of those compositions have a name, and `charton recipe <name>` draws one
 from the columns it reads (`charton recipe list` shows them all). A recipe is a
