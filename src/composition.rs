@@ -1657,6 +1657,16 @@ impl Composition {
     // Export
     // ------------------------------------------------------------------------
 
+    /// Roughly how many primitives the page draws: the sum over its cells.
+    ///
+    /// Used to size an export buffer once; nothing depends on it being exact.
+    pub(crate) fn primitive_count(&self) -> usize {
+        self.cells
+            .iter()
+            .map(|cell| cell.view.0.primitive_count())
+            .sum()
+    }
+
     /// Renders the page as an SVG document.
     pub fn to_svg(&self) -> Result<String, ChartonError> {
         self.to_svg_with(&SvgOptions::default())
@@ -1676,7 +1686,7 @@ impl Composition {
             description: self.description.as_deref(),
             options,
         }
-        .render(|backend| self.render_page(backend))
+        .render(self.primitive_count(), |backend| self.render_page(backend))
     }
 
     /// Renders the page as a PNG image (CPU raster path).
@@ -1787,6 +1797,10 @@ impl Composition {
 /// master cell *before* sharing, so the pin propagates to the rest of the track
 /// instead of being applied at draw time behind the page's back.
 impl CellView for Composition {
+    fn primitive_count(&self) -> usize {
+        Composition::primitive_count(self)
+    }
+
     fn measure(
         &self,
         width: f64,

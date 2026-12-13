@@ -1546,6 +1546,18 @@ impl LayeredChart {
         Ok(())
     }
 
+    /// Roughly how many primitives this chart draws.
+    ///
+    /// One per dataset row is the right order of magnitude for every mark: a
+    /// line or an area draws fewer, a box plot a few more. It only sizes an
+    /// export buffer, so nothing depends on it being exact.
+    pub(crate) fn primitive_count(&self) -> usize {
+        self.layers
+            .iter()
+            .map(|layer| layer.get_dataset().height())
+            .sum()
+    }
+
     /// Generates and returns the SVG representation of the chart.
     ///
     /// This is shorthand for `to_svg_with(&SvgOptions::default())`: the same
@@ -1576,7 +1588,7 @@ impl LayeredChart {
             description: self.description.as_deref(),
             options,
         }
-        .render(|backend| {
+        .render(self.primitive_count(), |backend| {
             // The canvas fill is decoration: it carries no information that the
             // marks below it do not already carry.
             backend.begin_group(&Group::new(Role::Background));

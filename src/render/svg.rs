@@ -128,8 +128,9 @@ impl SvgDocument<'_> {
     /// The body is written first, into its own buffer, for two reasons: every
     /// definition the backend collected can then be emitted in a single
     /// `<defs>` block ahead of it, and the default id namespace can be derived
-    /// from the finished drawing.
-    pub(crate) fn render<F>(self, draw: F) -> Result<String, ChartonError>
+    /// from the finished drawing. `primitives` is how many elements the drawing
+    /// is expected to contain; it only sizes the buffer.
+    pub(crate) fn render<F>(self, primitives: usize, draw: F) -> Result<String, ChartonError>
     where
         F: FnOnce(&mut SvgBackend<'_>) -> Result<(), ChartonError>,
     {
@@ -141,7 +142,7 @@ impl SvgDocument<'_> {
             None => ID_PLACEHOLDER.to_string(),
         };
 
-        let mut body = String::new();
+        let mut body = String::with_capacity(body_capacity(primitives));
         let defs = {
             let mut backend =
                 SvgBackend::new(&mut body, &prefix, self.options.classes, self.options.a11y);
@@ -153,27 +154,33 @@ impl SvgDocument<'_> {
         // identical documents (so output is reproducible and cacheable), and two
         // different drawings can never share an id (so several charts inlined
         // into one page cannot steal each other's clip paths or gradients).
-        let (body, defs, prefix) = if generated {
-            let prefix = format!(
+        let prefix = if generated {
+            format!(
                 "charton-{:08x}",
-                (fnv1a(body.as_bytes()) ^ fnv1a(defs.as_bytes())) as u32
-            );
-            (
-                body.replace(ID_PLACEHOLDER, &prefix),
-                defs.replace(ID_PLACEHOLDER, &prefix),
-                prefix,
+                (drawing_hash(body.as_bytes()) ^ drawing_hash(defs.as_bytes())) as u32
             )
         } else {
-            (body, defs, prefix)
+            prefix
         };
 
-        self.assemble(&prefix, &defs, &body)
+        // The placeholder is substituted while the body is copied into the
+        // document, so the drawing is never rewritten in place: one buffer, one
+        // pass, instead of two full-size copies of a document that reaches tens
+        // of megabytes.
+        let substitute = generated.then_some(prefix.as_str());
+        self.assemble(&prefix, substitute, &defs, &body)
     }
 
     /// Writes the root element, the accessibility metadata, the single `<defs>`
     /// block and the body.
-    fn assemble(self, prefix: &str, defs: &str, body: &str) -> Result<String, ChartonError> {
-        let mut svg = String::with_capacity(body.len() + defs.len() + 512);
+    fn assemble(
+        self,
+        prefix: &str,
+        substitute: Option<&str>,
+        defs: &str,
+        body: &str,
+    ) -> Result<String, ChartonError> {
+        let mut svg = String::with_capacity(body.len() + defs.len() + 4096);
         let _ = write!(
             svg,
             r#"<svg width="{}" height="{}" viewBox="0 0 {} {}" xmlns="http://www.w3.org/2000/svg""#,
@@ -229,14 +236,14 @@ impl SvgDocument<'_> {
             for custom in &self.options.custom_defs {
                 svg.push_str(custom);
             }
-            svg.push_str(defs);
+            push_replacing(&mut svg, defs, substitute);
             svg.push_str(
                 "</defs>
 ",
             );
         }
 
-        svg.push_str(body);
+        push_replacing(&mut svg, body, substitute);
         svg.push_str("</svg>");
         Ok(svg)
     }
@@ -297,18 +304,55 @@ fn sanitize_id(prefix: &str) -> String {
     out
 }
 
-/// FNV-1a: a tiny, deterministic string hash.
+/// A deterministic hash of the drawing, used to namespace its ids.
 ///
 /// Determinism matters here: the id prefix must be identical for identical
 /// charts across processes, or HTTP caching and golden-file tests would see a
-/// different document on every run.
-fn fnv1a(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+/// different document on every run. It is an FNV-1a core that consumes eight
+/// bytes at a time — a document is tens of megabytes, and a byte-at-a-time loop
+/// would cost more than writing it.
+fn drawing_hash(bytes: &[u8]) -> u64 {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut hash = OFFSET;
+    let (words, rest) = bytes.as_chunks::<8>();
+    for chunk in words {
+        let word = u64::from_le_bytes(*chunk);
+        hash = (hash ^ word).wrapping_mul(PRIME).rotate_left(7);
     }
-    hash
+    for byte in rest {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(PRIME);
+    }
+    // A final avalanche: the low bits of the loop above are the ones that
+    // differ most between similar drawings, and the id uses them first.
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    hash ^ (hash >> 33)
+}
+
+/// The bytes to reserve for a body of `primitives` elements.
+///
+/// A filled marker is 45-90 bytes of markup. Reserving a little over that
+/// replaces the repeated doubling of a bare `String` with one allocation; at a
+/// million points the growth alone would copy the whole document once.
+pub(crate) const fn body_capacity(primitives: usize) -> usize {
+    primitives.saturating_mul(96).saturating_add(4096)
+}
+
+/// Copies `source` into `out`, substituting the id placeholder when there is
+/// one to substitute.
+fn push_replacing(out: &mut String, source: &str, substitute: Option<&str>) {
+    let Some(prefix) = substitute else {
+        out.push_str(source);
+        return;
+    };
+    let mut rest = source;
+    while let Some(index) = rest.find(ID_PLACEHOLDER) {
+        out.push_str(&rest[..index]);
+        out.push_str(prefix);
+        rest = &rest[index + ID_PLACEHOLDER.len()..];
+    }
+    out.push_str(rest);
 }
 
 #[cfg(test)]
@@ -326,7 +370,7 @@ mod tests {
             description: desc,
             options,
         }
-        .render(|backend| {
+        .render(4, |backend| {
             backend.begin_group(&Group::new(Role::Plot).clip(Rect::new(0.0, 0.0, 10.0, 10.0)));
             backend.end_group();
             Ok(())
@@ -416,7 +460,7 @@ mod tests {
             description: None,
             options: &options,
         }
-        .render(|backend| {
+        .render(4, |backend| {
             backend.begin_group(&Group::new(Role::Grid));
             backend.end_group();
             Ok(())

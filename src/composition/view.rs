@@ -165,6 +165,13 @@ pub(crate) trait CellView {
         height: f64,
         plan: &CellPlan,
     ) -> Result<(), ChartonError>;
+
+    /// Roughly how many primitives the view draws, so an exporter can size its
+    /// buffer once instead of growing it. `0` means "unknown"; the document is
+    /// the same either way, only the allocations differ.
+    fn primitive_count(&self) -> usize {
+        0
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -172,6 +179,10 @@ pub(crate) trait CellView {
 // ----------------------------------------------------------------------------
 
 impl CellView for LayeredChart {
+    fn primitive_count(&self) -> usize {
+        LayeredChart::primitive_count(self)
+    }
+
     fn measure(
         &self,
         width: f64,

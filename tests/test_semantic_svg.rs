@@ -528,3 +528,61 @@ fn a_discrete_colour_still_names_each_series() -> Result<(), Box<dyn Error>> {
     assert!(svg.contains(r#"data-series="b""#));
     Ok(())
 }
+
+/// A run of markers with one paint writes that paint once, on a group.
+///
+/// The group carries only inherited presentation attributes, so it is exactly
+/// equivalent to repeating them on every element — and a stylesheet still wins
+/// over both.
+#[test]
+fn one_paint_is_written_once_for_a_run_of_markers() -> Result<(), Box<dyn Error>> {
+    let x = vec![1.0, 2.0, 3.0];
+    let y = vec![1.0, 2.0, 3.0];
+    let svg = chart!(x, y)?
+        .mark_point()?
+        .encode((alt::x("x"), alt::y("y")))?
+        .to_svg()?;
+
+    assert!(
+        svg.contains(r##"<g fill="#000000">"##),
+        "the shared paint belongs on one group"
+    );
+    let circles: Vec<&str> = svg
+        .lines()
+        .filter(|line| line.starts_with("<circle"))
+        .collect();
+    assert_eq!(circles.len(), 3);
+    assert!(
+        circles.iter().all(|line| !line.contains("fill=")),
+        "a copy must not repeat the paint its group already carries"
+    );
+
+    // The semantic scopes are untouched: the paint group sits inside them.
+    assert_eq!(svg.matches(r#"class="charton-series""#).count(), 1);
+    assert!(svg.contains(r#"class="charton-mark charton-mark-0 charton-mark-point""#));
+    Ok(())
+}
+
+/// A mark whose copies all differ in colour keeps its paint on the elements: a
+/// group per point would be larger than the attribute it saves.
+#[test]
+fn a_distinct_colour_per_marker_stays_on_the_elements() -> Result<(), Box<dyn Error>> {
+    let x = vec![1.0, 2.0, 3.0];
+    let y = vec![1.0, 2.0, 3.0];
+    let value = vec![0.1, 0.5, 0.9];
+    let svg = chart!(x, y, value)?
+        .mark_point()?
+        .encode((alt::x("x"), alt::y("y"), alt::color("value")))?
+        .to_svg()?;
+
+    let circles: Vec<&str> = svg
+        .lines()
+        .filter(|line| line.starts_with("<circle"))
+        .collect();
+    assert_eq!(circles.len(), 3);
+    assert!(
+        circles.iter().all(|line| line.contains("fill=")),
+        "each copy carries its own colour"
+    );
+    Ok(())
+}

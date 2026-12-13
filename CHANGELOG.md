@@ -8,6 +8,26 @@ predate this file.
 
 ### Changed
 
+- **An SVG run writes its paint once.** Consecutive primitives that share a
+  paint now get one `<g fill="…" stroke="…">` and then carry only their
+  geometry. Every attribute that moves onto the group is inherited in SVG, so
+  the group is exactly equivalent to repeating them on each element, and a
+  stylesheet still wins — presentation attributes, whether on the element or
+  inherited, are weaker than an author rule. The group is only opened when it
+  carries more than one element: a legend symbol, an axis circle, or a chart
+  where every point has its own colour keeps its attributes inline, because a
+  one-element group is larger than the attribute it saves. A 100k-point scatter
+  goes from 5.75 MB to 4.25 MB and from 17.3 ms to 9.0 ms; a million points from
+  174 ms to 90 ms.
+
+- **The SVG document is assembled in one pass.** The body is reserved from the
+  number of primitives the chart is about to draw (one allocation instead of
+  doubling to tens of megabytes), the id namespace is substituted while the body
+  is copied into the document instead of rewriting it twice, and the drawing
+  hash behind that namespace reads eight bytes at a time instead of one. For a
+  100k-point scatter those copies were the larger part of the remaining write
+  time.
+
 - **A PDF run is one compound path, not one draw per copy.** An opaque,
   unstroked run of one simple ring (a scatter of circles, a run of convex
   markers) now becomes a single path with one contour per copy, filled once

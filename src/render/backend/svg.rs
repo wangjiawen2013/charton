@@ -208,6 +208,98 @@ pub struct SvgBackend<'a> {
     /// The series of the open element scope, for marks drawn as a flat stream.
     element_series: String,
     in_element: bool,
+    /// The paint written on the open `<g>`, when one is open.
+    ///
+    /// Consecutive primitives that share a paint are wrapped in one `<g>`; see
+    /// [`Paint`] for what "share a paint" means and why the attributes are
+    /// exactly the ones a group can carry.
+    paint: Option<Paint>,
+}
+
+/// The paint a primitive carries, as a value.
+///
+/// Consecutive primitives with equal paint are written once on a `<g>` and then
+/// bare: for a scatter that is one attribute run instead of a hundred thousand.
+/// Every attribute here is inherited in SVG, so the group is exactly equivalent
+/// to repeating them on each child, and a stylesheet still wins — presentation
+/// attributes, on the element or inherited, are weaker than an author rule.
+///
+/// Fill and stroke carry separate opacities because SVG does: a rectangle's
+/// stroke is opaque in every backend of this crate, while a mark's outline
+/// fades with its fill.
+#[derive(Clone, Debug, PartialEq)]
+struct Paint {
+    fill: SingleColor,
+    fill_opacity: Precision,
+    stroke: SingleColor,
+    stroke_opacity: Precision,
+    stroke_width: Precision,
+    dash: Vec<Precision>,
+}
+
+impl Paint {
+    /// A fill and a stroke at one opacity: what a mark carries.
+    const fn shape(
+        fill: SingleColor,
+        stroke: SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+    ) -> Self {
+        Self {
+            fill,
+            fill_opacity: opacity,
+            stroke,
+            stroke_opacity: opacity,
+            stroke_width,
+            dash: Vec::new(),
+        }
+    }
+
+    /// Explicit opacities, for the primitives whose fill and stroke differ.
+    const fn of(
+        fill: SingleColor,
+        fill_opacity: Precision,
+        stroke: SingleColor,
+        stroke_opacity: Precision,
+        stroke_width: Precision,
+    ) -> Self {
+        Self {
+            fill,
+            fill_opacity,
+            stroke,
+            stroke_opacity,
+            stroke_width,
+            dash: Vec::new(),
+        }
+    }
+
+    fn with_dash(mut self, dash: &[Precision]) -> Self {
+        self.dash = dash.to_vec();
+        self
+    }
+}
+
+/// Writes the paint attributes for one element or for a group wrapping many.
+///
+/// `fill` is always spelled out: the initial value is black, which is not what
+/// a chart means by "no fill".
+fn write_paint_attrs(out: &mut String, paint: &Paint) {
+    out.push_str(r#" fill=""#);
+    write_color(out, &paint.fill);
+    out.push('"');
+    if !paint.fill.is_none() {
+        write_opacity_attr(out, "fill-opacity", paint.fill_opacity);
+    }
+    if !paint.stroke.is_none() {
+        out.push_str(r#" stroke=""#);
+        write_color(out, &paint.stroke);
+        out.push('"');
+        if paint.stroke_width != 1.0 {
+            write_num_attr(out, "stroke-width", paint.stroke_width);
+        }
+        write_opacity_attr(out, "stroke-opacity", paint.stroke_opacity);
+    }
+    write_dash_attr(out, &paint.dash);
 }
 
 impl<'a> SvgBackend<'a> {
@@ -227,12 +319,40 @@ impl<'a> SvgBackend<'a> {
             element_value: String::new(),
             element_series: String::new(),
             in_element: false,
+            paint: None,
         }
     }
 
     /// Consumes the backend and returns the collected definition block.
-    pub fn into_defs(self) -> String {
+    pub fn into_defs(mut self) -> String {
+        self.close_paint();
         self.defs
+    }
+
+    /// Opens a paint group when it will carry more than one primitive.
+    ///
+    /// Returns whether the paint is on the group, so the caller knows whether
+    /// to leave it off the primitives. A single primitive keeps its attributes
+    /// inline: a `<g>` around one element is larger than the attributes it
+    /// would save, which is exactly the case for a legend symbol, an axis
+    /// circle, or a chart where every point has its own colour.
+    fn open_paint(&mut self, paint: &Paint, copies: usize) -> bool {
+        self.close_paint();
+        if copies < 2 {
+            return false;
+        }
+        self.body.push_str("<g");
+        write_paint_attrs(self.body, paint);
+        self.body.push_str(">\n");
+        self.paint = Some(paint.clone());
+        true
+    }
+
+    /// Closes the paint group, if one is open.
+    fn close_paint(&mut self) {
+        if self.paint.take().is_some() {
+            self.body.push_str("</g>\n");
+        }
     }
 
     /// Appends ` value` escaped, for an attribute.
@@ -256,18 +376,17 @@ impl<'a> SvgBackend<'a> {
     }
 
     /// Writes one `<circle>`.
-    #[allow(clippy::too_many_arguments)]
+    ///
+    /// `grouped` says the paint is already on the enclosing `<g>`.
     fn write_circle(
         &mut self,
         x: Precision,
         y: Precision,
         radius: Precision,
-        fill: &SingleColor,
-        stroke: &SingleColor,
-        stroke_width: Precision,
-        opacity: Precision,
+        paint: &Paint,
+        grouped: bool,
     ) {
-        if fill.is_none() && stroke.is_none() {
+        if paint.fill.is_none() && paint.stroke.is_none() {
             return;
         }
 
@@ -277,20 +396,9 @@ impl<'a> SvgBackend<'a> {
         write_num(self.body, y);
         let _ = self.body.write_str(r#"" r=""#);
         write_num(self.body, radius);
-        let _ = self.body.write_str(r#"" fill=""#);
-        write_color(self.body, fill);
         self.body.push('"');
-        if !stroke.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, stroke);
-            self.body.push('"');
-            if stroke_width != 1.0 {
-                write_num_attr(self.body, "stroke-width", stroke_width);
-            }
-        }
-        write_opacity_attr(self.body, "fill-opacity", opacity);
-        if !stroke.is_none() {
-            write_opacity_attr(self.body, "stroke-opacity", opacity);
+        if !grouped {
+            write_paint_attrs(self.body, paint);
         }
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
@@ -301,16 +409,12 @@ impl<'a> SvgBackend<'a> {
     /// An unplaced polygon is a one-off path (a legend symbol, a composed
     /// shape); a placed one is a copy of a run's template. Both share the
     /// attribute spelling, so a one-item run is byte-identical to `draw_path`.
-    #[allow(clippy::too_many_arguments)]
     fn write_polygon_element(
         &mut self,
         points: &[(Precision, Precision)],
         placement: Option<ShapePlacement>,
-        fill: &SingleColor,
-        stroke: &SingleColor,
-        stroke_width: Precision,
-        opacity: Precision,
-        dash: &[Precision],
+        paint: &Paint,
+        grouped: bool,
     ) {
         let _ = self.body.write_str(r#"<polygon points=""#);
         for (index, (x, y)) in points.iter().enumerate() {
@@ -322,24 +426,10 @@ impl<'a> SvgBackend<'a> {
             self.body.push(',');
             write_num(self.body, y);
         }
-        let _ = self.body.write_str(r#"" fill=""#);
-        write_color(self.body, fill);
         self.body.push('"');
-        if !stroke.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, stroke);
-            self.body.push('"');
-            if stroke_width != 1.0 {
-                write_num_attr(self.body, "stroke-width", stroke_width);
-            }
+        if !grouped {
+            write_paint_attrs(self.body, paint);
         }
-        if !fill.is_none() {
-            write_opacity_attr(self.body, "fill-opacity", opacity);
-        }
-        if !stroke.is_none() {
-            write_opacity_attr(self.body, "stroke-opacity", opacity);
-        }
-        write_dash_attr(self.body, dash);
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
     }
@@ -348,18 +438,14 @@ impl<'a> SvgBackend<'a> {
     ///
     /// Each subpath is an independent `M…L…Z` run; even-odd filling turns an
     /// inner ring into a hole.
-    #[allow(clippy::too_many_arguments)]
     fn write_path_element(
         &mut self,
         subpaths: &[Vec<(Precision, Precision)>],
         placement: Option<ShapePlacement>,
         closed: bool,
         has_fill: bool,
-        fill: &SingleColor,
-        stroke: &SingleColor,
-        stroke_width: Precision,
-        opacity: Precision,
-        dash: &[Precision],
+        paint: &Paint,
+        grouped: bool,
     ) {
         let _ = self.body.write_str(r#"<path d=""#);
         for points in subpaths {
@@ -377,34 +463,20 @@ impl<'a> SvgBackend<'a> {
                 let _ = self.body.write_str(" Z");
             }
         }
-        let _ = self.body.write_str("\"");
-
-        // The fill rule is even-odd so inner rings punch holes regardless of
-        // their winding direction.
-        let _ = self.body.write_str(r#" fill=""#);
-        if has_fill {
-            write_color(self.body, fill);
-            self.body.push('"');
-            write_opacity_attr(self.body, "fill-opacity", opacity);
-            let _ = self.body.write_str(r#" fill-rule="evenodd""#);
-        } else {
-            let _ = self.body.write_str("none\"");
+        self.body.push('"');
+        if !grouped {
+            write_paint_attrs(self.body, paint);
         }
-
-        if !stroke.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, stroke);
-            self.body.push('"');
-            if stroke_width != 1.0 {
-                write_num_attr(self.body, "stroke-width", stroke_width);
-            }
-            write_opacity_attr(self.body, "stroke-opacity", opacity);
+        // The fill rule is a property of the path, not of its paint.
+        if has_fill {
+            let _ = self.body.write_str(r#" fill-rule="evenodd""#);
+        }
+        // Round joins are how this document has always drawn a path outline.
+        if !paint.stroke.is_none() {
             let _ = self
                 .body
                 .write_str(r#" stroke-linejoin="round" stroke-linecap="round""#);
         }
-
-        write_dash_attr(self.body, dash);
 
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
@@ -417,6 +489,8 @@ impl RenderBackend for SvgBackend<'_> {
     // =========================================================================
 
     fn begin_group(&mut self, group: &Group<'_>) {
+        // A scope is a new nesting level, so the paint run cannot cross it.
+        self.close_paint();
         // A clip is a document-level definition plus a reference on the group.
         let clip = group.clip.map(|rect| {
             let id = self.clip_id;
@@ -498,6 +572,7 @@ impl RenderBackend for SvgBackend<'_> {
     }
 
     fn end_group(&mut self) {
+        self.close_paint();
         let _ = self.body.write_str("</g>\n");
     }
 
@@ -524,54 +599,39 @@ impl RenderBackend for SvgBackend<'_> {
         if run.items.is_empty() {
             return;
         }
+        let paint = Paint::shape(run.fill, run.stroke, run.stroke_width, run.opacity);
+        if paint.fill.is_none() && paint.stroke.is_none() {
+            return;
+        }
+        // The whole run shares one paint, so it is written once on a group and
+        // every copy stays its own element: a stylesheet can address a copy,
+        // and translucent copies keep stacking one by one.
+        let grouped = self.open_paint(&paint, run.items.len());
+
         match run.template {
-            // One `<circle>` per copy: the template is the unit circle, so the
-            // placement's scale is the radius.
             ShapeTemplate::Circle => {
                 for item in run.items {
-                    self.write_circle(
-                        item.x,
-                        item.y,
-                        item.scale,
-                        &run.fill,
-                        &run.stroke,
-                        run.stroke_width,
-                        run.opacity,
-                    );
+                    self.write_circle(item.x, item.y, item.scale, &paint, grouped);
                 }
             }
             ShapeTemplate::Path {
                 subpaths, topology, ..
             } => {
                 let has_fill = !run.fill.is_none();
-                if !has_fill && run.stroke.is_none() {
-                    return;
-                }
-                // Every copy stays its own element: a stylesheet can address
-                // it, and translucent copies keep stacking one by one. Only
-                // the shape's *description* is shared, never the element.
+                let polygon = matches!(topology, PathTopology::Convex)
+                    && subpaths.len() == 1
+                    && !subpaths[0].is_empty();
                 for item in run.items {
-                    if matches!(topology, PathTopology::Convex) && subpaths.len() == 1 {
-                        self.write_polygon_element(
-                            &subpaths[0],
-                            Some(*item),
-                            &run.fill,
-                            &run.stroke,
-                            run.stroke_width,
-                            run.opacity,
-                            &[],
-                        );
+                    if polygon {
+                        self.write_polygon_element(&subpaths[0], Some(*item), &paint, grouped);
                     } else {
                         self.write_path_element(
                             subpaths,
                             Some(*item),
                             true,
                             has_fill,
-                            &run.fill,
-                            &run.stroke,
-                            run.stroke_width,
-                            run.opacity,
-                            &[],
+                            &paint,
+                            grouped,
                         );
                     }
                 }
@@ -602,18 +662,13 @@ impl RenderBackend for SvgBackend<'_> {
         write_num(self.body, width);
         let _ = self.body.write_str(r#"" height=""#);
         write_num(self.body, height);
-        let _ = self.body.write_str(r#"" fill=""#);
-        write_color(self.body, &fill);
         self.body.push('"');
-        if !stroke.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, &stroke);
-            self.body.push('"');
-            if stroke_width != 1.0 {
-                write_num_attr(self.body, "stroke-width", stroke_width);
-            }
-        }
-        write_opacity_attr(self.body, "fill-opacity", opacity);
+        // The fill takes the opacity; the stroke stays opaque, as it does in the
+        // raster and PDF backends.
+        write_paint_attrs(
+            self.body,
+            &Paint::of(fill, opacity, stroke, 1.0, stroke_width),
+        );
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
     }
@@ -635,27 +690,18 @@ impl RenderBackend for SvgBackend<'_> {
             return;
         }
 
+        let paint = Paint::shape(fill, stroke, stroke_width, opacity).with_dash(&dash);
+
         // A convex single ring has a smaller and more direct SVG spelling.
         if matches!(topology, PathTopology::Convex) && subpaths.len() == 1 {
-            let points = &subpaths[0];
-            if points.is_empty() {
+            if subpaths[0].is_empty() {
                 return;
             }
-            self.write_polygon_element(points, None, &fill, &stroke, stroke_width, opacity, &dash);
+            self.write_polygon_element(&subpaths[0], None, &paint, false);
             return;
         }
 
-        self.write_path_element(
-            &subpaths,
-            None,
-            closed,
-            has_fill,
-            &fill,
-            &stroke,
-            stroke_width,
-            opacity,
-            &dash,
-        );
+        self.write_path_element(&subpaths, None, closed, has_fill, &paint, false);
     }
 
     fn draw_text(&mut self, config: TextConfig) -> Result<(), ChartonError> {
@@ -682,10 +728,11 @@ impl RenderBackend for SvgBackend<'_> {
         write_num(self.body, font_size);
         let _ = self.body.write_str(r#"" font-family=""#);
         self.attr(&font_family);
-        let _ = self.body.write_str(r#"" fill=""#);
-        write_color(self.body, &color);
         self.body.push('"');
-        write_opacity_attr(self.body, "fill-opacity", opacity);
+        write_paint_attrs(
+            self.body,
+            &Paint::of(color, opacity, SingleColor::none(), 1.0, 0.0),
+        );
 
         // Only what differs from the SVG initial value is written; a stylesheet
         // overrides any of these whether the attribute is present or not.
@@ -738,6 +785,7 @@ impl RenderBackend for SvgBackend<'_> {
             opacity,
             dash,
         } = config;
+
         let _ = self.body.write_str(r#"<line x1=""#);
         write_num(self.body, x1);
         let _ = self.body.write_str(r#"" y1=""#);
@@ -747,19 +795,10 @@ impl RenderBackend for SvgBackend<'_> {
         let _ = self.body.write_str(r#"" y2=""#);
         write_num(self.body, y2);
         self.body.push('"');
-
-        // The initial value of `stroke` is `none`, so a line with no colour has
-        // no reason to spell that out.
-        if !color.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, &color);
-            self.body.push('"');
-            if width != 1.0 {
-                write_num_attr(self.body, "stroke-width", width);
-            }
-            write_opacity_attr(self.body, "stroke-opacity", opacity);
-        }
-        write_dash_attr(self.body, &dash);
+        write_paint_attrs(
+            self.body,
+            &Paint::of(SingleColor::none(), 1.0, color, opacity, width).with_dash(&dash),
+        );
 
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
@@ -781,8 +820,9 @@ impl RenderBackend for SvgBackend<'_> {
             ("100%", "0%")
         };
 
-        // The gradient is a definition, so it goes into the shared defs block
-        // with a namespaced id; the drawn rect only references it.
+        // A gradient is a definition, not a paint: it goes into the shared defs
+        // block with a namespaced id, and the rect only references it.
+        self.close_paint();
         let id = self.gradient_id;
         self.gradient_id += 1;
         let _ = write!(
