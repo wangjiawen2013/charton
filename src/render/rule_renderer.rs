@@ -4,7 +4,6 @@ use crate::core::context::PanelContext;
 use crate::core::layer::{LineConfig, MarkRenderer, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::rule::MarkRule;
-use crate::visual::color::SingleColor;
 
 // ============================================================================
 // MARK RENDERING (Rule Implementation)
@@ -94,7 +93,7 @@ impl MarkRenderer for Chart<MarkRule> {
                 };
 
                 // Resolve color: Priority is Data Mapping > Mark Config Fallback
-                let final_color = self.resolve_color_from_value(
+                let final_color = crate::render::resolve_color(
                     color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
                     context,
                     &mark_config.color,
@@ -120,17 +119,5 @@ impl MarkRenderer for Chart<MarkRule> {
         }
 
         Ok(())
-    }
-}
-
-impl Chart<MarkRule> {
-    /// Reusable aesthetic color resolver.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

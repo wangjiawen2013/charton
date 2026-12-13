@@ -54,9 +54,14 @@ arrow-schema = { version = "58.1", default-features = false, optional = true }
 arrow-select = { version = "58.1", default-features = false, optional = true }
 wgpu = { version = "29", optional = true }
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
-pollster = { version = "0.4", optional = true }
 # PNG encode/decode for the terminal renderers.
 png = { version = "0.18", optional = true }
+
+# --- Native-only Optional Dependencies ---
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Blocking a GPU future from a synchronous `save`. The browser backend is async
+# by nature, so this is the one wgpu dependency that is not needed there.
+pollster = { version = "0.4", optional = true }
 
 # --- WASM32 Target Specific Dependencies ---
 [target.'cfg(target_arch = "wasm32")'.dependencies]

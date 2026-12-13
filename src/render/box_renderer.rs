@@ -110,7 +110,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
 
                 // --- RESOLVE COLOR ---
                 let fill = if let Some(ref norms) = color_norms {
-                    self.resolve_color_from_value(
+                    crate::render::resolve_color(
                         Some(norms[i].unwrap_or(f64::NAN)),
                         context,
                         &mark_config.color,
@@ -251,16 +251,4 @@ struct BoxElement {
     whisker_high: [f64; 4],
     median_line: [f64; 4],
     outliers: Vec<CircleConfig>,
-}
-
-impl Chart<MarkBoxplot> {
-    /// Resolves aesthetic color based on normalized values and scale mapping.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
-    }
 }

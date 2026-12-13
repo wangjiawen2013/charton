@@ -15,6 +15,30 @@ use crate::error::ChartonError;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
+/// Stencil state for a pass that does not read or write the stencil buffer.
+const NO_STENCIL: wgpu::StencilState = wgpu::StencilState {
+    front: wgpu::StencilFaceState::IGNORE,
+    back: wgpu::StencilFaceState::IGNORE,
+    read_mask: 0,
+    write_mask: 0,
+};
+
+/// The depth/stencil attachment every pipeline declares.
+///
+/// Depth testing is off (`Always`, no writes): the painter's algorithm works by
+/// draw order, not by a depth buffer. The attachment is still declared so the
+/// pipeline matches the render pass. Only the stencil state differs between the
+/// plain passes and the two complex-path passes.
+fn depth_stencil(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: wgpu::TextureFormat::Depth24PlusStencil8,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::Always),
+        stencil,
+        bias: wgpu::DepthBiasState::default(),
+    }
+}
+
 // ============================================================================
 // GPU Data Structures (Strict 1:1 WGSL Alignment - std140 layout)
 // ============================================================================
@@ -410,91 +434,65 @@ impl WgpuBackend {
         // ====================================================================
         // RENDER PIPELINES COMPILATION
         // ====================================================================
-        let circle_pipeline = Self::create_circle_pipeline(
+        let instance_groups = [&global_bind_group_layout, &instance_bind_group_layout];
+        let circle_pipeline = Self::create_pipeline(
             &device,
             &shader,
-            &global_bind_group_layout,
-            &instance_bind_group_layout,
+            "Circle",
+            "circle",
+            &instance_groups,
+            &[],
+            wgpu::PrimitiveTopology::TriangleStrip,
         );
-        let line_pipeline = Self::create_line_pipeline(
+        let line_pipeline = Self::create_pipeline(
             &device,
             &shader,
-            &global_bind_group_layout,
-            &instance_bind_group_layout,
+            "Line",
+            "line",
+            &instance_groups,
+            &[],
+            wgpu::PrimitiveTopology::TriangleStrip,
         );
-        let rect_pipeline = Self::create_rect_pipeline(
+        let rect_pipeline = Self::create_pipeline(
             &device,
             &shader,
-            &global_bind_group_layout,
-            &instance_bind_group_layout,
+            "Rect",
+            "rect",
+            &instance_groups,
+            &[],
+            wgpu::PrimitiveTopology::TriangleStrip,
         );
-        let polygon_pipeline = Self::create_polygon_pipeline(
+        // The polygon pass reads its vertices from a vertex buffer, and only
+        // needs the global group.
+        let polygon_pipeline = Self::create_pipeline(
             &device,
             &shader,
-            &global_bind_group_layout, // Polygon only needs Group 0
+            "Polygon",
+            "polygon",
+            &[&global_bind_group_layout],
+            &[PathVertex::DESC],
+            wgpu::PrimitiveTopology::TriangleList,
         );
-        let gradient_rect_pipeline = Self::create_gradient_rect_pipeline(
+        let gradient_rect_pipeline = Self::create_pipeline(
             &device,
             &shader,
-            &global_bind_group_layout,
-            &instance_bind_group_layout,
+            "Gradient Rect",
+            "grad_rect",
+            &instance_groups,
+            &[],
+            wgpu::PrimitiveTopology::TriangleStrip,
         );
 
         // Path Simple Pipeline
-        let path_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Path Simple Pipeline Layout"),
-            bind_group_layouts: &[
-                Some(&global_bind_group_layout),
-                Some(&path_bind_group_layout),
-            ],
-            immediate_size: 0,
-        });
-
-        let path_simple_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Path Hardware Extrusion Pipeline"),
-            layout: Some(&path_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("path_simple_vs"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("path_simple_fs"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            // Match pass format for compatibility, but bypass actual testing for non-polygon pipelines
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24PlusStencil8,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: wgpu::StencilFaceState::IGNORE,
-                    back: wgpu::StencilFaceState::IGNORE,
-                    read_mask: 0,
-                    write_mask: 0,
-                },
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let path_simple_pipeline = Self::create_pipeline(
+            &device,
+            &shader,
+            "Path Hardware Extrusion",
+            "path_simple",
+            &[&global_bind_group_layout, &path_bind_group_layout],
+            &[],
+            wgpu::PrimitiveTopology::TriangleList,
+        );
 
         // Complex Path Pipeline
         // Shared pipeline layout utilizing only global environment uniforms
@@ -532,29 +530,23 @@ impl WgpuBackend {
                     cull_mode: None,
                     ..Default::default()
                 },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth24PlusStencil8,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::Always),
-                    stencil: wgpu::StencilState {
-                        // Invert bits on pass to natively resolve self-intersections and concavity
-                        front: wgpu::StencilFaceState {
-                            compare: wgpu::CompareFunction::Always,
-                            fail_op: wgpu::StencilOperation::Keep,
-                            depth_fail_op: wgpu::StencilOperation::Keep,
-                            pass_op: wgpu::StencilOperation::Invert,
-                        },
-                        back: wgpu::StencilFaceState {
-                            compare: wgpu::CompareFunction::Always,
-                            fail_op: wgpu::StencilOperation::Keep,
-                            depth_fail_op: wgpu::StencilOperation::Keep,
-                            pass_op: wgpu::StencilOperation::Invert,
-                        },
-                        read_mask: 0xFF,
-                        write_mask: 0xFF,
+                // Invert bits on pass to natively resolve self-intersections and concavity.
+                depth_stencil: Some(depth_stencil(wgpu::StencilState {
+                    front: wgpu::StencilFaceState {
+                        compare: wgpu::CompareFunction::Always,
+                        fail_op: wgpu::StencilOperation::Keep,
+                        depth_fail_op: wgpu::StencilOperation::Keep,
+                        pass_op: wgpu::StencilOperation::Invert,
                     },
-                    bias: wgpu::DepthBiasState::default(),
-                }),
+                    back: wgpu::StencilFaceState {
+                        compare: wgpu::CompareFunction::Always,
+                        fail_op: wgpu::StencilOperation::Keep,
+                        depth_fail_op: wgpu::StencilOperation::Keep,
+                        pass_op: wgpu::StencilOperation::Invert,
+                    },
+                    read_mask: 0xFF,
+                    write_mask: 0xFF,
+                })),
                 multisample: wgpu::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
@@ -587,29 +579,23 @@ impl WgpuBackend {
                     cull_mode: None,
                     ..Default::default()
                 },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth24PlusStencil8,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::Always),
-                    stencil: wgpu::StencilState {
-                        // Render color where stencil is non-zero, resetting it to zero simultaneously
-                        front: wgpu::StencilFaceState {
-                            compare: wgpu::CompareFunction::NotEqual,
-                            fail_op: wgpu::StencilOperation::Keep,
-                            depth_fail_op: wgpu::StencilOperation::Keep,
-                            pass_op: wgpu::StencilOperation::Zero,
-                        },
-                        back: wgpu::StencilFaceState {
-                            compare: wgpu::CompareFunction::NotEqual,
-                            fail_op: wgpu::StencilOperation::Keep,
-                            depth_fail_op: wgpu::StencilOperation::Keep,
-                            pass_op: wgpu::StencilOperation::Zero,
-                        },
-                        read_mask: 0xFF,
-                        write_mask: 0xFF,
+                // Render colour where the stencil is non-zero, resetting it to zero.
+                depth_stencil: Some(depth_stencil(wgpu::StencilState {
+                    front: wgpu::StencilFaceState {
+                        compare: wgpu::CompareFunction::NotEqual,
+                        fail_op: wgpu::StencilOperation::Keep,
+                        depth_fail_op: wgpu::StencilOperation::Keep,
+                        pass_op: wgpu::StencilOperation::Zero,
                     },
-                    bias: wgpu::DepthBiasState::default(),
-                }),
+                    back: wgpu::StencilFaceState {
+                        compare: wgpu::CompareFunction::NotEqual,
+                        fail_op: wgpu::StencilOperation::Keep,
+                        depth_fail_op: wgpu::StencilOperation::Keep,
+                        pass_op: wgpu::StencilOperation::Zero,
+                    },
+                    read_mask: 0xFF,
+                    write_mask: 0xFF,
+                })),
                 multisample: wgpu::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
@@ -821,30 +807,50 @@ impl WgpuBackend {
     // Pipeline Creation Helpers
     // ============================================================================
 
-    fn create_circle_pipeline(
+    // ============================================================================
+    // Pipeline Creation Helpers
+    // ============================================================================
+
+    /// Builds one render pipeline.
+    ///
+    /// The primitive pipelines differ only in the arguments below — name, shader
+    /// entry points, bind groups, vertex layout and topology — so blending, the
+    /// depth/stencil attachment and the multisample state are written once here.
+    /// The two complex-path passes keep their own descriptors: they differ in
+    /// stencil operations, not in name.
+    fn create_pipeline(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        global_layout: &wgpu::BindGroupLayout,
-        instance_layout: &wgpu::BindGroupLayout,
+        label: &str,
+        entry: &str,
+        bind_group_layouts: &[&wgpu::BindGroupLayout],
+        vertex_buffers: &[wgpu::VertexBufferLayout],
+        topology: wgpu::PrimitiveTopology,
     ) -> wgpu::RenderPipeline {
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Circle Pipeline Layout"),
-            bind_group_layouts: &[Some(global_layout), Some(instance_layout)],
+            label: Some(&format!("{label} Pipeline Layout")),
+            bind_group_layouts: &bind_group_layouts
+                .iter()
+                .map(|layout| Some(*layout))
+                .collect::<Vec<_>>(),
             immediate_size: 0,
         });
 
+        let vs = format!("{entry}_vs");
+        let fs = format!("{entry}_fs");
+
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Circle Render Pipeline"),
+            label: Some(&format!("{label} Render Pipeline")),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: Some("circle_vs"),
-                buffers: &[],
+                entry_point: Some(&vs),
+                buffers: vertex_buffers,
                 compilation_options: Default::default(),
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: Some("circle_fs"),
+                entry_point: Some(&fs),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: wgpu::TextureFormat::Rgba8Unorm,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -853,7 +859,7 @@ impl WgpuBackend {
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                topology,
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
                 cull_mode: None,
@@ -861,249 +867,7 @@ impl WgpuBackend {
                 polygon_mode: wgpu::PolygonMode::Fill,
                 conservative: false,
             },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24PlusStencil8,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: wgpu::StencilFaceState::IGNORE,
-                    back: wgpu::StencilFaceState::IGNORE,
-                    read_mask: 0,
-                    write_mask: 0,
-                },
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        })
-    }
-
-    fn create_line_pipeline(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        global_layout: &wgpu::BindGroupLayout,
-        instance_layout: &wgpu::BindGroupLayout,
-    ) -> wgpu::RenderPipeline {
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Line Pipeline Layout"),
-            bind_group_layouts: &[Some(global_layout), Some(instance_layout)],
-            immediate_size: 0,
-        });
-
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Line Render Pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: shader,
-                entry_point: Some("line_vs"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: shader,
-                entry_point: Some("line_fs"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24PlusStencil8,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: wgpu::StencilFaceState::IGNORE,
-                    back: wgpu::StencilFaceState::IGNORE,
-                    read_mask: 0,
-                    write_mask: 0,
-                },
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        })
-    }
-
-    fn create_rect_pipeline(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        global_layout: &wgpu::BindGroupLayout,
-        instance_layout: &wgpu::BindGroupLayout,
-    ) -> wgpu::RenderPipeline {
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Rect Pipeline Layout"),
-            bind_group_layouts: &[Some(global_layout), Some(instance_layout)],
-            immediate_size: 0,
-        });
-
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Rect Render Pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: shader,
-                entry_point: Some("rect_vs"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: shader,
-                entry_point: Some("rect_fs"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24PlusStencil8,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: wgpu::StencilFaceState::IGNORE,
-                    back: wgpu::StencilFaceState::IGNORE,
-                    read_mask: 0,
-                    write_mask: 0,
-                },
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        })
-    }
-
-    fn create_polygon_pipeline(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        global_layout: &wgpu::BindGroupLayout,
-    ) -> wgpu::RenderPipeline {
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Polygon Pipeline Layout"),
-            bind_group_layouts: &[Some(global_layout)],
-            immediate_size: 0,
-        });
-
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Polygon Render Pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: shader,
-                entry_point: Some("polygon_vs"),
-                buffers: &[PathVertex::DESC],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: shader,
-                entry_point: Some("polygon_fs"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24PlusStencil8,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: wgpu::StencilFaceState::IGNORE,
-                    back: wgpu::StencilFaceState::IGNORE,
-                    read_mask: 0,
-                    write_mask: 0,
-                },
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        })
-    }
-
-    fn create_gradient_rect_pipeline(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        global_layout: &wgpu::BindGroupLayout,
-        instance_layout: &wgpu::BindGroupLayout,
-    ) -> wgpu::RenderPipeline {
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Gradient Rect Pipeline Layout"),
-            bind_group_layouts: &[Some(global_layout), Some(instance_layout)],
-            immediate_size: 0,
-        });
-
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Gradient Rect Render Pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: shader,
-                entry_point: Some("grad_rect_vs"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: shader,
-                entry_point: Some("grad_rect_fs"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24PlusStencil8,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: wgpu::StencilFaceState::IGNORE,
-                    back: wgpu::StencilFaceState::IGNORE,
-                    read_mask: 0,
-                    write_mask: 0,
-                },
-                bias: wgpu::DepthBiasState::default(),
-            }),
+            depth_stencil: Some(depth_stencil(NO_STENCIL)),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,

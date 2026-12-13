@@ -5,7 +5,6 @@ use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
 use crate::core::semantic::{Group, Role};
 use crate::error::ChartonError;
 use crate::mark::histogram::MarkHist;
-use crate::visual::color::SingleColor;
 
 // ============================================================================
 // MARK RENDERING (Histogram Implementation)
@@ -77,7 +76,7 @@ impl MarkRenderer for Chart<MarkHist> {
                         let y_n = y_norms[idx]?;
 
                         // Resolve color using unified logic
-                        let fill = self.resolve_color_from_value(
+                        let fill = crate::render::resolve_color(
                             color_norms.as_ref().map(|n| n[idx].unwrap_or(f64::NAN)),
                             context,
                             &mark_config.color,
@@ -186,15 +185,5 @@ impl Chart<MarkHist> {
 
         // Apply a visual gap factor (0.95) to separate bars slightly
         Ok(theoretical_thickness * 0.95)
-    }
-
-    /// Resolves a SingleColor from a normalized aesthetic value.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

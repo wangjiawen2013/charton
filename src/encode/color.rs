@@ -85,7 +85,7 @@ impl Color {
     }
 
     /// Configures the expansion padding for the color scale.
-    pub const fn with_expandsion(mut self, expansion: Expansion) -> Self {
+    pub const fn with_expansion(mut self, expansion: Expansion) -> Self {
         self.expansion = Some(expansion);
         self
     }

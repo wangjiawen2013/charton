@@ -235,7 +235,7 @@ impl MarkRenderer for Chart<MarkBar> {
             backend.begin_element(Element::new(&x_str).with_series(series_label.as_deref()));
 
             let color_val = color_norms.as_ref().map(|cn| cn[idx].unwrap_or(f64::NAN));
-            let final_color = self.resolve_color_from_value(color_val, context, &mark_config.color);
+            let final_color = crate::render::resolve_color(color_val, context, &mark_config.color);
 
             backend.draw_path(PathConfig {
                 fill: final_color,
@@ -274,15 +274,6 @@ impl MarkRenderer for Chart<MarkBar> {
 }
 
 impl Chart<MarkBar> {
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn render_pie_label(
         &self,

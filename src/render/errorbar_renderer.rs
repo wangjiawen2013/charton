@@ -7,7 +7,6 @@ use crate::core::semantic::{Group, Role};
 use crate::error::ChartonError;
 use crate::mark::errorbar::MarkErrorBar;
 use crate::position::Position;
-use crate::visual::color::SingleColor;
 
 // ============================================================================
 // MARK RENDERING (ErrorBar Implementation)
@@ -187,7 +186,7 @@ impl Chart<MarkErrorBar> {
 
         let x_final_n = xn + offset_norm;
         let mark_color = if let Some(norms) = color_norms {
-            self.resolve_color_from_value(
+            crate::render::resolve_color(
                 Some(norms[idx].unwrap_or(f64::NAN)),
                 context,
                 &mark_config.color,
@@ -262,15 +261,5 @@ impl Chart<MarkErrorBar> {
                 opacity: mark_config.opacity as Precision,
             });
         }
-    }
-
-    /// Maps a normalized aesthetic value to a concrete color using the scale's palette.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

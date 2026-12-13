@@ -143,7 +143,7 @@ impl MarkRenderer for Chart<MarkLine> {
                 // 3.2 Unified Aesthetic Resolution:
                 // We resolve the color based on the first point's normalized value.
                 // This ensures symmetry with PointMark behavior.
-                let final_color = self.resolve_color_from_value(
+                let final_color = crate::render::resolve_color(
                     color_norms
                         .as_ref()
                         .map(|n| n[first_idx].unwrap_or(f64::NAN)),
@@ -257,15 +257,5 @@ impl Chart<MarkLine> {
         }
         expanded.push(*points.last().unwrap());
         expanded
-    }
-
-    /// Resolves this mark's colour; see [`crate::render::resolve_color`].
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

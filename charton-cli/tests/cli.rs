@@ -537,8 +537,10 @@ fn theme_is_a_presentation_flag_on_both_commands() {
     );
     assert_eq!(code(&dark), 0, "stderr: {}", stderr(&dark));
     let dark_svg = std::fs::read_to_string(scratch.join("dark.svg")).unwrap();
+    // Opaque colours are written in the short hex spelling (`#rrggbb`), so the
+    // assertion names the preset's own background, not a serialisation detail.
     assert!(
-        dark_svg.contains("fill=\"rgba(30,30,46,1.000)\""),
+        dark_svg.to_ascii_lowercase().contains("fill=\"#1e1e2e\""),
         "dark must use the shared dark preset"
     );
 
@@ -610,7 +612,8 @@ fn theme_is_a_presentation_flag_on_both_commands() {
     assert!(
         std::fs::read_to_string(scratch.join("override.svg"))
             .unwrap()
-            .contains("rgba(30,30,46,1.000)")
+            .to_ascii_lowercase()
+            .contains("#1e1e2e")
     );
 }
 

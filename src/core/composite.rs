@@ -1828,16 +1828,7 @@ impl LayeredChart {
     /// chart.show()?; // Displays in Jupyter notebook
     /// ```
     pub fn show(&self) -> Result<(), ChartonError> {
-        let svg_content = self.to_svg()?;
-
-        // Check if we're in EVCXR Jupyter environment
-        if std::env::var("EVCXR_IS_RUNTIME").is_ok() {
-            println!(
-                "EVCXR_BEGIN_CONTENT text/html\n{}\nEVCXR_END_CONTENT",
-                svg_content
-            );
-        }
-
+        crate::render::show_in_notebook(&self.to_svg()?);
         Ok(())
     }
 
@@ -1871,75 +1862,43 @@ impl LayeredChart {
     /// ```
     ///
     pub fn save<P: AsRef<std::path::Path>>(&self, path: P) -> Result<(), ChartonError> {
-        let path_obj = path.as_ref();
-
-        // Create parent directories if they do not exist
-        if let Some(parent) = path_obj.parent().filter(|p| !p.exists()) {
-            std::fs::create_dir_all(parent).map_err(ChartonError::Io)?;
-        }
-
-        // Extract and normalize the file extension
-        let ext = path_obj
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|s| s.to_lowercase());
-
-        match ext.as_deref() {
-            Some("svg") => {
-                let svg_content = self.to_svg()?;
-                std::fs::write(path_obj, svg_content).map_err(ChartonError::Io)?;
-            }
-            Some("pdf") => {
-                #[cfg(feature = "pdf")]
-                {
-                    let pdf_data = self.to_pdf()?;
-                    std::fs::write(path_obj, pdf_data).map_err(ChartonError::Io)?;
-                }
-                #[cfg(not(feature = "pdf"))]
-                {
-                    return Err(ChartonError::Unimplemented(
-                        "PDF support is disabled. Please enable the 'pdf' feature".to_string(),
-                    ));
-                }
-            }
-            Some("png") => {
-                // Branch 1: High-performance GPU-accelerated rendering via wgpu
+        crate::render::save_document(
+            path.as_ref(),
+            || self.to_svg(),
+            |path| {
+                // Prefer the GPU path when this build has it: it renders the
+                // same geometry faster. Without wgpu the CPU rasteriser is the
+                // only bitmap backend, and a build with neither says so.
                 #[cfg(all(feature = "wgpu", feature = "png"))]
                 {
-                    // Block on the async GPU pipeline to execute synchronously within this thread context
-                    pollster::block_on(self.save_wgpu_png(path_obj))?;
+                    pollster::block_on(self.save_wgpu_png(path))
                 }
-
-                // Branch 2: Standard CPU-bound fallback rendering via tiny-skia
                 #[cfg(all(feature = "png", not(feature = "wgpu")))]
                 {
                     let png_data = self.to_png()?;
-                    std::fs::write(path_obj, png_data).map_err(ChartonError::Io)?;
+                    std::fs::write(path, png_data).map_err(ChartonError::Io)
                 }
-
-                // Branch 3: Guard rail triggered if no raster backends are active
                 #[cfg(not(feature = "png"))]
                 {
-                    return Err(ChartonError::Unimplemented(
-                        "To save PNG images onto the local file system, you must also enable the 'png' feature."
-                        .to_string()
-                    ));
+                    let _ = path;
+                    Err(ChartonError::Unimplemented(
+                        "saving a PNG needs the 'png' feature".to_string(),
+                    ))
                 }
-            }
-            Some(format) => {
-                return Err(ChartonError::Unimplemented(format!(
-                    "Output format '{}' is not supported",
-                    format
-                )));
-            }
-            None => {
-                return Err(ChartonError::Unimplemented(
-                    "Output format could not be determined from file extension".to_string(),
-                ));
-            }
-        }
-
-        Ok(())
+            },
+            || {
+                #[cfg(feature = "pdf")]
+                {
+                    self.to_pdf()
+                }
+                #[cfg(not(feature = "pdf"))]
+                {
+                    Err(ChartonError::Unimplemented(
+                        "saving a PDF needs the 'pdf' feature".to_string(),
+                    ))
+                }
+            },
+        )
     }
 
     /// Shared core rendering path: render only GPU primitives, return text ledger for external compositing.

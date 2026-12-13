@@ -6,16 +6,44 @@ predate this file.
 
 ## [Unreleased]
 
-### Removed
-
-- **The threading layer.** `.with_threads(n)`, the worker budget it set and the
-  internal `par` module are gone; every path is serial. Measured on twelve cores
-  the chunked version was a net loss at every size — a million rows took 1050 ms
-  instead of 1020 ms for SVG — because the time sits in per-primitive dispatch
-  and rasterisation, which are sequential, while a thread spawn was paid on every
-  fan-out.
-
 ### Changed
+
+- **One implementation per repeated shape.** Several pieces of the internals
+  were near-copies of each other, each added by the feature that needed it and
+  never folded back afterwards:
+  - the 17 `configure_<mark>` methods and the 17 `mark_<name>` constructors are
+    generated from one list each (`src/chart/configure.rs` and `chart.rs`),
+    behind one `into_mark` and one `configure_mark`. Seventeen single-purpose
+    modules (`chart::point_chart`, `chart::bar_chart`, …) held nothing but that
+    method, so they are gone;
+  - the four composite marks (`density`, `violin`, `contour`, `density_2d`)
+    share one renderer module and delegate through `Chart::redraw_as`, instead
+    of four files that each rebuilt the same chart;
+  - the five `wgpu` pipeline builders are one `create_pipeline` plus one shared
+    depth/stencil attachment. The bytes it produces are unchanged;
+  - `LayeredChart::save` and `Composition::save` share one format dispatch
+    (`render::save_document`), so both name a bad extension the same way and a
+    build without `png`/`pdf` reports the same missing feature;
+  - the eleven renderers that each had their own one-line
+    `resolve_color_from_value` forward call `render::resolve_color` directly.
+
+- **The statistic a mark runs is one list.** `MarkStat` (in `chart.rs`) decides
+  both the pre-statistic copy a facet needs and the transform that is
+  dispatched, so a mark can no longer be wired into one and forgotten in the
+  other. `errorbar` keeps its single exception (`y2` means the interval is
+  per row, so there is nothing to compute).
+
+- **`core::data` is two files.** `ColumnVector` and `Dataset` have a
+  documentation chapter each — `engine/column_vector.md` and
+  `engine/dataset_core.md` — and now a file each under `src/core/data/`, with
+  every previous path re-exported unchanged.
+
+- **`encode::color::with_expandsion` is `with_expansion`**, the spelling the
+  other six channels use.
+
+- **`pollster` is a native-only dependency.** Nothing in the browser backend
+  blocks on a future, so the wasm build no longer compiles it — and no longer
+  reports it as an unused dependency.
 
 - **Bitmaps are drawn at exactly the requested density.** The raster exporters no
   longer render at 2x and box-downsample; edge quality comes from the
@@ -34,12 +62,23 @@ predate this file.
   semantic layer is unchanged — role classes, `data-*` attributes and `aria-*`
   hooks are all still emitted, which is what page CSS restyles.
 
-### Added
+### Removed
 
-- **`cargo bench`.** `benches/render.rs` renders four fixed workloads (scatter,
-  polyline, labelled, bare) and prints the best sample and the output size for
-  each. `--features png` adds the raster cases. The harness is hand-written, so
-  it adds no dependency.
+- **The threading layer.** `.with_threads(n)`, the worker budget it set and the
+  internal `par` module are gone; every path is serial. Measured on twelve cores
+  the chunked version was a net loss at every size — a million rows took 1050 ms
+  instead of 1020 ms for SVG — because the time sits in per-primitive dispatch
+  and rasterisation, which are sequential, while a thread spawn was paid on every
+  fan-out.
+
+### Fixed
+
+- **Two CLI tests asserted the pre-`#rrggbb` colour spelling.**
+  `theme_is_a_presentation_flag_on_both_commands` and
+  `render_spec_uses_the_shared_terminal_presentation_by_default` looked for
+  `rgba(30,30,46,1.000)`, which the smaller-SVG change above stopped emitting;
+  they now name the preset's background (`#1e1e2e`) in either case. Both were
+  failing on `main`.
 
 ## [0.9.3] - 2026-12-12
 

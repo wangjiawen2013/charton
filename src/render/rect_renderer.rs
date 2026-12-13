@@ -4,7 +4,6 @@ use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::rect::MarkRect;
-use crate::visual::color::SingleColor;
 
 // ============================================================================
 // MARK RENDERING (Rect/Heatmap Implementation)
@@ -81,7 +80,7 @@ impl MarkRenderer for Chart<MarkRect> {
                 let (px, py) = context.coord.transform(x_n, y_n, &context.panel);
 
                 // 2. Aesthetic Resolution: Resolve fill color from scale or fallback
-                let fill = self.resolve_color_from_value(
+                let fill = crate::render::resolve_color(
                     color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
                     context,
                     &mark_config.color,
@@ -130,15 +129,5 @@ impl Chart<MarkRect> {
         let (p1_x, p1_y) = context.coord.transform(x_step, y_step, &context.panel);
 
         ((p1_x - p0_x).abs(), (p1_y - p0_y).abs())
-    }
-
-    /// Resolves color mapping for a normalized value.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

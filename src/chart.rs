@@ -1,20 +1,5 @@
-pub mod area_chart;
-pub mod bar_chart;
-pub mod box_chart;
-pub mod contour_chart;
-pub mod density_2d_chart;
-pub mod density_chart;
-pub mod errorbar_chart;
-pub mod hist_chart;
-pub mod line_chart;
-pub mod path_chart;
-pub mod point_chart;
-pub mod polygon_chart;
-pub mod rect_chart;
-pub mod rule_chart;
-pub mod text_chart;
-pub mod tick_chart;
-pub mod violin_chart;
+/// The `configure_<mark>` methods, one per mark.
+mod configure;
 
 use crate::TEMP_SUFFIX;
 use crate::coordinate::CoordinateTrait;
@@ -63,26 +48,63 @@ pub struct Chart<T: Mark = NoMark> {
     pub(crate) source_data: Option<Dataset>,
 }
 
-/// Returns `true` when a mark runs a statistical transform whose result must be
-/// recomputed inside each facet panel (binning, stacking, density, ...).
+/// The statistic a mark runs on its own data.
 ///
-/// Marks that only draw the data they are given (line, rule, text, polygon,
-/// tick) do not need the extra pre-statistic copy.
-fn mark_has_stat(mark_type: &str) -> bool {
-    matches!(
-        mark_type,
-        "point"
-            | "boxplot"
-            | "errorbar"
-            | "rect"
-            | "bar"
-            | "hist"
-            | "area"
-            | "violin"
-            | "contour"
-            | "density"
-            | "density_2d"
-    )
+/// One list with two readers: [`Chart::validate_and_transform`] copies the rows
+/// *before* the statistic so a facet panel can re-run it on its own subset (only
+/// a mark that runs one needs that copy), and it dispatches the statistic by the
+/// value produced here. A mark added to this list is therefore wired into both
+/// halves at once, and cannot be forgotten by one of them.
+///
+/// `errorbar` is the single conditional case: given `y2`, the caller has already
+/// supplied both ends of the interval, so there is nothing to compute.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MarkStat {
+    /// Draws the rows as given.
+    None,
+    /// Categorical layout (dodge, beeswarm, quasirandom).
+    Point,
+    /// Five-number summary per group.
+    Boxplot,
+    /// Density estimate plus band geometry.
+    Violin,
+    /// Iso-lines of a scalar field.
+    Contour,
+    /// One-dimensional kernel density.
+    Density,
+    /// Two-dimensional kernel density grid.
+    Density2D,
+    /// Mean with an interval.
+    Errorbar,
+    /// Bin and aggregate into cells.
+    Rect,
+    /// Aggregate and solve side-by-side lanes.
+    Bar,
+    /// Bin and count.
+    Hist,
+    /// Stack and close into a filled band.
+    Area,
+}
+
+impl MarkStat {
+    /// The statistic this mark runs, given whether `y2` names an interval end.
+    fn of(mark_type: &str, has_y2: bool) -> Self {
+        match mark_type {
+            "point" => Self::Point,
+            "boxplot" => Self::Boxplot,
+            "violin" => Self::Violin,
+            "contour" => Self::Contour,
+            "density" => Self::Density,
+            "density_2d" => Self::Density2D,
+            "errorbar" if has_y2 => Self::None,
+            "errorbar" => Self::Errorbar,
+            "rect" => Self::Rect,
+            "bar" => Self::Bar,
+            "hist" => Self::Hist,
+            "area" => Self::Area,
+            _ => Self::None,
+        }
+    }
 }
 
 impl Chart<NoMark> {
@@ -110,153 +132,24 @@ impl Chart<NoMark> {
         })
     }
 
-    /// Transitions the base chart into a Point chart.
+    /// Wraps this base chart in a mark.
     ///
-    /// This consumes the NoMark chart and returns a `Chart<MarkPoint>`.
-    pub fn mark_point(self) -> Result<Chart<MarkPoint>, ChartonError> {
-        let chart = Chart::<MarkPoint> {
+    /// Encodings may be declared before or after the mark. When they are
+    /// already present the mark's validation pipeline runs immediately, so an
+    /// inconsistent pair fails at the point the user wrote it rather than at
+    /// render time.
+    fn into_mark<T: Mark>(self, mark: T) -> Result<Chart<T>, ChartonError> {
+        let chart = Chart::<T> {
             data: self.data,
             encoding: self.encoding,
-            mark: Some(MarkPoint::default()),
+            mark: Some(mark),
             source_data: self.source_data,
         };
 
-        // If the user called .encode() before .mark_point(),
-        // we need to trigger the validation logic here.
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
+        if chart.encoding.is_empty() {
+            return Ok(chart);
         }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Line chart.
-    ///
-    /// A line is one connected curve **per colour group**, with the points
-    /// sorted by x. That is the right shape for a time series whose rows may be
-    /// out of order. When the row order itself is the curve — a trajectory, a
-    /// contour line, a network edge — use [`Chart::mark_path`] instead, which
-    /// does not sort and groups by `path_group` rather than colour.
-    pub fn mark_line(self) -> Result<Chart<MarkLine>, ChartonError> {
-        let chart = Chart::<MarkLine> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkLine::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Bar chart.
-    pub fn mark_bar(self) -> Result<Chart<MarkBar>, ChartonError> {
-        let chart = Chart::<MarkBar> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkBar::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Area chart.
-    pub fn mark_area(self) -> Result<Chart<MarkArea>, ChartonError> {
-        let chart = Chart::<MarkArea> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkArea::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Text chart.
-    pub fn mark_text(self) -> Result<Chart<MarkText>, ChartonError> {
-        let chart = Chart::<MarkText> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkText::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Rule chart.
-    pub fn mark_rule(self) -> Result<Chart<MarkRule>, ChartonError> {
-        let chart = Chart::<MarkRule> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkRule::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Boxplot chart.
-    pub fn mark_boxplot(self) -> Result<Chart<MarkBoxplot>, ChartonError> {
-        let chart = Chart::<MarkBoxplot> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkBoxplot::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Violin chart.
-    ///
-    /// Draws the density of a numeric column as a symmetric outline. `y` is the
-    /// value (required), `x` an optional category, and `color` an optional group
-    /// that splits a category into side-by-side lanes (dodge) or, with
-    /// `configure_violin(..).with_split(true)`, the two halves of one violin.
-    ///
-    /// ```rust,ignore
-    /// chart!(penguins)?
-    ///     .mark_violin()?
-    ///     .encode((alt::x("Sex"), alt::y("Body Mass (g)"), alt::color("Species")))?;
-    /// ```
-    pub fn mark_violin(self) -> Result<Chart<MarkViolin>, ChartonError> {
-        let chart = Chart::<MarkViolin> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkViolin::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
+        chart.validate_and_transform()
     }
 
     /// Transitions the base chart into a Contour chart.
@@ -273,19 +166,72 @@ impl Chart<NoMark> {
     ///     .encode((alt::x("x"), alt::y("y")))?;
     /// ```
     pub fn mark_contour(self, z: impl Into<String>) -> Result<Chart<MarkContour>, ChartonError> {
-        let chart = Chart::<MarkContour> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkContour::new(z)),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
+        self.into_mark(MarkContour::new(z))
     }
+}
+
+/// The `mark_<name>` constructors.
+///
+/// Every one does the same thing, so the bodies are generated from this list;
+/// only the doc comment is per-mark. `mark_contour` is written out above
+/// because it takes the scalar field as an argument.
+macro_rules! mark_transitions {
+    ($(
+        $(#[$doc:meta])*
+        $method:ident => $mark:ty
+    )*) => {
+        impl Chart<NoMark> {
+            $(
+                $(#[$doc])*
+                pub fn $method(self) -> Result<Chart<$mark>, ChartonError> {
+                    self.into_mark(<$mark>::default())
+                }
+            )*
+        }
+    };
+}
+
+mark_transitions! {
+    /// Transitions the base chart into a Point chart.
+    mark_point => MarkPoint
+
+    /// Transitions the base chart into a Line chart.
+    ///
+    /// A line is one connected curve **per colour group**, with the points
+    /// sorted by x. That is the right shape for a time series whose rows may be
+    /// out of order. When the row order itself is the curve — a trajectory, a
+    /// contour line, a network edge — use [`Chart::mark_path`] instead, which
+    /// does not sort and groups by `path_group` rather than colour.
+    mark_line => MarkLine
+
+    /// Transitions the base chart into a Bar chart.
+    mark_bar => MarkBar
+
+    /// Transitions the base chart into an Area chart.
+    mark_area => MarkArea
+
+    /// Transitions the base chart into a Text chart.
+    mark_text => MarkText
+
+    /// Transitions the base chart into a Rule chart.
+    mark_rule => MarkRule
+
+    /// Transitions the base chart into a Boxplot chart.
+    mark_boxplot => MarkBoxplot
+
+    /// Transitions the base chart into a Violin chart.
+    ///
+    /// Draws the density of a numeric column as a symmetric outline. `y` is the
+    /// value (required), `x` an optional category, and `color` an optional group
+    /// that splits a category into side-by-side lanes (dodge) or, with
+    /// `configure_violin(..).with_split(true)`, the two halves of one violin.
+    ///
+    /// ```rust,ignore
+    /// chart!(penguins)?
+    ///     .mark_violin()?
+    ///     .encode((alt::x("Sex"), alt::y("Body Mass (g)"), alt::color("Species")))?;
+    /// ```
+    mark_violin => MarkViolin
 
     /// Transitions the base chart into a Density chart.
     ///
@@ -297,20 +243,7 @@ impl Chart<NoMark> {
     ///     .mark_density()?
     ///     .encode((alt::x("sepal_length"), alt::color("species")))?;
     /// ```
-    pub fn mark_density(self) -> Result<Chart<MarkDensity>, ChartonError> {
-        let chart = Chart::<MarkDensity> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkDensity::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
+    mark_density => MarkDensity
 
     /// Transitions the base chart into a 2-D density heatmap.
     ///
@@ -323,68 +256,16 @@ impl Chart<NoMark> {
     ///     .mark_density_2d()?
     ///     .encode((alt::x("sepal_length"), alt::y("petal_length")))?;
     /// ```
-    pub fn mark_density_2d(self) -> Result<Chart<MarkDensity2D>, ChartonError> {
-        let chart = Chart::<MarkDensity2D> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkDensity2D::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
+    mark_density_2d => MarkDensity2D
 
     /// Transitions the base chart into a Histogram chart.
-    pub fn mark_hist(self) -> Result<Chart<MarkHist>, ChartonError> {
-        let chart = Chart::<MarkHist> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkHist::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
+    mark_hist => MarkHist
 
     /// Transitions the base chart into a Rect chart.
-    pub fn mark_rect(self) -> Result<Chart<MarkRect>, ChartonError> {
-        let chart = Chart::<MarkRect> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkRect::default()),
-            source_data: self.source_data,
-        };
+    mark_rect => MarkRect
 
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
-
-    /// Transitions the base chart into a Errorbart chart.
-    pub fn mark_errorbar(self) -> Result<Chart<MarkErrorBar>, ChartonError> {
-        let chart = Chart::<MarkErrorBar> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkErrorBar::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
+    /// Transitions the base chart into an Error bar chart.
+    mark_errorbar => MarkErrorBar
 
     /// Transitions the base chart into a polygon chart.
     ///
@@ -398,22 +279,9 @@ impl Chart<NoMark> {
     /// at the last point and strokes instead of filling.
     ///
     /// Geographic maps use this mark with
-    /// [`CoordSystem::Geo`](crate::coordinate::CoordSystem); projection belongs
-    /// to the coordinate system, not to the mark.
-    pub fn mark_polygon(self) -> Result<Chart<MarkPolygon>, ChartonError> {
-        let chart = Chart::<MarkPolygon> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkPolygon::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
+    /// [`CoordSystem::Geo`](crate::coordinate::CoordSystem); projection
+    /// belongs to the coordinate system, not to the mark.
+    mark_polygon => MarkPolygon
 
     /// Transitions the base chart into an **open** path (a polyline).
     ///
@@ -424,35 +292,39 @@ impl Chart<NoMark> {
     ///
     /// Compare [`Chart::mark_polygon`]: same grouping, but it joins the last
     /// point back to the first and paints the interior.
-    pub fn mark_path(self) -> Result<Chart<MarkPath>, ChartonError> {
-        let chart = Chart::<MarkPath> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkPath::default()),
-            source_data: self.source_data,
-        };
-
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
-        }
-
-        Ok(chart)
-    }
+    mark_path => MarkPath
 
     /// Transitions the base chart into a Tick chart.
-    pub fn mark_tick(self) -> Result<Chart<MarkTick>, ChartonError> {
-        let chart = Chart::<MarkTick> {
-            data: self.data,
-            encoding: self.encoding,
-            mark: Some(MarkTick::default()),
-            source_data: self.source_data,
-        };
+    mark_tick => MarkTick
+}
 
-        if !chart.encoding.is_empty() {
-            return chart.validate_and_transform();
+impl<T: Mark + Default> Chart<T> {
+    /// The same rows and encodings, drawn with another mark.
+    ///
+    /// A composite mark (`density`, `violin`, `contour`, `density_2d`) is a
+    /// statistic that has already rewritten the table into the columns a
+    /// primitive mark draws. This is how such a mark hands those rows to that
+    /// primitive instead of growing a drawing path of its own.
+    pub(crate) fn redraw_as<U: Mark>(&self, mark: U) -> Chart<U> {
+        Chart {
+            data: self.data.clone(),
+            encoding: self.encoding.clone(),
+            mark: Some(mark),
+            source_data: None,
         }
+    }
 
-        Ok(chart)
+    /// Hands the mark to `f` and stores the result.
+    ///
+    /// The one implementation behind every `configure_<mark>` method: a chart
+    /// whose type names a mark always holds one, so the missing case cannot
+    /// arise.
+    fn configure_mark<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(T) -> T,
+    {
+        self.mark = Some(f(self.mark.take().unwrap_or_default()));
+        self
     }
 }
 
@@ -518,13 +390,15 @@ impl<T: Mark> Chart<T> {
             .map(|m| m.mark_type().to_string())
             .ok_or_else(|| ChartonError::Mark("A mark is required for validation".into()))?;
 
+        let stat = MarkStat::of(&mark_type, self.encoding.y2.is_some());
+
         // Remember the rows as they are *before* the mark-implied statistic runs.
         // A faceted chart re-runs the statistic on each panel's own subset of
         // these rows, so no statistic can mix data across panels.
         //
         // Only marks that actually run a statistic keep the extra copy; a plain
         // line, rule or text layer continues to hold a single dataset.
-        if self.source_data.is_none() && mark_has_stat(&mark_type) {
+        if self.source_data.is_none() && stat != MarkStat::None {
             self.source_data = Some(self.data.clone());
         }
 
@@ -543,22 +417,20 @@ impl<T: Mark> Chart<T> {
         // --- Step 5: Statistical Transformations ---
         self.resolve_pre_transform_encodings()?;
 
-        match mark_type.as_str() {
-            "point" => self = self.transform_point_data()?,
-            "boxplot" => self = self.transform_boxplot_data()?,
-            "violin" => self = self.transform_violin_data()?,
-            "contour" => self = self.transform_contour_data()?,
-            "density" => self = self.transform_density_data()?,
-            "density_2d" => self = self.transform_density_2d_data()?,
-            "errorbar" if self.encoding.y2.is_none() => {
-                self = self.transform_errorbar_data()?;
-            }
-            "rect" => self = self.transform_rect_data()?,
-            "bar" => self = self.transform_bar_data()?,
-            "hist" => self = self.transform_histogram_data()?,
-            "area" => self = self.transform_area_data()?,
-            _ => {}
-        }
+        self = match stat {
+            MarkStat::Point => self.transform_point_data()?,
+            MarkStat::Boxplot => self.transform_boxplot_data()?,
+            MarkStat::Violin => self.transform_violin_data()?,
+            MarkStat::Contour => self.transform_contour_data()?,
+            MarkStat::Density => self.transform_density_data()?,
+            MarkStat::Density2D => self.transform_density_2d_data()?,
+            MarkStat::Errorbar => self.transform_errorbar_data()?,
+            MarkStat::Rect => self.transform_rect_data()?,
+            MarkStat::Bar => self.transform_bar_data()?,
+            MarkStat::Hist => self.transform_histogram_data()?,
+            MarkStat::Area => self.transform_area_data()?,
+            MarkStat::None => self,
+        };
 
         // --- Step 6: Second Pass Semantic Resolution ---
         // Resolve scales for generated columns (count, ecdf, etc.)

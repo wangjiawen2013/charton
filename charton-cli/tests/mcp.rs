@@ -436,7 +436,9 @@ fn render_spec_uses_the_shared_terminal_presentation_by_default() {
     let dark = server.call(3, "render_spec", json!({ "spec": spec, "theme": "dark" }));
     assert!(!is_error(&dark), "{dark}");
     let svg = content_0(&dark)["text"].as_str().expect("text");
-    assert!(svg.contains("rgba(30,30,46,1.000)"), "{svg:.200}");
+    // The dark preset's background, in the short hex spelling the writer emits
+    // for an opaque colour.
+    assert!(svg.to_ascii_lowercase().contains("#1e1e2e"), "{svg:.200}");
 }
 
 #[test]

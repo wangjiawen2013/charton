@@ -21,9 +21,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let y2021 = [4.74, 6.63, 3.96, 3.50, 8.27, 3.72, 4.42];
 
     let countries_long: Vec<&str> = country.iter().chain(country.iter()).copied().collect();
-    let periods: Vec<&str> = std::iter::repeat("2011")
-        .take(7)
-        .chain(std::iter::repeat("2021").take(7))
+    let periods: Vec<&str> = std::iter::repeat_n("2011", 7)
+        .chain(std::iter::repeat_n("2021", 7))
         .collect();
     let values: Vec<f64> = y2011.iter().chain(y2021.iter()).copied().collect();
 

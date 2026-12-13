@@ -1727,57 +1727,41 @@ impl Composition {
     /// Writes the page to `path`, choosing the format from the extension
     /// (`svg`, `png`, `pdf`).
     pub fn save<P: AsRef<std::path::Path>>(&self, path: P) -> Result<(), ChartonError> {
-        let path = path.as_ref();
-        if let Some(parent) = path.parent().filter(|dir| !dir.exists()) {
-            std::fs::create_dir_all(parent).map_err(ChartonError::Io)?;
-        }
-
-        match path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(str::to_lowercase)
-            .as_deref()
-        {
-            Some("svg") => std::fs::write(path, self.to_svg()?).map_err(ChartonError::Io),
-            Some("png") => {
+        crate::render::save_document(
+            path.as_ref(),
+            || self.to_svg(),
+            |path| {
                 #[cfg(feature = "png")]
                 {
-                    std::fs::write(path, self.to_png()?).map_err(ChartonError::Io)
+                    let png_data = self.to_png()?;
+                    std::fs::write(path, png_data).map_err(ChartonError::Io)
                 }
                 #[cfg(not(feature = "png"))]
                 {
+                    let _ = path;
                     Err(ChartonError::Unimplemented(
-                        "PNG export needs the 'png' feature".to_string(),
+                        "saving a PNG needs the 'png' feature".to_string(),
                     ))
                 }
-            }
-            Some("pdf") => {
+            },
+            || {
                 #[cfg(feature = "pdf")]
                 {
-                    std::fs::write(path, self.to_pdf()?).map_err(ChartonError::Io)
+                    self.to_pdf()
                 }
                 #[cfg(not(feature = "pdf"))]
                 {
                     Err(ChartonError::Unimplemented(
-                        "PDF export needs the 'pdf' feature".to_string(),
+                        "saving a PDF needs the 'pdf' feature".to_string(),
                     ))
                 }
-            }
-            Some(other) => Err(ChartonError::Unimplemented(format!(
-                "Output format '{other}' is not supported"
-            ))),
-            None => Err(ChartonError::Unimplemented(
-                "Output format could not be determined from the file extension".to_string(),
-            )),
-        }
+            },
+        )
     }
 
     /// Displays the page in an EVCXR/Jupyter notebook.
     pub fn show(&self) -> Result<(), ChartonError> {
-        let svg = self.to_svg()?;
-        if std::env::var("EVCXR_IS_RUNTIME").is_ok() {
-            println!("EVCXR_BEGIN_CONTENT text/html\n{svg}\nEVCXR_END_CONTENT");
-        }
+        crate::render::show_in_notebook(&self.to_svg()?);
         Ok(())
     }
 }

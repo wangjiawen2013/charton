@@ -32,9 +32,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // 2. The two ends: a tidy (long) table, one row per country and period, so
     //    the period can drive the colour and produce a legend.
     let countries_long: Vec<&str> = country.iter().chain(country.iter()).copied().collect();
-    let periods: Vec<&str> = std::iter::repeat("2011")
-        .take(7)
-        .chain(std::iter::repeat("2021").take(7))
+    let periods: Vec<&str> = std::iter::repeat_n("2011", 7)
+        .chain(std::iter::repeat_n("2021", 7))
         .collect();
     let values: Vec<f64> = y2011.iter().chain(y2021.iter()).copied().collect();
 

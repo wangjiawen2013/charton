@@ -163,7 +163,7 @@ impl MarkRenderer for Chart<MarkArea> {
                     .as_ref()
                     .map(|cn| cn[first_idx].unwrap_or(f64::NAN));
                 let group_color =
-                    self.resolve_color_from_value(color_val, context, &mark_config.color);
+                    crate::render::resolve_color(color_val, context, &mark_config.color);
 
                 // 4.3 Sort, project and close each segment into a polygon. Sorting
                 // keeps the polygon vertices monotonic for linear and ordinal axes.
@@ -280,15 +280,5 @@ impl Chart<MarkArea> {
                 ])
             });
         }
-    }
-
-    /// Resolves this mark's colour; see [`crate::render::resolve_color`].
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

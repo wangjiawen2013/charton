@@ -40,8 +40,8 @@ pub enum ColorErrorKind {
     /// The string is empty or only whitespace.
     Empty,
     /// Not a colour name, and not a form this grammar knows. Editor's note:
-    /// a near-miss name is the common case, so callers should offer
-    /// [`suggestions`].
+    /// a near-miss name is the common case, so an error should carry the
+    /// nearest names it can suggest.
     Unknown,
     /// `#` followed by something other than 3, 4, 6 or 8 hex digits.
     HexDigits,

@@ -4,7 +4,6 @@ use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::tick::MarkTick;
-use crate::visual::color::SingleColor;
 
 // ============================================================================
 // MARK RENDERING (Tick Implementation)
@@ -73,7 +72,7 @@ impl MarkRenderer for Chart<MarkTick> {
                 let (px, py) = context.coord.transform(x_n, y_n, &context.panel);
 
                 // 2. Aesthetic Resolution: Resolve color using data mapping or fallback
-                let fill = self.resolve_color_from_value(
+                let fill = crate::render::resolve_color(
                     color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
                     context,
                     &mark_config.color,
@@ -122,17 +121,5 @@ impl MarkRenderer for Chart<MarkTick> {
         }
 
         Ok(())
-    }
-}
-
-impl Chart<MarkTick> {
-    /// Shared utility to map a normalized data value to its aesthetic color.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }

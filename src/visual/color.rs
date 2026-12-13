@@ -713,7 +713,7 @@ impl ColorPalette {
 ///
 /// The only way in from a string is [`Self::new`], which can fail: a colour
 /// this crate cannot read is a mistake to report, never black to draw. The
-/// grammar is documented in [`crate::visual::css_color`].
+/// grammar is documented in `src/visual/css_color.rs`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SingleColor {
     /// Pre-parsed RGBA normalized values [0.0 - 1.0].

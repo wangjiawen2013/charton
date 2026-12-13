@@ -1,5 +1,51 @@
 use crate::core::context::PanelContext;
+use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
+use std::path::Path;
+
+/// Writes a rendered document to `path`, choosing the format from its extension.
+///
+/// One implementation for every document type: a single chart and a page of
+/// several differ in how they draw, never in which file they may produce or in
+/// what a bad extension reports. Each caller contributes only the three
+/// renderers, so a missing feature name is spelled once.
+pub(crate) fn save_document(
+    path: &Path,
+    svg: impl FnOnce() -> Result<String, ChartonError>,
+    png: impl FnOnce(&Path) -> Result<(), ChartonError>,
+    pdf: impl FnOnce() -> Result<Vec<u8>, ChartonError>,
+) -> Result<(), ChartonError> {
+    if let Some(parent) = path.parent().filter(|dir| !dir.exists()) {
+        std::fs::create_dir_all(parent).map_err(ChartonError::Io)?;
+    }
+
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_lowercase);
+
+    match extension.as_deref() {
+        Some("svg") => std::fs::write(path, svg()?).map_err(ChartonError::Io),
+        Some("png") => png(path),
+        Some("pdf") => std::fs::write(path, pdf()?).map_err(ChartonError::Io),
+        Some(other) => Err(ChartonError::Unimplemented(format!(
+            "output format '{other}' is not supported; use .svg, .png or .pdf"
+        ))),
+        None => Err(ChartonError::Unimplemented(
+            "output format could not be determined from the file extension".to_string(),
+        )),
+    }
+}
+
+/// Prints an SVG as an evcxr/Jupyter cell, when one is running.
+///
+/// Outside a notebook this does nothing: a chart built in a program should not
+/// write to its stdout.
+pub(crate) fn show_in_notebook(svg: &str) {
+    if std::env::var("EVCXR_IS_RUNTIME").is_ok() {
+        println!("EVCXR_BEGIN_CONTENT text/html\n{svg}\nEVCXR_END_CONTENT");
+    }
+}
 
 /// Resolves a mark's colour from a normalized value.
 ///
@@ -33,9 +79,9 @@ pub(crate) mod axis_renderer;
 pub(crate) mod backend;
 pub(crate) mod bar_renderer;
 pub(crate) mod box_renderer;
-pub(crate) mod contour_renderer;
-pub(crate) mod density_2d_renderer;
-pub(crate) mod density_renderer;
+/// The composite marks (density, violin, contour, density_2d), which draw
+/// through a primitive renderer.
+pub(crate) mod composite_renderer;
 pub(crate) mod errorbar_renderer;
 pub(crate) mod hist_renderer;
 pub(crate) mod legend_renderer;
@@ -54,7 +100,6 @@ pub(crate) mod rule_renderer;
 pub mod svg;
 pub(crate) mod text_renderer;
 pub(crate) mod tick_renderer;
-pub(crate) mod violin_renderer;
 pub mod wgpu_renderer;
 
 // Re-export the wgpubackend and rasterbackend so `render_to_surface` can be used from extern

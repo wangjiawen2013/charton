@@ -12,7 +12,6 @@ use crate::mark::point::{MarkPoint, PointLayout, QuasirandomMethod};
 use crate::position::Position;
 use crate::scale::Scale;
 use crate::stats::kde::{BandwidthType, density_profile};
-use crate::visual::color::SingleColor;
 use crate::visual::shape::PointShape;
 
 /// The lane adjustment for a grouped point.
@@ -660,7 +659,7 @@ impl Chart<MarkPoint> {
         PointElementConfig {
             x,
             y,
-            fill: self.resolve_color_from_value(
+            fill: crate::render::resolve_color(
                 color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
                 context,
                 &mark_config.color,
@@ -687,16 +686,6 @@ impl Chart<MarkPoint> {
 // ============================================================================
 
 impl Chart<MarkPoint> {
-    /// Maps a normalized value to a color using the registered scale mapper.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
-    }
-
     /// Maps a normalized value to a point size.
     fn resolve_size_from_value(
         &self,

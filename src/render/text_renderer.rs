@@ -4,7 +4,6 @@ use crate::core::context::PanelContext;
 use crate::core::layer::{MarkRenderer, RenderBackend, TextConfig};
 use crate::error::ChartonError;
 use crate::mark::text::MarkText;
-use crate::visual::color::SingleColor;
 
 // ============================================================================
 // MARK RENDERING (Text implementation)
@@ -80,7 +79,7 @@ impl MarkRenderer for Chart<MarkText> {
                 let (px, py) = context.coord.transform(x_n, y_n, &context.panel);
 
                 // 2. Aesthetic Resolution: Resolve color using data mapping or fallback
-                let fill = self.resolve_color_from_value(
+                let fill = crate::render::resolve_color(
                     color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
                     context,
                     &mark_config.color,
@@ -123,17 +122,5 @@ impl MarkRenderer for Chart<MarkText> {
         }
 
         Ok(())
-    }
-}
-
-impl Chart<MarkText> {
-    /// Re-using the optimized color resolution logic.
-    fn resolve_color_from_value(
-        &self,
-        val: Option<f64>,
-        context: &PanelContext,
-        fallback: &SingleColor,
-    ) -> SingleColor {
-        crate::render::resolve_color(val, context, fallback)
     }
 }
