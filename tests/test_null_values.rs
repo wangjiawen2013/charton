@@ -76,10 +76,7 @@ fn missing_colour_keeps_the_observation() -> Result<(), Box<dyn Error>> {
         4,
         "a missing colour must not drop a valid observation"
     );
-    assert!(
-        svg.contains("rgba(128,128,128,1.000)"),
-        "the NA level must be painted grey"
-    );
+    assert!(svg.contains("#808080"), "the NA level must be painted grey");
 
     Ok(())
 }
@@ -109,7 +106,7 @@ fn layer_without_colour_keeps_its_fallback() -> Result<(), Box<dyn Error>> {
 
     let svg = std::fs::read_to_string("./target/test-output/null_layer_without_colour.svg")?;
     assert!(
-        svg.contains("rgba(255,0,0,1.000)"),
+        svg.contains("#ff0000"),
         "a layer without a colour mapping must keep its red fallback"
     );
 
@@ -133,7 +130,7 @@ fn missing_continuous_colour_is_grey() -> Result<(), Box<dyn Error>> {
     let svg = std::fs::read_to_string("./target/test-output/null_continuous_colour.svg")?;
     assert_eq!(plot_circles(&svg), 4, "must keep all four observations");
     assert!(
-        svg.contains("rgba(128,128,128,1.000)"),
+        svg.contains("#808080"),
         "a continuous NA colour must be painted grey"
     );
 

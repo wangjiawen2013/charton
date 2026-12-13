@@ -27,6 +27,20 @@ predate this file.
   draws the same radius thousands of times, so the outline is built once and
   placed by translation instead of per marker.
 
+- **SVG documents are smaller and faster to write.** Properties are only written
+  when they differ from the SVG initial value, opaque colours are spelled
+  `#rrggbb`, and coordinates go through a fixed-point writer that drops trailing
+  zeros. A 50 000-point scatter went from 7.6 MB / 49 ms to 2.9 MB / 13 ms. The
+  semantic layer is unchanged — role classes, `data-*` attributes and `aria-*`
+  hooks are all still emitted, which is what page CSS restyles.
+
+### Added
+
+- **`cargo bench`.** `benches/render.rs` renders four fixed workloads (scatter,
+  polyline, labelled, bare) and prints the best sample and the output size for
+  each. `--features png` adds the raster cases. The harness is hand-written, so
+  it adds no dependency.
+
 ## [0.9.3] - 2026-12-12
 
 The shell release: one command-line front end, a terminal renderer that draws

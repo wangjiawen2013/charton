@@ -94,13 +94,14 @@ fn test_multi_panel_shows_grid_by_default_but_can_be_disabled() -> Result<(), Bo
         .with_grid(false)
         .to_svg()?;
 
+    // The grid is a semantic scope, so its presence is the feature: asking for
+    // the grid draws one group per panel, and turning it off draws none.
     assert!(
-        default_svg.matches("stroke-opacity=\"0.500\"").count() > 0,
+        default_svg.contains("charton-grid"),
         "multi-panel charts should show grid lines by default"
     );
-    assert_eq!(
-        disabled_svg.matches("stroke-opacity=\"0.500\"").count(),
-        0,
+    assert!(
+        !disabled_svg.contains("charton-grid") && !disabled_svg.contains("<line"),
         "explicit with_grid(false) should disable grid lines"
     );
 

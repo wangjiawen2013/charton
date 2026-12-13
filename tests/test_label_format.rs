@@ -89,7 +89,7 @@ fn color_legend_title_can_be_set() -> Result<(), Box<dyn Error>> {
     // Renaming the legend must not change the data field, so the series must
     // still keep its palette colour (the first Tab10 blue).
     assert!(
-        svg.contains("rgba(31,119,180,1.000)"),
+        svg.contains("#1f77b4"),
         "the series lost its colour when the legend was renamed:\n{svg}"
     );
 

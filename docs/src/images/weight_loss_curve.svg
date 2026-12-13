@@ -1,210 +1,210 @@
 <svg width="1000" height="400" viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-8244d795-clip-0"><rect x="72.950" y="8.000" width="847.050" height="329.000" /></clipPath>
+<defs><clipPath id="charton-6ebf4189-clip-0"><rect x="72.95" y="8" width="847.05" height="329" /></clipPath>
 </defs>
 <g class="charton-background">
-<rect x="0.000" y="0.000" width="1000.000" height="400.000" fill="rgba(255,255,255,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<rect x="0" y="0" width="1000" height="400" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-8244d795-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-6ebf4189-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-point" data-layer="0" data-mark="point">
 <g class="charton-series">
-<polygon points="72.950,3.798 79.683,15.460 66.217,15.460" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="117.532,23.265 124.265,34.927 110.798,34.927" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="162.113,33.963 168.847,45.625 155.380,45.625" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="206.695,42.030 213.428,53.693 199.961,53.693" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="251.276,48.344 258.010,60.006 244.543,60.006" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="295.858,53.430 302.591,65.092 289.125,65.092" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="385.021,53.254 391.754,64.917 378.288,64.917" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="474.184,56.060 480.918,67.723 467.451,67.723" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="563.347,60.620 570.081,72.283 556.614,72.283" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="652.510,61.848 659.244,73.510 645.777,73.510" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="741.674,60.269 748.407,71.932 734.940,71.932" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
-<polygon points="830.837,52.202 837.570,63.865 824.104,63.865" fill="rgba(129,130,132,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" />
+<polygon points="72.95,3.798 79.683,15.46 66.217,15.46" fill="#818284" />
+<polygon points="117.532,23.265 124.265,34.927 110.798,34.927" fill="#818284" />
+<polygon points="162.113,33.963 168.847,45.625 155.38,45.625" fill="#818284" />
+<polygon points="206.695,42.03 213.428,53.693 199.961,53.693" fill="#818284" />
+<polygon points="251.276,48.344 258.01,60.006 244.543,60.006" fill="#818284" />
+<polygon points="295.858,53.43 302.591,65.092 289.125,65.092" fill="#818284" />
+<polygon points="385.021,53.254 391.754,64.917 378.288,64.917" fill="#818284" />
+<polygon points="474.184,56.06 480.918,67.723 467.451,67.723" fill="#818284" />
+<polygon points="563.347,60.62 570.081,72.283 556.614,72.283" fill="#818284" />
+<polygon points="652.51,61.848 659.244,73.51 645.777,73.51" fill="#818284" />
+<polygon points="741.674,60.269 748.407,71.932 734.94,71.932" fill="#818284" />
+<polygon points="830.837,52.202 837.57,63.865 824.104,63.865" fill="#818284" />
 </g>
 </g>
 <g class="charton-mark charton-mark-1 charton-mark-line" data-layer="1" data-mark="line">
 <g class="charton-series">
-<path d="M 72.950 11.573 L 920.000 11.573" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6,6" />
+<path d="M 72.95 11.573 L 920 11.573" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6,6" />
 </g>
 </g>
 <g class="charton-mark charton-mark-2 charton-mark-line" data-layer="2" data-mark="line">
 <g class="charton-series">
-<path d="M 72.950 11.573 L 117.532 31.040 L 162.113 41.738 L 206.695 49.805 L 251.276 56.119 L 295.858 61.205 L 385.021 61.029 L 474.184 63.835 L 563.347 68.395 L 652.510 69.623 L 741.674 68.044 L 830.837 59.977" fill="none" stroke="rgba(129,130,132,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 11.573 L 117.532 31.04 L 162.113 41.738 L 206.695 49.805 L 251.276 56.119 L 295.858 61.205 L 385.021 61.029 L 474.184 63.835 L 563.347 68.395 L 652.51 69.623 L 741.674 68.044 L 830.837 59.977" fill="none" stroke="#818284" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 </g>
 <g class="charton-mark charton-mark-3 charton-mark-errorbar" data-layer="3" data-mark="errorbar">
 <g class="charton-series">
-<line x1="72.950" y1="12.309" x2="72.950" y2="10.836" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="68.950" y1="12.309" x2="76.950" y2="12.309" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="68.950" y1="10.836" x2="76.950" y2="10.836" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="117.532" y1="32.267" x2="117.532" y2="29.812" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="113.532" y1="32.267" x2="121.532" y2="32.267" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="113.532" y1="29.812" x2="121.532" y2="29.812" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="162.113" y1="43.316" x2="162.113" y2="40.159" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="158.113" y1="43.316" x2="166.113" y2="43.316" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="158.113" y1="40.159" x2="166.113" y2="40.159" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="206.695" y1="51.559" x2="206.695" y2="48.051" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="202.695" y1="51.559" x2="210.695" y2="51.559" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="202.695" y1="48.051" x2="210.695" y2="48.051" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="251.276" y1="58.223" x2="251.276" y2="54.014" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="247.276" y1="58.223" x2="255.276" y2="58.223" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="247.276" y1="54.014" x2="255.276" y2="54.014" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="295.858" y1="64.186" x2="295.858" y2="58.223" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="291.858" y1="64.186" x2="299.858" y2="64.186" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="291.858" y1="58.223" x2="299.858" y2="58.223" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="385.021" y1="64.712" x2="385.021" y2="57.346" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="381.021" y1="64.712" x2="389.021" y2="64.712" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="381.021" y1="57.346" x2="389.021" y2="57.346" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="474.184" y1="68.044" x2="474.184" y2="59.626" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="470.184" y1="68.044" x2="478.184" y2="68.044" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="470.184" y1="59.626" x2="478.184" y2="59.626" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="563.347" y1="72.780" x2="563.347" y2="64.011" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="559.347" y1="72.780" x2="567.347" y2="72.780" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="559.347" y1="64.011" x2="567.347" y2="64.011" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="652.510" y1="73.656" x2="652.510" y2="65.589" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="648.510" y1="73.656" x2="656.510" y2="73.656" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="648.510" y1="65.589" x2="656.510" y2="65.589" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="741.674" y1="72.253" x2="741.674" y2="63.835" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="737.674" y1="72.253" x2="745.674" y2="72.253" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="737.674" y1="63.835" x2="745.674" y2="63.835" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="830.837" y1="64.712" x2="830.837" y2="55.242" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="826.837" y1="64.712" x2="834.837" y2="64.712" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="826.837" y1="55.242" x2="834.837" y2="55.242" stroke="rgba(129,130,132,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
+<line x1="72.95" y1="12.309" x2="72.95" y2="10.836" stroke="#818284" stroke-width="1.5" />
+<line x1="68.95" y1="12.309" x2="76.95" y2="12.309" stroke="#818284" stroke-width="1.5" />
+<line x1="68.95" y1="10.836" x2="76.95" y2="10.836" stroke="#818284" stroke-width="1.5" />
+<line x1="117.532" y1="32.267" x2="117.532" y2="29.812" stroke="#818284" stroke-width="1.5" />
+<line x1="113.532" y1="32.267" x2="121.532" y2="32.267" stroke="#818284" stroke-width="1.5" />
+<line x1="113.532" y1="29.812" x2="121.532" y2="29.812" stroke="#818284" stroke-width="1.5" />
+<line x1="162.113" y1="43.316" x2="162.113" y2="40.159" stroke="#818284" stroke-width="1.5" />
+<line x1="158.113" y1="43.316" x2="166.113" y2="43.316" stroke="#818284" stroke-width="1.5" />
+<line x1="158.113" y1="40.159" x2="166.113" y2="40.159" stroke="#818284" stroke-width="1.5" />
+<line x1="206.695" y1="51.559" x2="206.695" y2="48.051" stroke="#818284" stroke-width="1.5" />
+<line x1="202.695" y1="51.559" x2="210.695" y2="51.559" stroke="#818284" stroke-width="1.5" />
+<line x1="202.695" y1="48.051" x2="210.695" y2="48.051" stroke="#818284" stroke-width="1.5" />
+<line x1="251.276" y1="58.223" x2="251.276" y2="54.014" stroke="#818284" stroke-width="1.5" />
+<line x1="247.276" y1="58.223" x2="255.276" y2="58.223" stroke="#818284" stroke-width="1.5" />
+<line x1="247.276" y1="54.014" x2="255.276" y2="54.014" stroke="#818284" stroke-width="1.5" />
+<line x1="295.858" y1="64.186" x2="295.858" y2="58.223" stroke="#818284" stroke-width="1.5" />
+<line x1="291.858" y1="64.186" x2="299.858" y2="64.186" stroke="#818284" stroke-width="1.5" />
+<line x1="291.858" y1="58.223" x2="299.858" y2="58.223" stroke="#818284" stroke-width="1.5" />
+<line x1="385.021" y1="64.712" x2="385.021" y2="57.346" stroke="#818284" stroke-width="1.5" />
+<line x1="381.021" y1="64.712" x2="389.021" y2="64.712" stroke="#818284" stroke-width="1.5" />
+<line x1="381.021" y1="57.346" x2="389.021" y2="57.346" stroke="#818284" stroke-width="1.5" />
+<line x1="474.184" y1="68.044" x2="474.184" y2="59.626" stroke="#818284" stroke-width="1.5" />
+<line x1="470.184" y1="68.044" x2="478.184" y2="68.044" stroke="#818284" stroke-width="1.5" />
+<line x1="470.184" y1="59.626" x2="478.184" y2="59.626" stroke="#818284" stroke-width="1.5" />
+<line x1="563.347" y1="72.78" x2="563.347" y2="64.011" stroke="#818284" stroke-width="1.5" />
+<line x1="559.347" y1="72.78" x2="567.347" y2="72.78" stroke="#818284" stroke-width="1.5" />
+<line x1="559.347" y1="64.011" x2="567.347" y2="64.011" stroke="#818284" stroke-width="1.5" />
+<line x1="652.51" y1="73.656" x2="652.51" y2="65.589" stroke="#818284" stroke-width="1.5" />
+<line x1="648.51" y1="73.656" x2="656.51" y2="73.656" stroke="#818284" stroke-width="1.5" />
+<line x1="648.51" y1="65.589" x2="656.51" y2="65.589" stroke="#818284" stroke-width="1.5" />
+<line x1="741.674" y1="72.253" x2="741.674" y2="63.835" stroke="#818284" stroke-width="1.5" />
+<line x1="737.674" y1="72.253" x2="745.674" y2="72.253" stroke="#818284" stroke-width="1.5" />
+<line x1="737.674" y1="63.835" x2="745.674" y2="63.835" stroke="#818284" stroke-width="1.5" />
+<line x1="830.837" y1="64.712" x2="830.837" y2="55.242" stroke="#818284" stroke-width="1.5" />
+<line x1="826.837" y1="64.712" x2="834.837" y2="64.712" stroke="#818284" stroke-width="1.5" />
+<line x1="826.837" y1="55.242" x2="834.837" y2="55.242" stroke="#818284" stroke-width="1.5" />
 </g>
 </g>
 <g class="charton-mark charton-mark-4 charton-mark-text" data-layer="4" data-mark="text">
-<text x="839.753" y="65.063" font-size="14.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(0,0,0,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle" transform="rotate(0 839.753 65.063)">Placebo</text>
+<text x="839.753" y="65.063" font-size="14" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#000000" dominant-baseline="middle">Placebo</text>
 </g>
 <g class="charton-mark charton-mark-5 charton-mark-point" data-layer="5" data-mark="point">
 <g class="charton-series">
-<rect x="70.291" y="8.914" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="114.873" y="48.725" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="159.454" y="79.241" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="204.036" y="112.387" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="248.618" y="143.253" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="293.199" y="174.821" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="382.362" y="213.755" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="471.526" y="242.692" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="560.689" y="265.316" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="649.852" y="280.223" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="739.015" y="287.063" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-<rect x="828.178" y="282.503" width="5.317" height="5.317" fill="rgba(91,136,195,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<rect x="70.291" y="8.914" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="114.873" y="48.725" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="159.454" y="79.241" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="204.036" y="112.387" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="248.618" y="143.253" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="293.199" y="174.821" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="382.362" y="213.755" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="471.526" y="242.692" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="560.689" y="265.316" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="649.852" y="280.223" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="739.015" y="287.063" width="5.317" height="5.317" fill="#5b88c3" />
+<rect x="828.178" y="282.503" width="5.317" height="5.317" fill="#5b88c3" />
 </g>
 </g>
 <g class="charton-mark charton-mark-6 charton-mark-line" data-layer="6" data-mark="line">
 <g class="charton-series">
-<path d="M 72.950 11.573 L 117.532 51.384 L 162.113 81.899 L 206.695 115.046 L 251.276 145.912 L 295.858 177.480 L 385.021 216.414 L 474.184 245.351 L 563.347 267.975 L 652.510 282.882 L 741.674 289.722 L 830.837 285.162" fill="none" stroke="rgba(91,136,195,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 11.573 L 117.532 51.384 L 162.113 81.899 L 206.695 115.046 L 251.276 145.912 L 295.858 177.48 L 385.021 216.414 L 474.184 245.351 L 563.347 267.975 L 652.51 282.882 L 741.674 289.722 L 830.837 285.162" fill="none" stroke="#5b88c3" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 </g>
 <g class="charton-mark charton-mark-7 charton-mark-errorbar" data-layer="7" data-mark="errorbar">
 <g class="charton-series">
-<line x1="72.950" y1="12.292" x2="72.950" y2="10.854" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="68.950" y1="12.292" x2="76.950" y2="12.292" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="68.950" y1="10.854" x2="76.950" y2="10.854" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="117.532" y1="51.910" x2="117.532" y2="50.857" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="113.532" y1="51.910" x2="121.532" y2="51.910" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="113.532" y1="50.857" x2="121.532" y2="50.857" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="162.113" y1="83.478" x2="162.113" y2="80.321" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="158.113" y1="83.478" x2="166.113" y2="83.478" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="158.113" y1="80.321" x2="166.113" y2="80.321" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="206.695" y1="116.449" x2="206.695" y2="113.643" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="202.695" y1="116.449" x2="210.695" y2="116.449" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="202.695" y1="113.643" x2="210.695" y2="113.643" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="251.276" y1="148.192" x2="251.276" y2="143.632" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="247.276" y1="148.192" x2="255.276" y2="148.192" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="247.276" y1="143.632" x2="255.276" y2="143.632" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="295.858" y1="179.585" x2="295.858" y2="175.375" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="291.858" y1="179.585" x2="299.858" y2="179.585" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="291.858" y1="175.375" x2="299.858" y2="175.375" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="385.021" y1="219.220" x2="385.021" y2="213.608" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="381.021" y1="219.220" x2="389.021" y2="219.220" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="381.021" y1="213.608" x2="389.021" y2="213.608" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="474.184" y1="249.209" x2="474.184" y2="241.493" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="470.184" y1="249.209" x2="478.184" y2="249.209" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="470.184" y1="241.493" x2="478.184" y2="241.493" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="563.347" y1="271.658" x2="563.347" y2="264.292" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="559.347" y1="271.658" x2="567.347" y2="271.658" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="559.347" y1="264.292" x2="567.347" y2="264.292" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="652.510" y1="287.266" x2="652.510" y2="278.498" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="648.510" y1="287.266" x2="656.510" y2="287.266" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="648.510" y1="278.498" x2="656.510" y2="278.498" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="741.674" y1="294.457" x2="741.674" y2="284.987" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="737.674" y1="294.457" x2="745.674" y2="294.457" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="737.674" y1="284.987" x2="745.674" y2="284.987" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="830.837" y1="289.722" x2="830.837" y2="280.602" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="826.837" y1="289.722" x2="834.837" y2="289.722" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
-<line x1="826.837" y1="280.602" x2="834.837" y2="280.602" stroke="rgba(91,136,195,1.000)" stroke-width="1.500" stroke-opacity="1.000" />
+<line x1="72.95" y1="12.292" x2="72.95" y2="10.854" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="68.95" y1="12.292" x2="76.95" y2="12.292" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="68.95" y1="10.854" x2="76.95" y2="10.854" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="117.532" y1="51.91" x2="117.532" y2="50.857" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="113.532" y1="51.91" x2="121.532" y2="51.91" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="113.532" y1="50.857" x2="121.532" y2="50.857" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="162.113" y1="83.478" x2="162.113" y2="80.321" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="158.113" y1="83.478" x2="166.113" y2="83.478" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="158.113" y1="80.321" x2="166.113" y2="80.321" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="206.695" y1="116.449" x2="206.695" y2="113.643" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="202.695" y1="116.449" x2="210.695" y2="116.449" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="202.695" y1="113.643" x2="210.695" y2="113.643" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="251.276" y1="148.192" x2="251.276" y2="143.632" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="247.276" y1="148.192" x2="255.276" y2="148.192" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="247.276" y1="143.632" x2="255.276" y2="143.632" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="295.858" y1="179.585" x2="295.858" y2="175.375" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="291.858" y1="179.585" x2="299.858" y2="179.585" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="291.858" y1="175.375" x2="299.858" y2="175.375" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="385.021" y1="219.22" x2="385.021" y2="213.608" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="381.021" y1="219.22" x2="389.021" y2="219.22" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="381.021" y1="213.608" x2="389.021" y2="213.608" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="474.184" y1="249.209" x2="474.184" y2="241.493" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="470.184" y1="249.209" x2="478.184" y2="249.209" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="470.184" y1="241.493" x2="478.184" y2="241.493" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="563.347" y1="271.658" x2="563.347" y2="264.292" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="559.347" y1="271.658" x2="567.347" y2="271.658" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="559.347" y1="264.292" x2="567.347" y2="264.292" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="652.51" y1="287.266" x2="652.51" y2="278.498" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="648.51" y1="287.266" x2="656.51" y2="287.266" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="648.51" y1="278.498" x2="656.51" y2="278.498" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="741.674" y1="294.457" x2="741.674" y2="284.987" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="737.674" y1="294.457" x2="745.674" y2="294.457" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="737.674" y1="284.987" x2="745.674" y2="284.987" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="830.837" y1="289.722" x2="830.837" y2="280.602" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="826.837" y1="289.722" x2="834.837" y2="289.722" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="826.837" y1="280.602" x2="834.837" y2="280.602" stroke="#5b88c3" stroke-width="1.5" />
 </g>
 </g>
 <g class="charton-mark charton-mark-8 charton-mark-text" data-layer="8" data-mark="text">
-<text x="839.753" y="289.722" font-size="14.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(0,0,0,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle" transform="rotate(0 839.753 289.722)">Semaglutide</text>
+<text x="839.753" y="289.722" font-size="14" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#000000" dominant-baseline="middle">Semaglutide</text>
 </g>
 </g>
 <g class="charton-axis charton-axis-x" data-axis="x">
 <g class="charton-axis-line">
-<path d="M 72.950 337.000 L 920.000 337.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 337 L 920 337" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick">
-<path d="M 72.950 337.000 L 72.950 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 117.532 337.000 L 117.532 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 162.113 337.000 L 162.113 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 206.695 337.000 L 206.695 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 251.276 337.000 L 251.276 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 295.858 337.000 L 295.858 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 385.021 337.000 L 385.021 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 474.184 337.000 L 474.184 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 563.347 337.000 L 563.347 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 652.510 337.000 L 652.510 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 741.674 337.000 L 741.674 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 830.837 337.000 L 830.837 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 337 L 72.95 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 117.532 337 L 117.532 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 162.113 337 L 162.113 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 206.695 337 L 206.695 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 251.276 337 L 251.276 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 295.858 337 L 295.858 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 385.021 337 L 385.021 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 474.184 337 L 474.184 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 563.347 337 L 563.347 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 652.51 337 L 652.51 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 741.674 337 L 741.674 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 830.837 337 L 830.837 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick-label">
-<text x="72.950" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 72.950 346.000)" data-value="0">0</text>
-<text x="117.532" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 117.532 346.000)" data-value="4">4</text>
-<text x="162.113" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 162.113 346.000)" data-value="8">8</text>
-<text x="206.695" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 206.695 346.000)" data-value="12">12</text>
-<text x="251.276" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 251.276 346.000)" data-value="16">16</text>
-<text x="295.858" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 295.858 346.000)" data-value="20">20</text>
-<text x="385.021" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 385.021 346.000)" data-value="28">28</text>
-<text x="474.184" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 474.184 346.000)" data-value="36">36</text>
-<text x="563.347" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 563.347 346.000)" data-value="44">44</text>
-<text x="652.510" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 652.510 346.000)" data-value="52">52</text>
-<text x="741.674" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 741.674 346.000)" data-value="60">60</text>
-<text x="830.837" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 830.837 346.000)" data-value="68">68</text>
+<text x="72.95" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="0">0</text>
+<text x="117.532" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="4">4</text>
+<text x="162.113" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="8">8</text>
+<text x="206.695" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="12">12</text>
+<text x="251.276" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="16">16</text>
+<text x="295.858" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="20">20</text>
+<text x="385.021" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="28">28</text>
+<text x="474.184" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="36">36</text>
+<text x="563.347" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="44">44</text>
+<text x="652.51" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="52">52</text>
+<text x="741.674" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="60">60</text>
+<text x="830.837" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="68">68</text>
 </g>
 <g class="charton-axis-title">
-<text x="496.475" y="369.000" font-size="15.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="hanging" transform="rotate(0 496.475 369.000)">Weeks since Randomization</text>
+<text x="496.475" y="369" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="hanging">Weeks since Randomization</text>
 </g>
 </g>
 <g class="charton-axis charton-axis-y" data-axis="y">
 <g class="charton-axis-line">
-<path d="M 72.950 8.000 L 72.950 337.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 8 L 72.95 337" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick">
-<path d="M 72.950 327.253 L 66.950 327.253" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 292.177 L 66.950 292.177" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 257.101 L 66.950 257.101" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 222.026 L 66.950 222.026" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 186.950 L 66.950 186.950" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 151.875 L 66.950 151.875" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 116.799 L 66.950 116.799" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 81.724 L 66.950 81.724" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 46.648 L 66.950 46.648" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 72.950 11.573 L 66.950 11.573" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 327.253 L 66.95 327.253" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 292.177 L 66.95 292.177" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 257.101 L 66.95 257.101" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 222.026 L 66.95 222.026" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 186.95 L 66.95 186.95" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 151.875 L 66.95 151.875" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 116.799 L 66.95 116.799" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 81.724 L 66.95 81.724" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 46.648 L 66.95 46.648" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 72.95 11.573 L 66.95 11.573" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick-label">
-<text x="63.950" y="327.253" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 327.253)" data-value="-18">-18</text>
-<text x="63.950" y="292.177" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 292.177)" data-value="-16">-16</text>
-<text x="63.950" y="257.101" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 257.101)" data-value="-14">-14</text>
-<text x="63.950" y="222.026" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 222.026)" data-value="-12">-12</text>
-<text x="63.950" y="186.950" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 186.950)" data-value="-10">-10</text>
-<text x="63.950" y="151.875" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 151.875)" data-value="-8">-8</text>
-<text x="63.950" y="116.799" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 116.799)" data-value="-6">-6</text>
-<text x="63.950" y="81.724" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 81.724)" data-value="-4">-4</text>
-<text x="63.950" y="46.648" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 46.648)" data-value="-2">-2</text>
-<text x="63.950" y="11.573" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 63.950 11.573)" data-value="0">0</text>
+<text x="63.95" y="327.253" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-18">-18</text>
+<text x="63.95" y="292.177" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-16">-16</text>
+<text x="63.95" y="257.101" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-14">-14</text>
+<text x="63.95" y="222.026" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-12">-12</text>
+<text x="63.95" y="186.95" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-10">-10</text>
+<text x="63.95" y="151.875" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-8">-8</text>
+<text x="63.95" y="116.799" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-6">-6</text>
+<text x="63.95" y="81.724" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-4">-4</text>
+<text x="63.95" y="46.648" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="-2">-2</text>
+<text x="63.95" y="11.573" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="0">0</text>
 </g>
 <g class="charton-axis-title">
-<text x="31.500" y="172.500" font-size="15.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" transform="rotate(-90 31.500 172.500)">Change from Baseline (%)</text>
+<text x="31.5" y="172.5" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 31.5 172.5)">Change from Baseline (%)</text>
 </g>
 </g>
 </svg>

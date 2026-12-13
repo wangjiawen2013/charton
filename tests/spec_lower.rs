@@ -124,10 +124,10 @@ fn title_description_and_mark_colour_reach_the_output() {
         svg.contains("Two months of revenue."),
         "description missing"
     );
-    // The renderer normalises colours, so `#4c78a8` shows up as
-    // rgba(76,120,168,1.000) — same colour, one canonical spelling in the output.
+    // The renderer normalises colours to the shortest equivalent spelling, so a
+    // `#rrggbb` colour comes back out as that same hex form.
     assert!(
-        svg.contains("rgba(76,120,168"),
+        svg.contains("#4c78a8"),
         "the fixed mark colour was not applied"
     );
 }

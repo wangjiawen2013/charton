@@ -1,3 +1,4 @@
+use crate::Precision;
 use crate::core::layer::{
     CircleConfig, GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig,
     RenderBackend, TextConfig,
@@ -6,6 +7,138 @@ use crate::core::semantic::{A11y, Element, Group, Role};
 use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
 use std::fmt::Write;
+
+/// Hex digits, for the short spelling of an opaque colour.
+const HEX: &[u8; 16] = b"0123456789abcdef";
+
+/// Writes a coordinate with at most three decimals, without trailing zeros.
+///
+/// Three decimals is a thousandth of a pixel, which is far below anything a
+/// renderer can resolve, so a fixed budget of three digits is what the document
+/// needs. The cases that are actually common — a whole number, a radius of `3`,
+/// a label sitting on an integer — come out as integers through the digit path
+/// and never reach the float formatter, which is what makes writing a hundred
+/// thousand of them affordable.
+fn write_num<F: Into<f64>>(out: &mut String, value: F) {
+    let value = value.into();
+    if !value.is_finite() {
+        // Not a legal SVG number. Write it as it is, so a reader sees the
+        // problem instead of a silently misplaced element.
+        let _ = write!(out, "{value}");
+        return;
+    }
+
+    let scaled = (value * 1000.0).round();
+    if scaled.abs() >= 1e15 {
+        // Too large for the fixed-point path to be exact.
+        let _ = write!(out, "{value}");
+        return;
+    }
+
+    let scaled = scaled as i64;
+    if scaled < 0 {
+        out.push('-');
+    }
+    let magnitude = scaled.unsigned_abs();
+    write_u64(out, magnitude / 1000);
+
+    let fraction = (magnitude % 1000) as u32;
+    if fraction == 0 {
+        return;
+    }
+    out.push('.');
+    let hundreds = (fraction / 100) as u8;
+    let tens = ((fraction / 10) % 10) as u8;
+    let units = (fraction % 10) as u8;
+    out.push((b'0' + hundreds) as char);
+    if tens != 0 || units != 0 {
+        out.push((b'0' + tens) as char);
+    }
+    if units != 0 {
+        out.push((b'0' + units) as char);
+    }
+}
+
+/// Writes an unsigned integer in decimal.
+fn write_u64(out: &mut String, mut value: u64) {
+    let mut digits = [0u8; 20];
+    let mut cursor = digits.len();
+    loop {
+        cursor -= 1;
+        digits[cursor] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    for digit in &digits[cursor..] {
+        out.push(*digit as char);
+    }
+}
+
+/// Writes ` name="value"` for a number.
+fn write_num_attr(out: &mut String, name: &str, value: Precision) {
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    write_num(out, value);
+    out.push('"');
+}
+
+/// Writes an opacity attribute only when it changes what the element looks like.
+///
+/// `1` is the initial value of both `fill-opacity` and `stroke-opacity`, and a
+/// stylesheet overrides the attribute whether it is there or not, so restating
+/// the default is bytes spent for nothing.
+fn write_opacity_attr(out: &mut String, name: &str, value: Precision) {
+    if value != 1.0 {
+        write_num_attr(out, name, value);
+    }
+}
+
+/// Writes ` stroke-dasharray="…"` for a mark that has a dash pattern.
+fn write_dash_attr(out: &mut String, dash: &[Precision]) {
+    if dash.is_empty() {
+        return;
+    }
+    out.push_str(" stroke-dasharray=\"");
+    for (index, value) in dash.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        write_num(out, *value);
+    }
+    out.push('"');
+}
+
+/// Writes a colour: `#rrggbb` when it is opaque, `rgba()` when it is not.
+///
+/// The two spellings are the same CSS colour. The hex form is what a reader of
+/// the document expects to see and it is less than half the bytes, so it is
+/// used wherever the alpha channel has nothing to say.
+fn write_color(out: &mut String, color: &SingleColor) {
+    if color.is_none() {
+        out.push_str("none");
+        return;
+    }
+
+    let c = color.rgba();
+    let r = (c[0] * 255.0).round() as u8;
+    let g = (c[1] * 255.0).round() as u8;
+    let b = (c[2] * 255.0).round() as u8;
+    if c[3] >= 1.0 {
+        out.push('#');
+        for byte in [r, g, b] {
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0xf) as usize] as char);
+        }
+        return;
+    }
+
+    let _ = write!(out, "rgba({r},{g},{b},");
+    write_num(out, c[3]);
+    out.push(')');
+}
 
 /// Writes `input` into `out`, escaping the characters that are unsafe in XML.
 ///
@@ -102,26 +235,6 @@ impl<'a> SvgBackend<'a> {
         self.defs
     }
 
-    /// Directly formats a `SingleColor` into the SVG buffer as an `rgba()` string.
-    ///
-    /// By writing directly to the buffer, we avoid the overhead of creating
-    /// intermediate `String` objects for every color application.
-    fn write_color(&mut self, color: &SingleColor) {
-        if color.is_none() {
-            let _ = self.body.write_str("none");
-        } else {
-            let c = color.rgba();
-            let _ = write!(
-                self.body,
-                "rgba({},{},{},{:.3})",
-                (c[0] * 255.0).round() as u8,
-                (c[1] * 255.0).round() as u8,
-                (c[2] * 255.0).round() as u8,
-                c[3]
-            );
-        }
-    }
-
     /// Appends ` value` escaped, for an attribute.
     fn attr(&mut self, value: &str) {
         write_escaped(self.body, value);
@@ -153,11 +266,19 @@ impl RenderBackend for SvgBackend<'_> {
         let clip = group.clip.map(|rect| {
             let id = self.clip_id;
             self.clip_id += 1;
-            let _ = writeln!(
+            let _ = write!(
                 self.defs,
-                r#"<clipPath id="{}-clip-{}"><rect x="{:.3}" y="{:.3}" width="{:.3}" height="{:.3}" /></clipPath>"#,
-                self.prefix, id, rect.x, rect.y, rect.width, rect.height
+                r#"<clipPath id="{}-clip-{}"><rect x=""#,
+                self.prefix, id
             );
+            write_num(&mut self.defs, rect.x);
+            self.defs.push_str("\" y=\"");
+            write_num(&mut self.defs, rect.y);
+            self.defs.push_str("\" width=\"");
+            write_num(&mut self.defs, rect.width);
+            self.defs.push_str("\" height=\"");
+            write_num(&mut self.defs, rect.height);
+            self.defs.push_str("\" /></clipPath>\n");
             id
         });
 
@@ -258,19 +379,27 @@ impl RenderBackend for SvgBackend<'_> {
             return;
         }
 
-        let _ = write!(
-            self.body,
-            r#"<circle cx="{:.3}" cy="{:.3}" r="{:.3}" fill=""#,
-            x, y, radius
-        );
-        self.write_color(&fill);
-        let _ = self.body.write_str(r#"" stroke=""#);
-        self.write_color(&stroke);
-        let _ = write!(
-            self.body,
-            r#"" stroke-width="{:.3}" fill-opacity="{:.3}" stroke-opacity="{:.3}""#,
-            stroke_width, opacity, opacity
-        );
+        let _ = self.body.write_str(r#"<circle cx=""#);
+        write_num(self.body, x);
+        let _ = self.body.write_str(r#"" cy=""#);
+        write_num(self.body, y);
+        let _ = self.body.write_str(r#"" r=""#);
+        write_num(self.body, radius);
+        let _ = self.body.write_str(r#"" fill=""#);
+        write_color(self.body, &fill);
+        self.body.push('"');
+        if !stroke.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, &stroke);
+            self.body.push('"');
+            if stroke_width != 1.0 {
+                write_num_attr(self.body, "stroke-width", stroke_width);
+            }
+        }
+        write_opacity_attr(self.body, "fill-opacity", opacity);
+        if !stroke.is_none() {
+            write_opacity_attr(self.body, "stroke-opacity", opacity);
+        }
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
     }
@@ -290,19 +419,26 @@ impl RenderBackend for SvgBackend<'_> {
             return;
         }
 
-        let _ = write!(
-            self.body,
-            r#"<rect x="{:.3}" y="{:.3}" width="{:.3}" height="{:.3}" fill=""#,
-            x, y, width, height
-        );
-        self.write_color(&fill);
-        let _ = self.body.write_str(r#"" stroke=""#);
-        self.write_color(&stroke);
-        let _ = write!(
-            self.body,
-            r#"" stroke-width="{:.3}" fill-opacity="{:.3}" stroke-opacity="{:.3}""#,
-            stroke_width, opacity, 1.0
-        );
+        let _ = self.body.write_str(r#"<rect x=""#);
+        write_num(self.body, x);
+        let _ = self.body.write_str(r#"" y=""#);
+        write_num(self.body, y);
+        let _ = self.body.write_str(r#"" width=""#);
+        write_num(self.body, width);
+        let _ = self.body.write_str(r#"" height=""#);
+        write_num(self.body, height);
+        let _ = self.body.write_str(r#"" fill=""#);
+        write_color(self.body, &fill);
+        self.body.push('"');
+        if !stroke.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, &stroke);
+            self.body.push('"');
+            if stroke_width != 1.0 {
+                write_num_attr(self.body, "stroke-width", stroke_width);
+            }
+        }
+        write_opacity_attr(self.body, "fill-opacity", opacity);
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
     }
@@ -332,35 +468,31 @@ impl RenderBackend for SvgBackend<'_> {
             }
             let _ = self.body.write_str(r#"<polygon points=""#);
             for (index, (x, y)) in points.iter().enumerate() {
-                let _ = write!(
-                    self.body,
-                    "{}{:.3},{:.3}",
-                    if index == 0 { "" } else { " " },
-                    x,
-                    y
-                );
+                if index > 0 {
+                    self.body.push(' ');
+                }
+                write_num(self.body, *x);
+                self.body.push(',');
+                write_num(self.body, *y);
             }
             let _ = self.body.write_str(r#"" fill=""#);
-            self.write_color(&fill);
-            let _ = self.body.write_str(r#"" stroke=""#);
-            self.write_color(&stroke);
-            let _ = write!(self.body, r#"" stroke-width="{:.3}""#, stroke_width);
+            write_color(self.body, &fill);
+            self.body.push('"');
+            if !stroke.is_none() {
+                let _ = self.body.write_str(r#" stroke=""#);
+                write_color(self.body, &stroke);
+                self.body.push('"');
+                if stroke_width != 1.0 {
+                    write_num_attr(self.body, "stroke-width", stroke_width);
+                }
+            }
             if !fill.is_none() {
-                let _ = write!(self.body, r#" fill-opacity="{:.3}""#, opacity);
+                write_opacity_attr(self.body, "fill-opacity", opacity);
             }
             if !stroke.is_none() {
-                let _ = write!(self.body, r#" stroke-opacity="{:.3}""#, opacity);
+                write_opacity_attr(self.body, "stroke-opacity", opacity);
             }
-            if !dash.is_empty() {
-                let _ = self.body.write_str(r#" stroke-dasharray=""#);
-                for (index, value) in dash.iter().enumerate() {
-                    if index > 0 {
-                        self.body.push(',');
-                    }
-                    let _ = write!(self.body, "{value}");
-                }
-                self.body.push('"');
-            }
+            write_dash_attr(self.body, &dash);
             self.write_element_value();
             let _ = self.body.write_str(" />\n");
             return;
@@ -374,11 +506,10 @@ impl RenderBackend for SvgBackend<'_> {
                 continue;
             }
             for (index, (x, y)) in points.iter().enumerate() {
-                if index == 0 {
-                    let _ = write!(self.body, "M {x:.3} {y:.3}");
-                } else {
-                    let _ = write!(self.body, " L {x:.3} {y:.3}");
-                }
+                let _ = self.body.write_str(if index == 0 { "M " } else { " L " });
+                write_num(self.body, *x);
+                self.body.push(' ');
+                write_num(self.body, *y);
             }
             if closed {
                 let _ = self.body.write_str(" Z");
@@ -389,38 +520,32 @@ impl RenderBackend for SvgBackend<'_> {
         // 2. Fill attributes. Closed regions use even-odd so inner rings punch
         //    holes regardless of their winding direction.
         let _ = self.body.write_str(r#" fill=""#);
-        if !has_fill {
-            let _ = self.body.write_str("none\"");
-        } else {
-            self.write_color(&fill);
-            let _ = write!(self.body, r#"" fill-opacity="{:.3}""#, opacity);
+        if has_fill {
+            write_color(self.body, &fill);
+            self.body.push('"');
+            write_opacity_attr(self.body, "fill-opacity", opacity);
             let _ = self.body.write_str(r#" fill-rule="evenodd""#);
+        } else {
+            let _ = self.body.write_str("none\"");
         }
 
-        // 3. Stroke attributes.
-        let _ = self.body.write_str(r#" stroke=""#);
-        if stroke.is_none() {
-            let _ = self.body.write_str("none\"");
-        } else {
-            self.write_color(&stroke);
-            let _ = write!(
-                self.body,
-                r#"" stroke-width="{:.3}" stroke-opacity="{:.3}" stroke-linejoin="round" stroke-linecap="round""#,
-                stroke_width, opacity
-            );
+        // 3. Stroke attributes. A path with no stroke needs none of them: the
+        //    initial value of `stroke` is already `none`.
+        if !stroke.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, &stroke);
+            self.body.push('"');
+            if stroke_width != 1.0 {
+                write_num_attr(self.body, "stroke-width", stroke_width);
+            }
+            write_opacity_attr(self.body, "stroke-opacity", opacity);
+            let _ = self
+                .body
+                .write_str(r#" stroke-linejoin="round" stroke-linecap="round""#);
         }
 
         // 4. Dash array attributes.
-        if !dash.is_empty() {
-            let _ = self.body.write_str(r#" stroke-dasharray=""#);
-            for (index, value) in dash.iter().enumerate() {
-                if index > 0 {
-                    self.body.push(',');
-                }
-                let _ = write!(self.body, "{value}");
-            }
-            self.body.push('"');
-        }
+        write_dash_attr(self.body, &dash);
 
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
@@ -442,24 +567,49 @@ impl RenderBackend for SvgBackend<'_> {
             angle,
         } = config;
 
-        let _ = write!(
-            self.body,
-            r#"<text x="{:.3}" y="{:.3}" font-size="{:.1}" font-family=""#,
-            x, y, font_size
-        );
+        let _ = self.body.write_str(r#"<text x=""#);
+        write_num(self.body, x);
+        let _ = self.body.write_str(r#"" y=""#);
+        write_num(self.body, y);
+        let _ = self.body.write_str(r#"" font-size=""#);
+        write_num(self.body, font_size);
+        let _ = self.body.write_str(r#"" font-family=""#);
         self.attr(&font_family);
         let _ = self.body.write_str(r#"" fill=""#);
-        self.write_color(&color);
-        let _ = self.body.write_str(r#"" fill-opacity=""#);
-        let _ = write!(
-            self.body,
-            r#"{opacity:.3}" text-anchor="{text_anchor}" font-weight="{font_weight}" font-style="{font_style}" dominant-baseline="{dominant_baseline}""#
-        );
-        let _ = write!(
-            self.body,
-            r#" transform="rotate({} {:.3} {:.3})""#,
-            angle, x, y
-        );
+        write_color(self.body, &color);
+        self.body.push('"');
+        write_opacity_attr(self.body, "fill-opacity", opacity);
+
+        // Only what differs from the SVG initial value is written; a stylesheet
+        // overrides any of these whether the attribute is present or not.
+        if text_anchor != "start" {
+            let _ = self.body.write_str(r#" text-anchor=""#);
+            self.attr(&text_anchor);
+            self.body.push('"');
+        }
+        if font_weight != "normal" {
+            let _ = self.body.write_str(r#" font-weight=""#);
+            self.attr(&font_weight);
+            self.body.push('"');
+        }
+        if font_style != "normal" {
+            let _ = self.body.write_str(r#" font-style=""#);
+            self.attr(&font_style);
+            self.body.push('"');
+        }
+        let _ = self.body.write_str(r#" dominant-baseline=""#);
+        self.attr(&dominant_baseline);
+        self.body.push('"');
+
+        if angle != 0.0 {
+            let _ = self.body.write_str(r#" transform="rotate("#);
+            write_num(self.body, angle);
+            self.body.push(' ');
+            write_num(self.body, x);
+            self.body.push(' ');
+            write_num(self.body, y);
+            let _ = self.body.write_str(")\"");
+        }
         self.write_element_value();
         self.body.push('>');
 
@@ -481,29 +631,28 @@ impl RenderBackend for SvgBackend<'_> {
             opacity,
             dash,
         } = config;
-        let _ = write!(
-            self.body,
-            r#"<line x1="{:.3}" y1="{:.3}" x2="{:.3}" y2="{:.3}" stroke=""#,
-            x1, y1, x2, y2
-        );
-        self.write_color(&color);
-        let _ = write!(
-            self.body,
-            r#"" stroke-width="{:.3}" stroke-opacity="{:.3}""#,
-            width, opacity
-        );
+        let _ = self.body.write_str(r#"<line x1=""#);
+        write_num(self.body, x1);
+        let _ = self.body.write_str(r#"" y1=""#);
+        write_num(self.body, y1);
+        let _ = self.body.write_str(r#"" x2=""#);
+        write_num(self.body, x2);
+        let _ = self.body.write_str(r#"" y2=""#);
+        write_num(self.body, y2);
+        self.body.push('"');
 
-        // Dash line style
-        if !dash.is_empty() {
-            let _ = self.body.write_str(r#" stroke-dasharray=""#);
-            for (index, value) in dash.iter().enumerate() {
-                if index > 0 {
-                    self.body.push(',');
-                }
-                let _ = write!(self.body, "{value:.1}");
-            }
+        // The initial value of `stroke` is `none`, so a line with no colour has
+        // no reason to spell that out.
+        if !color.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, &color);
             self.body.push('"');
+            if width != 1.0 {
+                write_num_attr(self.body, "stroke-width", width);
+            }
+            write_opacity_attr(self.body, "stroke-opacity", opacity);
         }
+        write_dash_attr(self.body, &dash);
 
         self.write_element_value();
         let _ = self.body.write_str(" />\n");
@@ -538,24 +687,10 @@ impl RenderBackend for SvgBackend<'_> {
         write_escaped(&mut self.defs, &field);
         self.defs.push_str(r#"">"#);
         for (offset, color) in stops {
-            let _ = write!(
-                self.defs,
-                r#"<stop offset="{:.1}%" stop-color=""#,
-                offset * 100.0
-            );
-            if color.is_none() {
-                self.defs.push_str("none");
-            } else {
-                let c = color.rgba();
-                let _ = write!(
-                    self.defs,
-                    "rgba({},{},{},{:.3})",
-                    (c[0] * 255.0).round() as u8,
-                    (c[1] * 255.0).round() as u8,
-                    (c[2] * 255.0).round() as u8,
-                    c[3]
-                );
-            }
+            let _ = self.defs.write_str(r#"<stop offset=""#);
+            write_num(&mut self.defs, offset * 100.0);
+            self.defs.push_str("%\" stop-color=\"");
+            write_color(&mut self.defs, &color);
             self.defs.push_str(r#"" />"#);
         }
         self.defs.push_str("</linearGradient>");

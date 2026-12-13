@@ -1,152 +1,152 @@
 <svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-097603c7-clip-0"><rect x="57.650" y="10.000" width="383.550" height="327.000" /></clipPath>
-<clipPath id="charton-097603c7-clip-1"><rect x="441.200" y="0.000" width="58.800" height="400.000" /></clipPath>
+<defs><clipPath id="charton-3d21f763-clip-0"><rect x="57.65" y="10" width="383.55" height="327" /></clipPath>
+<clipPath id="charton-3d21f763-clip-1"><rect x="441.2" y="0" width="58.8" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
-<rect x="0.000" y="0.000" width="500.000" height="400.000" fill="rgba(255,255,255,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-097603c7-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-3d21f763-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-errorbar" data-layer="0" data-mark="errorbar">
 <g class="charton-series" data-series="E">
-<line x1="88.014" y1="165.604" x2="88.014" y2="146.167" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="85.014" y1="165.604" x2="91.014" y2="165.604" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="85.014" y1="146.167" x2="91.014" y2="146.167" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="215.864" y1="160.303" x2="215.864" y2="142.633" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="212.864" y1="160.303" x2="218.864" y2="160.303" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="212.864" y1="142.633" x2="218.864" y2="142.633" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="343.714" y1="156.327" x2="343.714" y2="137.774" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="340.714" y1="156.327" x2="346.714" y2="156.327" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="340.714" y1="137.774" x2="346.714" y2="137.774" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
+<line x1="88.014" y1="165.604" x2="88.014" y2="146.167" stroke="#000000" />
+<line x1="85.014" y1="165.604" x2="91.014" y2="165.604" stroke="#000000" />
+<line x1="85.014" y1="146.167" x2="91.014" y2="146.167" stroke="#000000" />
+<line x1="215.864" y1="160.303" x2="215.864" y2="142.633" stroke="#000000" />
+<line x1="212.864" y1="160.303" x2="218.864" y2="160.303" stroke="#000000" />
+<line x1="212.864" y1="142.633" x2="218.864" y2="142.633" stroke="#000000" />
+<line x1="343.714" y1="156.327" x2="343.714" y2="137.774" stroke="#000000" />
+<line x1="340.714" y1="156.327" x2="346.714" y2="156.327" stroke="#000000" />
+<line x1="340.714" y1="137.774" x2="346.714" y2="137.774" stroke="#000000" />
 </g>
 <g class="charton-series" data-series="F">
-<line x1="110.388" y1="114.362" x2="110.388" y2="91.391" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="107.388" y1="114.362" x2="113.388" y2="114.362" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="107.388" y1="91.391" x2="113.388" y2="91.391" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="238.238" y1="121.871" x2="238.238" y2="101.551" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="235.238" y1="121.871" x2="241.238" y2="121.871" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="235.238" y1="101.551" x2="241.238" y2="101.551" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="366.088" y1="102.876" x2="366.088" y2="85.207" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="363.088" y1="102.876" x2="369.088" y2="102.876" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="363.088" y1="85.207" x2="369.088" y2="85.207" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
+<line x1="110.388" y1="114.362" x2="110.388" y2="91.391" stroke="#000000" />
+<line x1="107.388" y1="114.362" x2="113.388" y2="114.362" stroke="#000000" />
+<line x1="107.388" y1="91.391" x2="113.388" y2="91.391" stroke="#000000" />
+<line x1="238.238" y1="121.871" x2="238.238" y2="101.551" stroke="#000000" />
+<line x1="235.238" y1="121.871" x2="241.238" y2="121.871" stroke="#000000" />
+<line x1="235.238" y1="101.551" x2="241.238" y2="101.551" stroke="#000000" />
+<line x1="366.088" y1="102.876" x2="366.088" y2="85.207" stroke="#000000" />
+<line x1="363.088" y1="102.876" x2="369.088" y2="102.876" stroke="#000000" />
+<line x1="363.088" y1="85.207" x2="369.088" y2="85.207" stroke="#000000" />
 </g>
 <g class="charton-series" data-series="G">
-<line x1="132.762" y1="100.226" x2="132.762" y2="87.857" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="129.762" y1="100.226" x2="135.762" y2="100.226" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="129.762" y1="87.857" x2="135.762" y2="87.857" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="260.612" y1="90.508" x2="260.612" y2="79.906" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="257.612" y1="90.508" x2="263.612" y2="90.508" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="257.612" y1="79.906" x2="263.612" y2="79.906" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="388.462" y1="118.779" x2="388.462" y2="104.643" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="385.462" y1="118.779" x2="391.462" y2="118.779" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="385.462" y1="104.643" x2="391.462" y2="104.643" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
+<line x1="132.762" y1="100.226" x2="132.762" y2="87.857" stroke="#000000" />
+<line x1="129.762" y1="100.226" x2="135.762" y2="100.226" stroke="#000000" />
+<line x1="129.762" y1="87.857" x2="135.762" y2="87.857" stroke="#000000" />
+<line x1="260.612" y1="90.508" x2="260.612" y2="79.906" stroke="#000000" />
+<line x1="257.612" y1="90.508" x2="263.612" y2="90.508" stroke="#000000" />
+<line x1="257.612" y1="79.906" x2="263.612" y2="79.906" stroke="#000000" />
+<line x1="388.462" y1="118.779" x2="388.462" y2="104.643" stroke="#000000" />
+<line x1="385.462" y1="118.779" x2="391.462" y2="118.779" stroke="#000000" />
+<line x1="385.462" y1="104.643" x2="391.462" y2="104.643" stroke="#000000" />
 </g>
 <g class="charton-series" data-series="H">
-<line x1="155.136" y1="60.027" x2="155.136" y2="39.707" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="152.136" y1="60.027" x2="158.136" y2="60.027" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="152.136" y1="39.707" x2="158.136" y2="39.707" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="282.986" y1="105.085" x2="282.986" y2="82.998" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="279.986" y1="105.085" x2="285.986" y2="105.085" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="279.986" y1="82.998" x2="285.986" y2="82.998" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="410.836" y1="47.659" x2="410.836" y2="25.571" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="407.836" y1="47.659" x2="413.836" y2="47.659" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
-<line x1="407.836" y1="25.571" x2="413.836" y2="25.571" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" />
+<line x1="155.136" y1="60.027" x2="155.136" y2="39.707" stroke="#000000" />
+<line x1="152.136" y1="60.027" x2="158.136" y2="60.027" stroke="#000000" />
+<line x1="152.136" y1="39.707" x2="158.136" y2="39.707" stroke="#000000" />
+<line x1="282.986" y1="105.085" x2="282.986" y2="82.998" stroke="#000000" />
+<line x1="279.986" y1="105.085" x2="285.986" y2="105.085" stroke="#000000" />
+<line x1="279.986" y1="82.998" x2="285.986" y2="82.998" stroke="#000000" />
+<line x1="410.836" y1="47.659" x2="410.836" y2="25.571" stroke="#000000" />
+<line x1="407.836" y1="47.659" x2="413.836" y2="47.659" stroke="#000000" />
+<line x1="407.836" y1="25.571" x2="413.836" y2="25.571" stroke="#000000" />
 </g>
 </g>
 <g class="charton-mark charton-mark-1 charton-mark-bar" data-layer="1" data-mark="bar">
-<path d="M 76.827 337.000 L 76.827 155.886 L 99.201 155.886 L 99.201 337.000 Z" fill="rgba(31,119,180,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="E" />
-<path d="M 99.201 337.000 L 99.201 102.876 L 121.575 102.876 L 121.575 337.000 Z" fill="rgba(255,127,14,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="F" />
-<path d="M 121.575 337.000 L 121.575 94.042 L 143.949 94.042 L 143.949 337.000 Z" fill="rgba(44,160,44,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="G" />
-<path d="M 143.949 337.000 L 143.949 49.867 L 166.322 49.867 L 166.322 337.000 Z" fill="rgba(214,39,40,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="H" />
-<path d="M 204.678 337.000 L 204.678 151.468 L 227.051 151.468 L 227.051 337.000 Z" fill="rgba(31,119,180,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="E" />
-<path d="M 227.051 337.000 L 227.051 111.711 L 249.425 111.711 L 249.425 337.000 Z" fill="rgba(255,127,14,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="F" />
-<path d="M 249.425 337.000 L 249.425 85.207 L 271.799 85.207 L 271.799 337.000 Z" fill="rgba(44,160,44,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="G" />
-<path d="M 271.799 337.000 L 271.799 94.042 L 294.172 94.042 L 294.172 337.000 Z" fill="rgba(214,39,40,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="H" />
-<path d="M 332.527 337.000 L 332.527 147.051 L 354.901 147.051 L 354.901 337.000 Z" fill="rgba(31,119,180,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="E" />
-<path d="M 354.901 337.000 L 354.901 94.042 L 377.275 94.042 L 377.275 337.000 Z" fill="rgba(255,127,14,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="F" />
-<path d="M 377.275 337.000 L 377.275 111.711 L 399.649 111.711 L 399.649 337.000 Z" fill="rgba(44,160,44,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="G" />
-<path d="M 399.649 337.000 L 399.649 36.615 L 422.022 36.615 L 422.022 337.000 Z" fill="rgba(214,39,40,1.000)" fill-opacity="1.000" fill-rule="evenodd" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="H" />
+<path d="M 76.827 337 L 76.827 155.886 L 99.201 155.886 L 99.201 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="E" />
+<path d="M 99.201 337 L 99.201 102.876 L 121.575 102.876 L 121.575 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="F" />
+<path d="M 121.575 337 L 121.575 94.042 L 143.949 94.042 L 143.949 337 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="G" />
+<path d="M 143.949 337 L 143.949 49.867 L 166.322 49.867 L 166.322 337 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="H" />
+<path d="M 204.678 337 L 204.678 151.468 L 227.051 151.468 L 227.051 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="E" />
+<path d="M 227.051 337 L 227.051 111.711 L 249.425 111.711 L 249.425 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="F" />
+<path d="M 249.425 337 L 249.425 85.207 L 271.799 85.207 L 271.799 337 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="G" />
+<path d="M 271.799 337 L 271.799 94.042 L 294.172 94.042 L 294.172 337 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="H" />
+<path d="M 332.527 337 L 332.527 147.051 L 354.901 147.051 L 354.901 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="E" />
+<path d="M 354.901 337 L 354.901 94.042 L 377.275 94.042 L 377.275 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="F" />
+<path d="M 377.275 337 L 377.275 111.711 L 399.649 111.711 L 399.649 337 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="G" />
+<path d="M 399.649 337 L 399.649 36.615 L 422.022 36.615 L 422.022 337 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="H" />
 </g>
 </g>
 <g class="charton-axis charton-axis-x" data-axis="x">
 <g class="charton-axis-line">
-<path d="M 57.650 337.000 L 441.200 337.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 337 L 441.2 337" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick">
-<path d="M 121.575 337.000 L 121.575 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 249.425 337.000 L 249.425 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 377.275 337.000 L 377.275 343.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 121.575 337 L 121.575 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 249.425 337 L 249.425 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 377.275 337 L 377.275 343" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick-label">
-<text x="121.575" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 121.575 346.000)" data-value="a">a</text>
-<text x="249.425" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 249.425 346.000)" data-value="b">b</text>
-<text x="377.275" y="346.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 377.275 346.000)" data-value="c">c</text>
+<text x="121.575" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="a">a</text>
+<text x="249.425" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="b">b</text>
+<text x="377.275" y="346" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="c">c</text>
 </g>
 <g class="charton-axis-title">
-<text x="249.425" y="369.000" font-size="15.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="hanging" transform="rotate(0 249.425 369.000)">type1</text>
+<text x="249.425" y="369" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="hanging">type1</text>
 </g>
 </g>
 <g class="charton-axis charton-axis-y" data-axis="y">
 <g class="charton-axis-line">
-<path d="M 57.650 10.000 L 57.650 337.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 10 L 57.65 337" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick">
-<path d="M 57.650 337.000 L 51.650 337.000" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 292.826 L 51.650 292.826" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 248.651 L 51.650 248.651" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 204.477 L 51.650 204.477" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 160.303 L 51.650 160.303" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 116.129 L 51.650 116.129" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 71.954 L 51.650 71.954" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 57.650 27.780 L 51.650 27.780" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 337 L 51.65 337" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 292.826 L 51.65 292.826" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 248.651 L 51.65 248.651" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 204.477 L 51.65 204.477" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 160.303 L 51.65 160.303" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 116.129 L 51.65 116.129" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 71.954 L 51.65 71.954" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 57.65 27.78 L 51.65 27.78" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick-label">
-<text x="48.650" y="337.000" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 337.000)" data-value="0">0</text>
-<text x="48.650" y="292.826" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 292.826)" data-value="1">1</text>
-<text x="48.650" y="248.651" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 248.651)" data-value="2">2</text>
-<text x="48.650" y="204.477" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 204.477)" data-value="3">3</text>
-<text x="48.650" y="160.303" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 160.303)" data-value="4">4</text>
-<text x="48.650" y="116.129" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 116.129)" data-value="5">5</text>
-<text x="48.650" y="71.954" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 71.954)" data-value="6">6</text>
-<text x="48.650" y="27.780" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 48.650 27.780)" data-value="7">7</text>
+<text x="48.65" y="337" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="0">0</text>
+<text x="48.65" y="292.826" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="1">1</text>
+<text x="48.65" y="248.651" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="2">2</text>
+<text x="48.65" y="204.477" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="3">3</text>
+<text x="48.65" y="160.303" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="4">4</text>
+<text x="48.65" y="116.129" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="5">5</text>
+<text x="48.65" y="71.954" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="6">6</text>
+<text x="48.65" y="27.78" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="7">7</text>
 </g>
 <g class="charton-axis-title">
-<text x="24.000" y="173.500" font-size="15.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" transform="rotate(-90 24.000 173.500)">value_min</text>
+<text x="24" y="173.5" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 173.5)">value_min</text>
 </g>
 </g>
-<g class="charton-legend" data-series="group" clip-path="url(#charton-097603c7-clip-1)">
+<g class="charton-legend" data-series="group" clip-path="url(#charton-3d21f763-clip-1)">
 <g class="charton-legend-title">
-<text x="456.200" y="16.000" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="central" transform="rotate(0 456.200 16.000)">group</text>
+<text x="456.2" y="16" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">group</text>
 </g>
 <g class="charton-legend-entry">
 <g class="charton-legend-swatch">
-<circle cx="465.200" cy="39.200" r="5.000" fill="rgba(31,119,180,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<circle cx="465.2" cy="39.2" r="5" fill="#1f77b4" />
 </g>
 <g class="charton-legend-label">
-<text x="482.200" y="39.200" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 482.200 39.200)">E</text>
-</g>
-</g>
-<g class="charton-legend-entry">
-<g class="charton-legend-swatch">
-<circle cx="465.200" cy="60.200" r="5.000" fill="rgba(255,127,14,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-</g>
-<g class="charton-legend-label">
-<text x="482.200" y="60.200" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 482.200 60.200)">F</text>
+<text x="482.2" y="39.2" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">E</text>
 </g>
 </g>
 <g class="charton-legend-entry">
 <g class="charton-legend-swatch">
-<circle cx="465.200" cy="81.200" r="5.000" fill="rgba(44,160,44,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<circle cx="465.2" cy="60.2" r="5" fill="#ff7f0e" />
 </g>
 <g class="charton-legend-label">
-<text x="482.200" y="81.200" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 482.200 81.200)">G</text>
+<text x="482.2" y="60.2" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">F</text>
 </g>
 </g>
 <g class="charton-legend-entry">
 <g class="charton-legend-swatch">
-<circle cx="465.200" cy="102.200" r="5.000" fill="rgba(214,39,40,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<circle cx="465.2" cy="81.2" r="5" fill="#2ca02c" />
 </g>
 <g class="charton-legend-label">
-<text x="482.200" y="102.200" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 482.200 102.200)">H</text>
+<text x="482.2" y="81.2" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">G</text>
+</g>
+</g>
+<g class="charton-legend-entry">
+<g class="charton-legend-swatch">
+<circle cx="465.2" cy="102.2" r="5" fill="#d62728" />
+</g>
+<g class="charton-legend-label">
+<text x="482.2" y="102.2" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">H</text>
 </g>
 </g>
 </g>

@@ -1,104 +1,104 @@
 <svg width="760" height="460" viewBox="0 0 760 460" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-a42710e2-clip-0"><rect x="61.900" y="64.700" width="682.900" height="330.500" /></clipPath>
-<clipPath id="charton-a42710e2-clip-1"><rect x="0.000" y="0.000" width="760.000" height="64.700" /></clipPath>
+<defs><clipPath id="charton-66b79802-clip-0"><rect x="61.9" y="64.7" width="682.9" height="330.5" /></clipPath>
+<clipPath id="charton-66b79802-clip-1"><rect x="0" y="0" width="760" height="64.7" /></clipPath>
 </defs>
 <g class="charton-background">
-<rect x="0.000" y="0.000" width="760.000" height="460.000" fill="rgba(255,255,255,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<rect x="0" y="0" width="760" height="460" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-a42710e2-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-66b79802-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-line" data-layer="0" data-mark="line">
 <g class="charton-series" data-series="Medical and healthcare">
-<path d="M 92.941 380.177 L 181.629 372.625 L 270.318 362.920 L 359.006 351.178 L 447.694 337.485 L 536.382 321.908 L 625.071 304.502 L 713.759 285.315" fill="none" stroke="rgba(31,119,180,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 92.941 380.177 L 181.629 372.625 L 270.318 362.92 L 359.006 351.178 L 447.694 337.485 L 536.382 321.908 L 625.071 304.502 L 713.759 285.315" fill="none" stroke="#1f77b4" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-series" data-series="Data management, processing, cloud">
-<path d="M 92.941 372.243 L 181.629 357.138 L 270.318 337.729 L 359.006 314.246 L 447.694 286.859 L 536.382 255.704 L 625.071 220.893 L 713.759 182.519" fill="none" stroke="rgba(255,127,14,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 92.941 372.243 L 181.629 357.138 L 270.318 337.729 L 359.006 314.246 L 447.694 286.859 L 536.382 255.704 L 625.071 220.893 L 713.759 182.519" fill="none" stroke="#ff7f0e" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-series" data-series="Retail">
-<path d="M 92.941 364.309 L 181.629 341.652 L 270.318 312.538 L 359.006 277.313 L 447.694 236.233 L 536.382 189.501 L 625.071 137.284 L 713.759 79.723" fill="none" stroke="rgba(44,160,44,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 92.941 364.309 L 181.629 341.652 L 270.318 312.538 L 359.006 277.313 L 447.694 236.233 L 536.382 189.501 L 625.071 137.284 L 713.759 79.723" fill="none" stroke="#2ca02c" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 </g>
 </g>
 <g class="charton-axis charton-axis-x" data-axis="x">
 <g class="charton-axis-line">
-<path d="M 61.900 395.200 L 744.800 395.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 395.2 L 744.8 395.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick">
-<path d="M 92.941 395.200 L 92.941 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 181.629 395.200 L 181.629 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 270.318 395.200 L 270.318 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 359.006 395.200 L 359.006 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 447.694 395.200 L 447.694 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 536.382 395.200 L 536.382 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 625.071 395.200 L 625.071 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 713.759 395.200 L 713.759 401.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 92.941 395.2 L 92.941 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 181.629 395.2 L 181.629 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 270.318 395.2 L 270.318 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 359.006 395.2 L 359.006 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 447.694 395.2 L 447.694 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 536.382 395.2 L 536.382 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 625.071 395.2 L 625.071 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 713.759 395.2 L 713.759 401.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick-label">
-<text x="92.941" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 92.941 404.200)" data-value="2015">2015</text>
-<text x="181.629" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 181.629 404.200)" data-value="2016">2016</text>
-<text x="270.318" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 270.318 404.200)" data-value="2017">2017</text>
-<text x="359.006" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 359.006 404.200)" data-value="2018">2018</text>
-<text x="447.694" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 447.694 404.200)" data-value="2019">2019</text>
-<text x="536.382" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 536.382 404.200)" data-value="2020">2020</text>
-<text x="625.071" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 625.071 404.200)" data-value="2021">2021</text>
-<text x="713.759" y="404.200" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="hanging" transform="rotate(0 713.759 404.200)" data-value="2022">2022</text>
+<text x="92.941" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2015">2015</text>
+<text x="181.629" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2016">2016</text>
+<text x="270.318" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2017">2017</text>
+<text x="359.006" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2018">2018</text>
+<text x="447.694" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2019">2019</text>
+<text x="536.382" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2020">2020</text>
+<text x="625.071" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2021">2021</text>
+<text x="713.759" y="404.2" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" dominant-baseline="hanging" data-value="2022">2022</text>
 </g>
 <g class="charton-axis-title">
-<text x="403.350" y="427.200" font-size="15.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="hanging" transform="rotate(0 403.350 427.200)">Year</text>
+<text x="403.35" y="427.2" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="hanging">Year</text>
 </g>
 </g>
 <g class="charton-axis charton-axis-y" data-axis="y">
 <g class="charton-axis-line">
-<path d="M 61.900 64.700 L 61.900 395.200" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 64.7 L 61.9 395.2" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick">
-<path d="M 61.900 388.111 L 55.900 388.111" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 348.441 L 55.900 348.441" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 308.772 L 55.900 308.772" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 269.102 L 55.900 269.102" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 229.432 L 55.900 229.432" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 189.762 L 55.900 189.762" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 150.092 L 55.900 150.092" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 110.422 L 55.900 110.422" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
-<path d="M 61.900 70.753 L 55.900 70.753" fill="none" stroke="rgba(0,0,0,1.000)" stroke-width="1.000" stroke-opacity="1.000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 388.111 L 55.9 388.111" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 348.441 L 55.9 348.441" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 308.772 L 55.9 308.772" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 269.102 L 55.9 269.102" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 229.432 L 55.9 229.432" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 189.762 L 55.9 189.762" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 150.092 L 55.9 150.092" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 110.422 L 55.9 110.422" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M 61.9 70.753 L 55.9 70.753" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 <g class="charton-tick-label">
-<text x="52.900" y="388.111" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 388.111)" data-value="$0">$0</text>
-<text x="52.900" y="348.441" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 348.441)" data-value="$10B">$10B</text>
-<text x="52.900" y="308.772" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 308.772)" data-value="$20B">$20B</text>
-<text x="52.900" y="269.102" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 269.102)" data-value="$30B">$30B</text>
-<text x="52.900" y="229.432" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 229.432)" data-value="$40B">$40B</text>
-<text x="52.900" y="189.762" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 189.762)" data-value="$50B">$50B</text>
-<text x="52.900" y="150.092" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 150.092)" data-value="$60B">$60B</text>
-<text x="52.900" y="110.422" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 110.422)" data-value="$70B">$70B</text>
-<text x="52.900" y="70.753" font-size="13.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 52.900 70.753)" data-value="$80B">$80B</text>
+<text x="52.9" y="388.111" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$0">$0</text>
+<text x="52.9" y="348.441" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$10B">$10B</text>
+<text x="52.9" y="308.772" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$20B">$20B</text>
+<text x="52.9" y="269.102" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$30B">$30B</text>
+<text x="52.9" y="229.432" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$40B">$40B</text>
+<text x="52.9" y="189.762" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$50B">$50B</text>
+<text x="52.9" y="150.092" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$60B">$60B</text>
+<text x="52.9" y="110.422" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$70B">$70B</text>
+<text x="52.9" y="70.753" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$80B">$80B</text>
 </g>
 </g>
-<g class="charton-legend" data-series="area" clip-path="url(#charton-a42710e2-clip-1)">
+<g class="charton-legend" data-series="area" clip-path="url(#charton-66b79802-clip-1)">
 <g class="charton-legend-title">
-<text x="61.900" y="17.500" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="central" transform="rotate(0 61.900 17.500)">Focus area</text>
+<text x="61.9" y="17.5" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">Focus area</text>
 </g>
 <g class="charton-legend-entry">
 <g class="charton-legend-swatch">
-<circle cx="70.900" cy="40.700" r="5.000" fill="rgba(31,119,180,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<circle cx="70.9" cy="40.7" r="5" fill="#1f77b4" />
 </g>
 <g class="charton-legend-label">
-<text x="87.900" y="40.700" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 87.900 40.700)">Healthcare</text>
-</g>
-</g>
-<g class="charton-legend-entry">
-<g class="charton-legend-swatch">
-<circle cx="170.100" cy="40.700" r="5.000" fill="rgba(255,127,14,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
-</g>
-<g class="charton-legend-label">
-<text x="187.100" y="40.700" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 187.100 40.700)">Data &amp; cloud</text>
+<text x="87.9" y="40.7" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">Healthcare</text>
 </g>
 </g>
 <g class="charton-legend-entry">
 <g class="charton-legend-swatch">
-<circle cx="285.500" cy="40.700" r="5.000" fill="rgba(44,160,44,1.000)" stroke="none" stroke-width="0.000" fill-opacity="1.000" stroke-opacity="1.000" />
+<circle cx="170.1" cy="40.7" r="5" fill="#ff7f0e" />
 </g>
 <g class="charton-legend-label">
-<text x="302.500" y="40.700" font-size="12.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="rgba(51,51,51,1.000)" fill-opacity="1.000" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="central" transform="rotate(0 302.500 40.700)">Retail</text>
+<text x="187.1" y="40.7" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">Data &amp; cloud</text>
+</g>
+</g>
+<g class="charton-legend-entry">
+<g class="charton-legend-swatch">
+<circle cx="285.5" cy="40.7" r="5" fill="#2ca02c" />
+</g>
+<g class="charton-legend-label">
+<text x="302.5" y="40.7" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">Retail</text>
 </g>
 </g>
 </g>

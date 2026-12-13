@@ -15,26 +15,45 @@ struct LabelNode {
 
 /// All `<text>` elements of the SVG that are axis tick labels.
 ///
-/// The theme's tick font size is 13 (titles are 15/18, legend labels 12), and
-/// the axis title is the only larger text on an axis. The anchor separates the
-/// two axes: the bottom one centres its labels under the tick, the left one
-/// right-aligns them against it.
+/// Labels are recognised by the semantic scope drawn around them, not by their
+/// font size, so retheming the typography does not move the measurement. The
+/// anchor separates the two axes: the bottom one centres its labels under the
+/// tick, the left one right-aligns them against it.
 fn axis_labels(svg: &str, anchor: &str) -> Vec<LabelNode> {
-    svg.lines()
-        .filter(|line| {
-            line.contains("<text") && line.contains("font-size=\"13.0\"") && line.contains(anchor)
-        })
-        .filter_map(|line| {
-            let position = line
-                .split("x=\"")
-                .nth(1)
-                .and_then(|rest| rest.split('"').next())
-                .and_then(|value| value.parse::<f64>().ok())?;
-            let body = line.split("</text>").next()?;
-            let text = body.rsplit('>').next()?.to_string();
-            Some(LabelNode { position, text })
-        })
-        .collect()
+    let mut inside_tick_label = false;
+    let mut labels = Vec::new();
+    for line in svg.lines() {
+        if line.contains("charton-tick-label") {
+            inside_tick_label = true;
+            continue;
+        }
+        if line == "</g>" {
+            inside_tick_label = false;
+            continue;
+        }
+        if !inside_tick_label || !line.contains("<text") || !line.contains(anchor) {
+            continue;
+        }
+        let Some(position) = line
+            .split("x=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .and_then(|value| value.parse::<f64>().ok())
+        else {
+            continue;
+        };
+        let Some(body) = line.split("</text>").next() else {
+            continue;
+        };
+        let Some(text) = body.rsplit('>').next() else {
+            continue;
+        };
+        labels.push(LabelNode {
+            position,
+            text: text.to_string(),
+        });
+    }
+    labels
 }
 
 fn x_labels(svg: &str) -> Vec<LabelNode> {

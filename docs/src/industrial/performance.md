@@ -55,6 +55,45 @@ adding a facet multiplies the drawn geometry but not the stored data.
 length is unchanged. A live chart can reuse its dataset across frames instead of
 rebuilding it — the zero-allocation loop the GPU backends are designed around.
 
+## What an export costs
+
+`cargo bench` renders four fixed workloads and prints the best of five samples
+together with the size of the document each produced — two numbers, because both
+are things a caller feels. `cargo bench --features png` adds the raster cases;
+SVG needs no feature.
+
+The shapes are chosen to separate the cost centres: a scatter costs one primitive
+per row, a polyline one primitive for the whole series, a labelled chart is
+typography and layout, and the two-point chart is everything except the data.
+
+```text
+case                     marks  fmt          best       bytes
+scatter                    500  svg        0.2 ms       39942
+scatter                    500  png       13.4 ms       34386
+scatter                   5000  svg        1.3 ms      300385
+scatter                   5000  png       25.5 ms       34088
+scatter                  50000  svg       12.9 ms     2904368
+scatter                  50000  png      146.4 ms       26692
+polyline                  5000  svg        0.5 ms      100472
+polyline                  5000  png       12.7 ms       30287
+polyline                 50000  svg        6.0 ms      904455
+polyline                 50000  png       18.7 ms       30400
+labelled                    12  svg        0.1 ms       21062
+labelled                    12  png       14.5 ms       26259
+bare                         -  svg        0.0 ms        9450
+bare                         -  png        9.3 ms       13216
+```
+
+Both formats share a fixed cost that is most of a small chart: a PNG is about
+9 ms of which PNG encoding is the largest part, and an SVG of a few thousand
+marks is dominated by writing the numbers. Beyond that, the raster side is one
+analytic-antialiased fill per marker (~1.8 µs) and the vector side is one
+element's worth of text per marker (~0.2 µs).
+
+Compare runs from one session. The same binary measured on an idle machine and
+one that has just finished compiling reads about 12% apart on the raster cases,
+which is more than most of the changes worth making.
+
 ## Where to look when it is slow
 
 1. Is the table being rebuilt every frame? Reuse the `Dataset` and update columns.
