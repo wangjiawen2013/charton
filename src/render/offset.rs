@@ -76,7 +76,8 @@
 use crate::Precision;
 use crate::coordinate::Rect;
 use crate::core::layer::{
-    CircleConfig, GradientRectConfig, LineConfig, PathConfig, RectConfig, RenderBackend, TextConfig,
+    GradientRectConfig, LineConfig, PathConfig, RectConfig, RenderBackend, ShapePlacement,
+    ShapeRun, TextConfig,
 };
 use crate::core::semantic::{Element, Group};
 use crate::error::ChartonError;
@@ -122,10 +123,27 @@ impl<'a> OffsetBackend<'a> {
 }
 
 impl RenderBackend for OffsetBackend<'_> {
-    fn draw_circle(&mut self, mut config: CircleConfig) {
-        config.x = self.shift_x(config.x);
-        config.y = self.shift_y(config.y);
-        self.inner.draw_circle(config);
+    fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+        // The template is local geometry in the shape's own space, so it does
+        // not move; only the placements live on the page. One allocation per
+        // run, not per copy.
+        let items: Vec<ShapePlacement> = run
+            .items
+            .iter()
+            .map(|item| ShapePlacement {
+                x: self.shift_x(item.x),
+                y: self.shift_y(item.y),
+                scale: item.scale,
+            })
+            .collect();
+        self.inner.draw_shape_run(&ShapeRun {
+            template: run.template,
+            fill: run.fill,
+            stroke: run.stroke,
+            stroke_width: run.stroke_width,
+            opacity: run.opacity,
+            items: &items,
+        });
     }
 
     fn draw_rect(&mut self, mut config: RectConfig) {
@@ -194,6 +212,7 @@ impl RenderBackend for OffsetBackend<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::layer::ShapeTemplate;
 
     /// A backend that remembers what reached it, so the shift can be checked
     /// without going through a document format.
@@ -206,8 +225,12 @@ mod tests {
     }
 
     impl RenderBackend for Recorder {
-        fn draw_circle(&mut self, config: CircleConfig) {
-            self.circles.push((config.x as f64, config.y as f64));
+        fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+            if let ShapeTemplate::Circle = run.template {
+                for item in run.items {
+                    self.circles.push((item.x as f64, item.y as f64));
+                }
+            }
         }
         fn draw_rect(&mut self, config: RectConfig) {
             self.rects.push((

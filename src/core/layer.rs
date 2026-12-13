@@ -8,7 +8,6 @@ use crate::encode::Channel;
 use crate::error::ChartonError;
 use crate::scale::{Expansion, Scale, ScaleDomain};
 use crate::visual::color::SingleColor;
-use crate::visual::shape::PointShape;
 use std::sync::Arc;
 
 /// Geometry hint for a [`PathConfig`].
@@ -39,19 +38,145 @@ pub enum PathTopology {
     Complex,
 }
 
-/// PointElementConfig is a high-level representation of a point-based mark.
-/// It acts as a bridge between the Layer logic and the specific geometric
-/// draw calls of the RenderBackend.
-#[derive(Clone, Copy, Debug)]
-pub struct PointElementConfig {
-    pub x: f64,
-    pub y: f64,
-    pub shape: PointShape,
-    pub size: f64,
+/// Identity of a reusable [`ShapeTemplate`].
+///
+/// A backend caches per-shape work under this key — a coverage mask, a compound
+/// path, an instance buffer — so two templates that share an id must describe
+/// the same geometry. The producer therefore derives it once, from the template
+/// itself, and never from where a copy is placed.
+///
+/// The payload is opaque; [`ShapeId::of`] is the canonical derivation, and
+/// [`ShapeId::new`] exists for producers that already have a stable name (e.g.
+/// "the triangle template").
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ShapeId(u64);
+
+impl ShapeId {
+    /// A producer-chosen identity. The producer is responsible for the
+    /// "same id ⇒ same geometry" contract.
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    /// The identity derived from the template's own vertices and topology.
+    ///
+    /// Deterministic across runs, so a cache key built from it is stable.
+    pub fn of(subpaths: &[Vec<(Precision, Precision)>], topology: PathTopology) -> Self {
+        const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+        const PRIME: u64 = 0x0000_0100_0000_01b3;
+        let mut hash = OFFSET;
+        let mut feed = |bytes: &[u8]| {
+            for byte in bytes {
+                hash ^= u64::from(*byte);
+                hash = hash.wrapping_mul(PRIME);
+            }
+        };
+        feed(&[match topology {
+            PathTopology::Simple => 0,
+            PathTopology::Convex => 1,
+            PathTopology::Complex => 2,
+        }]);
+        feed(&(subpaths.len() as u32).to_le_bytes());
+        for points in subpaths {
+            feed(&(points.len() as u32).to_le_bytes());
+            for (x, y) in points {
+                feed(&x.to_bits().to_le_bytes());
+                feed(&y.to_bits().to_le_bytes());
+            }
+        }
+        Self(hash)
+    }
+
+    /// The raw value, for a backend that uses it directly as a map key.
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// A reusable closed shape, defined in local space with radius 1 and centred on
+/// the origin.
+///
+/// [`Circle`](ShapeTemplate::Circle) is the one analytic variant: every backend
+/// has a native circle (SVG `<circle>`, PDF arcs, the rasteriser's own circle
+/// coverage), so approximating one with a polygon would be both larger and less
+/// accurate. Every other shape is a [`Path`](ShapeTemplate::Path) — which is
+/// what keeps a new marker shape out of every backend: it only needs a new
+/// template, not a new method.
+#[derive(Copy, Clone, Debug)]
+pub enum ShapeTemplate<'a> {
+    /// The unit circle, radius 1.
+    Circle,
+
+    /// A closed path in local space. A run places copies of it with a uniform
+    /// scale, so the vertices are the shape *up to size*: rotation and aspect
+    /// are baked in.
+    Path {
+        /// Independent rings. One ring for a convex or star-shaped marker;
+        /// several when an inner ring is a hole.
+        subpaths: &'a [Vec<(Precision, Precision)>],
+        /// [`Convex`](PathTopology::Convex) or [`Complex`](PathTopology::Complex);
+        /// a run is always filled, so [`Simple`](PathTopology::Simple) is not a
+        /// legal template topology.
+        topology: PathTopology,
+        /// Cache identity; see [`ShapeId`].
+        id: ShapeId,
+    },
+}
+
+/// Where one copy of a [`ShapeTemplate`] goes, and how big it is.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct ShapePlacement {
+    /// Centre of the copy, in the layer's coordinate space.
+    pub x: Precision,
+    pub y: Precision,
+    /// Uniform scale of the template: the radius for a circle, the
+    /// circumradius for the regular polygons. Rotation lives in the template.
+    pub scale: Precision,
+}
+
+impl ShapePlacement {
+    /// The absolute position of a template vertex under this placement.
+    ///
+    /// Backends and the emitters share this one arithmetic so "placed" means
+    /// the same thing in every output format.
+    #[inline]
+    pub fn place(self, x: Precision, y: Precision) -> (Precision, Precision) {
+        (self.x + x * self.scale, self.y + y * self.scale)
+    }
+}
+
+/// The same template drawn once per placement, under one paint.
+///
+/// This is how a mark asks a backend for geometry that repeats — a scatter, a
+/// legend symbol and a tick all arrive as `(template, placements, paint)`, so a
+/// backend can reuse one coverage mask, one compound path or one instance
+/// buffer without knowing which mark emitted it.
+///
+/// # Contract
+///
+/// 1. A run is **closed and fillable**. Dashes are not part of it.
+/// 2. `scale` is uniform and positive; rotation is baked into the template.
+///    A caller that needs a rotation or a non-uniform transform emits one
+///    single-item run per copy, or falls back to [`PathConfig`].
+/// 3. Every item shares the run's paint. Changing paint starts a new run.
+/// 4. A run is **consecutive**: the producer collects neighbouring primitives
+///    with the same template and paint, in drawing order, and never reorders
+///    them. That is what keeps z-order and the stacking of translucent marks
+///    identical to a one-primitive-at-a-time stream.
+/// 5. A one-item run is equivalent to the template translated and scaled into
+///    absolute vertices and drawn with [`RenderBackend::draw_path`]. That
+///    equivalence is the default implementations' reference and the
+///    regression test for every backend.
+/// 6. A template with more than one ring must not be merged across items by a
+///    backend: even-odd filling would turn overlaps into holes. A single-ring
+///    template may be merged with the non-zero rule.
+pub struct ShapeRun<'a> {
+    pub template: ShapeTemplate<'a>,
     pub fill: SingleColor,
     pub stroke: SingleColor,
-    pub stroke_width: f64,
-    pub opacity: f64,
+    pub stroke_width: Precision,
+    pub opacity: Precision,
+    pub items: &'a [ShapePlacement],
 }
 
 pub struct CircleConfig {
@@ -208,8 +333,39 @@ pub struct GradientRectConfig {
 /// Abstract backend for rendering shapes.
 /// Implementations could be SvgBackend (String), RasterBackend or WgpuBackend (GPU Buffers).
 pub trait RenderBackend {
+    /// Draws one reusable closed shape once per placement.
+    ///
+    /// This is the only per-shape entry point: there is deliberately no method
+    /// per marker shape, so adding a shape never touches a backend. A backend
+    /// that can see the repetition (this method receives *all* placements at
+    /// once) may reuse per-shape work; the [`ShapeRun`] contract says exactly
+    /// when that is safe.
+    ///
+    /// Implementations should treat a one-item run as the reference case: it
+    /// must produce the same picture as the equivalent [`PathConfig`] or
+    /// [`CircleConfig`].
+    fn draw_shape_run(&mut self, run: &ShapeRun<'_>);
+
     /// Draws a circle with optional fill and stroke.
-    fn draw_circle(&mut self, config: CircleConfig);
+    ///
+    /// A convenience shape over [`RenderBackend::draw_shape_run`]: a circle is
+    /// a template whose scale is the radius, so a backend sees a single circle
+    /// and a scatter of them through the same method.
+    fn draw_circle(&mut self, config: CircleConfig) {
+        let items = [ShapePlacement {
+            x: config.x,
+            y: config.y,
+            scale: config.radius,
+        }];
+        self.draw_shape_run(&ShapeRun {
+            template: ShapeTemplate::Circle,
+            fill: config.fill,
+            stroke: config.stroke,
+            stroke_width: config.stroke_width,
+            opacity: config.opacity,
+            items: &items,
+        });
+    }
 
     /// Draws a rectangle with optional fill and stroke.
     fn draw_rect(&mut self, config: RectConfig);

@@ -96,6 +96,8 @@ pub(crate) mod point_renderer;
 pub(crate) mod polar_axis_renderer;
 pub(crate) mod rect_renderer;
 pub(crate) mod rule_renderer;
+/// Collecting repeated shapes into `ShapeRun`s, in drawing order.
+pub(crate) mod run_emitter;
 /// SVG document assembly: root element, accessibility metadata and `<defs>`.
 pub mod svg;
 pub(crate) mod text_renderer;

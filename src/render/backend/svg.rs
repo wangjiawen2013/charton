@@ -1,7 +1,7 @@
 use crate::Precision;
 use crate::core::layer::{
-    CircleConfig, GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig,
-    RenderBackend, TextConfig,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend,
+    ShapePlacement, ShapeRun, ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::{A11y, Element, Group, Role};
 use crate::error::ChartonError;
@@ -254,6 +254,161 @@ impl<'a> SvgBackend<'a> {
             self.body.push('"');
         }
     }
+
+    /// Writes one `<circle>`.
+    #[allow(clippy::too_many_arguments)]
+    fn write_circle(
+        &mut self,
+        x: Precision,
+        y: Precision,
+        radius: Precision,
+        fill: &SingleColor,
+        stroke: &SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+    ) {
+        if fill.is_none() && stroke.is_none() {
+            return;
+        }
+
+        let _ = self.body.write_str(r#"<circle cx=""#);
+        write_num(self.body, x);
+        let _ = self.body.write_str(r#"" cy=""#);
+        write_num(self.body, y);
+        let _ = self.body.write_str(r#"" r=""#);
+        write_num(self.body, radius);
+        let _ = self.body.write_str(r#"" fill=""#);
+        write_color(self.body, fill);
+        self.body.push('"');
+        if !stroke.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, stroke);
+            self.body.push('"');
+            if stroke_width != 1.0 {
+                write_num_attr(self.body, "stroke-width", stroke_width);
+            }
+        }
+        write_opacity_attr(self.body, "fill-opacity", opacity);
+        if !stroke.is_none() {
+            write_opacity_attr(self.body, "stroke-opacity", opacity);
+        }
+        self.write_element_value();
+        let _ = self.body.write_str(" />\n");
+    }
+
+    /// Writes one `<polygon>`, placing the template when `placement` is set.
+    ///
+    /// An unplaced polygon is a one-off path (a legend symbol, a composed
+    /// shape); a placed one is a copy of a run's template. Both share the
+    /// attribute spelling, so a one-item run is byte-identical to `draw_path`.
+    #[allow(clippy::too_many_arguments)]
+    fn write_polygon_element(
+        &mut self,
+        points: &[(Precision, Precision)],
+        placement: Option<ShapePlacement>,
+        fill: &SingleColor,
+        stroke: &SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+        dash: &[Precision],
+    ) {
+        let _ = self.body.write_str(r#"<polygon points=""#);
+        for (index, (x, y)) in points.iter().enumerate() {
+            if index > 0 {
+                self.body.push(' ');
+            }
+            let (x, y) = placement.map_or((*x, *y), |placement| placement.place(*x, *y));
+            write_num(self.body, x);
+            self.body.push(',');
+            write_num(self.body, y);
+        }
+        let _ = self.body.write_str(r#"" fill=""#);
+        write_color(self.body, fill);
+        self.body.push('"');
+        if !stroke.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, stroke);
+            self.body.push('"');
+            if stroke_width != 1.0 {
+                write_num_attr(self.body, "stroke-width", stroke_width);
+            }
+        }
+        if !fill.is_none() {
+            write_opacity_attr(self.body, "fill-opacity", opacity);
+        }
+        if !stroke.is_none() {
+            write_opacity_attr(self.body, "stroke-opacity", opacity);
+        }
+        write_dash_attr(self.body, dash);
+        self.write_element_value();
+        let _ = self.body.write_str(" />\n");
+    }
+
+    /// Writes one `<path>`, placing the template when `placement` is set.
+    ///
+    /// Each subpath is an independent `M…L…Z` run; even-odd filling turns an
+    /// inner ring into a hole.
+    #[allow(clippy::too_many_arguments)]
+    fn write_path_element(
+        &mut self,
+        subpaths: &[Vec<(Precision, Precision)>],
+        placement: Option<ShapePlacement>,
+        closed: bool,
+        has_fill: bool,
+        fill: &SingleColor,
+        stroke: &SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+        dash: &[Precision],
+    ) {
+        let _ = self.body.write_str(r#"<path d=""#);
+        for points in subpaths {
+            if points.is_empty() {
+                continue;
+            }
+            for (index, (x, y)) in points.iter().enumerate() {
+                let _ = self.body.write_str(if index == 0 { "M " } else { " L " });
+                let (x, y) = placement.map_or((*x, *y), |placement| placement.place(*x, *y));
+                write_num(self.body, x);
+                self.body.push(' ');
+                write_num(self.body, y);
+            }
+            if closed {
+                let _ = self.body.write_str(" Z");
+            }
+        }
+        let _ = self.body.write_str("\"");
+
+        // The fill rule is even-odd so inner rings punch holes regardless of
+        // their winding direction.
+        let _ = self.body.write_str(r#" fill=""#);
+        if has_fill {
+            write_color(self.body, fill);
+            self.body.push('"');
+            write_opacity_attr(self.body, "fill-opacity", opacity);
+            let _ = self.body.write_str(r#" fill-rule="evenodd""#);
+        } else {
+            let _ = self.body.write_str("none\"");
+        }
+
+        if !stroke.is_none() {
+            let _ = self.body.write_str(r#" stroke=""#);
+            write_color(self.body, stroke);
+            self.body.push('"');
+            if stroke_width != 1.0 {
+                write_num_attr(self.body, "stroke-width", stroke_width);
+            }
+            write_opacity_attr(self.body, "stroke-opacity", opacity);
+            let _ = self
+                .body
+                .write_str(r#" stroke-linejoin="round" stroke-linecap="round""#);
+        }
+
+        write_dash_attr(self.body, dash);
+
+        self.write_element_value();
+        let _ = self.body.write_str(" />\n");
+    }
 }
 
 impl RenderBackend for SvgBackend<'_> {
@@ -365,43 +520,63 @@ impl RenderBackend for SvgBackend<'_> {
     // 🎨 SHAPE DRAWING METHODS
     // =========================================================================
 
-    fn draw_circle(&mut self, config: CircleConfig) {
-        let CircleConfig {
-            x,
-            y,
-            radius,
-            fill,
-            stroke,
-            stroke_width,
-            opacity,
-        } = config;
-        if fill.is_none() && stroke.is_none() {
+    fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+        if run.items.is_empty() {
             return;
         }
-
-        let _ = self.body.write_str(r#"<circle cx=""#);
-        write_num(self.body, x);
-        let _ = self.body.write_str(r#"" cy=""#);
-        write_num(self.body, y);
-        let _ = self.body.write_str(r#"" r=""#);
-        write_num(self.body, radius);
-        let _ = self.body.write_str(r#"" fill=""#);
-        write_color(self.body, &fill);
-        self.body.push('"');
-        if !stroke.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, &stroke);
-            self.body.push('"');
-            if stroke_width != 1.0 {
-                write_num_attr(self.body, "stroke-width", stroke_width);
+        match run.template {
+            // One `<circle>` per copy: the template is the unit circle, so the
+            // placement's scale is the radius.
+            ShapeTemplate::Circle => {
+                for item in run.items {
+                    self.write_circle(
+                        item.x,
+                        item.y,
+                        item.scale,
+                        &run.fill,
+                        &run.stroke,
+                        run.stroke_width,
+                        run.opacity,
+                    );
+                }
+            }
+            ShapeTemplate::Path {
+                subpaths, topology, ..
+            } => {
+                let has_fill = !run.fill.is_none();
+                if !has_fill && run.stroke.is_none() {
+                    return;
+                }
+                // Every copy stays its own element: a stylesheet can address
+                // it, and translucent copies keep stacking one by one. Only
+                // the shape's *description* is shared, never the element.
+                for item in run.items {
+                    if matches!(topology, PathTopology::Convex) && subpaths.len() == 1 {
+                        self.write_polygon_element(
+                            &subpaths[0],
+                            Some(*item),
+                            &run.fill,
+                            &run.stroke,
+                            run.stroke_width,
+                            run.opacity,
+                            &[],
+                        );
+                    } else {
+                        self.write_path_element(
+                            subpaths,
+                            Some(*item),
+                            true,
+                            has_fill,
+                            &run.fill,
+                            &run.stroke,
+                            run.stroke_width,
+                            run.opacity,
+                            &[],
+                        );
+                    }
+                }
             }
         }
-        write_opacity_attr(self.body, "fill-opacity", opacity);
-        if !stroke.is_none() {
-            write_opacity_attr(self.body, "stroke-opacity", opacity);
-        }
-        self.write_element_value();
-        let _ = self.body.write_str(" />\n");
     }
 
     fn draw_rect(&mut self, config: RectConfig) {
@@ -466,89 +641,21 @@ impl RenderBackend for SvgBackend<'_> {
             if points.is_empty() {
                 return;
             }
-            let _ = self.body.write_str(r#"<polygon points=""#);
-            for (index, (x, y)) in points.iter().enumerate() {
-                if index > 0 {
-                    self.body.push(' ');
-                }
-                write_num(self.body, *x);
-                self.body.push(',');
-                write_num(self.body, *y);
-            }
-            let _ = self.body.write_str(r#"" fill=""#);
-            write_color(self.body, &fill);
-            self.body.push('"');
-            if !stroke.is_none() {
-                let _ = self.body.write_str(r#" stroke=""#);
-                write_color(self.body, &stroke);
-                self.body.push('"');
-                if stroke_width != 1.0 {
-                    write_num_attr(self.body, "stroke-width", stroke_width);
-                }
-            }
-            if !fill.is_none() {
-                write_opacity_attr(self.body, "fill-opacity", opacity);
-            }
-            if !stroke.is_none() {
-                write_opacity_attr(self.body, "stroke-opacity", opacity);
-            }
-            write_dash_attr(self.body, &dash);
-            self.write_element_value();
-            let _ = self.body.write_str(" />\n");
+            self.write_polygon_element(points, None, &fill, &stroke, stroke_width, opacity, &dash);
             return;
         }
 
-        // 1. Write path data. Each subpath is an independent M...L...Z run;
-        //    even-odd filling turns an inner ring into a hole.
-        let _ = self.body.write_str(r#"<path d=""#);
-        for points in &subpaths {
-            if points.is_empty() {
-                continue;
-            }
-            for (index, (x, y)) in points.iter().enumerate() {
-                let _ = self.body.write_str(if index == 0 { "M " } else { " L " });
-                write_num(self.body, *x);
-                self.body.push(' ');
-                write_num(self.body, *y);
-            }
-            if closed {
-                let _ = self.body.write_str(" Z");
-            }
-        }
-        let _ = self.body.write_str("\"");
-
-        // 2. Fill attributes. Closed regions use even-odd so inner rings punch
-        //    holes regardless of their winding direction.
-        let _ = self.body.write_str(r#" fill=""#);
-        if has_fill {
-            write_color(self.body, &fill);
-            self.body.push('"');
-            write_opacity_attr(self.body, "fill-opacity", opacity);
-            let _ = self.body.write_str(r#" fill-rule="evenodd""#);
-        } else {
-            let _ = self.body.write_str("none\"");
-        }
-
-        // 3. Stroke attributes. A path with no stroke needs none of them: the
-        //    initial value of `stroke` is already `none`.
-        if !stroke.is_none() {
-            let _ = self.body.write_str(r#" stroke=""#);
-            write_color(self.body, &stroke);
-            self.body.push('"');
-            if stroke_width != 1.0 {
-                write_num_attr(self.body, "stroke-width", stroke_width);
-            }
-            write_opacity_attr(self.body, "stroke-opacity", opacity);
-            let _ = self
-                .body
-                .write_str(r#" stroke-linejoin="round" stroke-linecap="round""#);
-        }
-
-        // 4. Dash array attributes.
-        write_dash_attr(self.body, &dash);
-
-        self.write_element_value();
-        let _ = self.body.write_str(" />\n");
+        self.write_path_element(
+            &subpaths,
+            None,
+            closed,
+            has_fill,
+            &fill,
+            &stroke,
+            stroke_width,
+            opacity,
+            &dash,
+        );
     }
 
     fn draw_text(&mut self, config: TextConfig) -> Result<(), ChartonError> {
@@ -701,5 +808,113 @@ impl RenderBackend for SvgBackend<'_> {
             x, y, width, height, self.prefix, id
         );
         self.body.push('\n');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::layer::{CircleConfig, ShapeId, ShapePlacement};
+
+    fn backend(body: &mut String) -> SvgBackend<'_> {
+        SvgBackend::new(body, "test", true, A11y::default())
+    }
+
+    fn circle(x: Precision, y: Precision, radius: Precision) -> CircleConfig {
+        CircleConfig {
+            x,
+            y,
+            radius,
+            fill: SingleColor::literal("#123456"),
+            stroke: SingleColor::literal("#000000"),
+            stroke_width: 1.5,
+            opacity: 0.75,
+        }
+    }
+
+    /// A one-item circle run is the reference for the circle primitive: the
+    /// default `draw_circle` and an explicit run must write the same bytes.
+    #[test]
+    fn one_item_circle_run_matches_the_circle_primitive() {
+        let placed = circle(12.5, 7.25, 3.0);
+        let config = circle(12.5, 7.25, 3.0);
+
+        let mut primitive = String::new();
+        backend(&mut primitive).draw_circle(config);
+
+        let mut run = String::new();
+        {
+            let mut sink = backend(&mut run);
+            let items = [ShapePlacement {
+                x: placed.x,
+                y: placed.y,
+                scale: placed.radius,
+            }];
+            sink.draw_shape_run(&ShapeRun {
+                template: ShapeTemplate::Circle,
+                fill: placed.fill,
+                stroke: placed.stroke,
+                stroke_width: placed.stroke_width,
+                opacity: placed.opacity,
+                items: &items,
+            });
+        }
+
+        assert_eq!(primitive, run);
+    }
+
+    /// A one-item path run is the reference for the path arm: placing the
+    /// template by hand and drawing it as a path must write the same bytes as
+    /// the run.
+    #[test]
+    fn one_item_path_run_matches_the_equivalent_path() {
+        let template: Vec<Vec<(Precision, Precision)>> = vec![vec![
+            (0.0, -1.0),
+            (0.951_056_5, -0.309_017),
+            (0.587_785_3, 0.809_017),
+            (-0.587_785_3, 0.809_017),
+            (-0.951_056_5, -0.309_017),
+        ]];
+        let placement = ShapePlacement {
+            x: 40.0,
+            y: 25.0,
+            scale: 2.5,
+        };
+
+        let mut path = String::new();
+        backend(&mut path).draw_path(PathConfig {
+            subpaths: vec![
+                template[0]
+                    .iter()
+                    .map(|&(x, y)| placement.place(x, y))
+                    .collect(),
+            ],
+            fill: SingleColor::literal("#abcdef"),
+            stroke: SingleColor::literal("#111111"),
+            stroke_width: 0.5,
+            opacity: 0.5,
+            dash: vec![],
+            topology: PathTopology::Convex,
+        });
+
+        let mut run = String::new();
+        {
+            let mut sink = backend(&mut run);
+            let items = [placement];
+            sink.draw_shape_run(&ShapeRun {
+                template: ShapeTemplate::Path {
+                    subpaths: &template,
+                    topology: PathTopology::Convex,
+                    id: ShapeId::of(&template, PathTopology::Convex),
+                },
+                fill: SingleColor::literal("#abcdef"),
+                stroke: SingleColor::literal("#111111"),
+                stroke_width: 0.5,
+                opacity: 0.5,
+                items: &items,
+            });
+        }
+
+        assert_eq!(path, run);
     }
 }

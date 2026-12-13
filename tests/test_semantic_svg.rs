@@ -488,3 +488,43 @@ fn path_and_polygon_are_separate_marks() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
+
+/// A continuous colour value is not a series.
+///
+/// Every row has its own value, so "one scope per level" would put every point
+/// in its own `<g>`, named after a raw float — neither addressable as a series
+/// nor batchable. The mark must stay one scope in drawing order.
+#[test]
+fn a_continuous_colour_does_not_create_one_series_per_point() -> Result<(), Box<dyn Error>> {
+    let x: Vec<f64> = (0..8).map(|i| i as f64).collect();
+    let y: Vec<f64> = (0..8).map(|i| (i as f64 * 0.3).sin()).collect();
+    let value: Vec<f64> = (0..8).map(|i| i as f64 * 0.125).collect();
+
+    let svg = chart!(x, y, value)?
+        .mark_point()?
+        .encode((alt::x("x"), alt::y("y"), alt::color("value")))?
+        .to_svg()?;
+
+    // The legend legitimately names the field; the mark itself must stay one
+    // scope in drawing order instead of one scope per point.
+    assert_eq!(svg.matches(r#"class="charton-series""#).count(), 1);
+    Ok(())
+}
+
+/// A categorical colour still names each series, in first-appearance order.
+#[test]
+fn a_discrete_colour_still_names_each_series() -> Result<(), Box<dyn Error>> {
+    let x = vec![1.0, 2.0, 3.0, 4.0];
+    let y = vec![1.0, 2.0, 3.0, 4.0];
+    let series = vec!["a", "a", "b", "b"];
+
+    let svg = chart!(x, y, series)?
+        .mark_point()?
+        .encode((alt::x("x"), alt::y("y"), alt::color("series")))?
+        .to_svg()?;
+
+    assert_eq!(svg.matches(r#"class="charton-series""#).count(), 2);
+    assert!(svg.contains(r#"data-series="a""#));
+    assert!(svg.contains(r#"data-series="b""#));
+    Ok(())
+}

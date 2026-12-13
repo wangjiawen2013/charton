@@ -45,8 +45,8 @@
 use crate::Precision;
 use crate::coordinate::Rect;
 use crate::core::layer::{
-    CircleConfig, GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig,
-    RenderBackend, TextConfig,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend, ShapeRun,
+    ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::{Group, Role};
 use crate::core::utils::cell_width;
@@ -865,15 +865,18 @@ impl TerminalBackend {
     }
 
     /// Draw the outline of a circle whose fill is transparent.
-    fn draw_circle_outline(&mut self, config: &CircleConfig) {
-        let Some(rgb) = self.paint(&config.stroke, config.opacity) else {
+    fn circle_outline(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        r: f64,
+        stroke: SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+    ) {
+        let Some(rgb) = self.paint(&stroke, opacity) else {
             return;
         };
-        let (cx, cy, r) = (
-            f64::from(config.x),
-            f64::from(config.y),
-            f64::from(config.radius),
-        );
         let steps = ((2.0 * std::f64::consts::PI * r).max(8.0) * 2.0) as usize;
         let mut previous: Option<(f64, f64)> = None;
         for step in 0..=steps {
@@ -884,26 +887,37 @@ impl TerminalBackend {
                     previous,
                     point,
                     rgb,
-                    f64::from(config.stroke_width),
+                    f64::from(stroke_width),
                     &Dash::solid(),
                 );
             }
             previous = Some(point);
         }
     }
-}
-
-impl RenderBackend for TerminalBackend {
-    fn draw_circle(&mut self, config: CircleConfig) {
-        let Some(fill) = self.paint(&config.fill, config.opacity) else {
-            self.draw_circle_outline(&config);
+    /// Draws one circle into the character grid.
+    #[allow(clippy::too_many_arguments)]
+    fn circle(
+        &mut self,
+        x: Precision,
+        y: Precision,
+        radius: Precision,
+        fill: SingleColor,
+        stroke: SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+    ) {
+        let Some(rgb) = self.paint(&fill, opacity) else {
+            self.circle_outline(
+                f64::from(x),
+                f64::from(y),
+                f64::from(radius),
+                stroke,
+                stroke_width,
+                opacity,
+            );
             return;
         };
-        let (cx, cy, r) = (
-            f64::from(config.x),
-            f64::from(config.y),
-            f64::from(config.radius),
-        );
+        let (cx, cy, r) = (f64::from(x), f64::from(y), f64::from(radius));
         let by_start = self.to_dot_y(cy - r).max(0);
         let by_end = self.to_dot_y(cy + r).min(self.dot_height() - 1);
         let bx_start = self.to_dot_x(cx - r).max(0);
@@ -913,7 +927,52 @@ impl RenderBackend for TerminalBackend {
             for bx in bx_start..=bx_end {
                 let px = (bx as f64 + 0.5) * self.width / self.dot_width() as f64;
                 if (px - cx).powi(2) + (py - cy).powi(2) <= r * r {
-                    self.set_dot(bx, by, fill);
+                    self.set_dot(bx, by, rgb);
+                }
+            }
+        }
+    }
+}
+
+impl RenderBackend for TerminalBackend {
+    fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+        if run.items.is_empty() {
+            return;
+        }
+        match run.template {
+            ShapeTemplate::Circle => {
+                for item in run.items {
+                    self.circle(
+                        item.x,
+                        item.y,
+                        item.scale,
+                        run.fill,
+                        run.stroke,
+                        run.stroke_width,
+                        run.opacity,
+                    );
+                }
+            }
+            ShapeTemplate::Path {
+                subpaths, topology, ..
+            } => {
+                // The terminal draws into a character grid, where the per-cell
+                // work dwarfs one small Vec per copy; the shared implementation
+                // of `draw_path` is worth more here than an allocation.
+                for item in run.items {
+                    let placed = subpaths
+                        .iter()
+                        .map(|points| points.iter().map(|&(x, y)| item.place(x, y)).collect())
+                        .collect();
+                    self.draw_path(PathConfig {
+                        subpaths: placed,
+                        fill: run.fill,
+                        stroke: run.stroke,
+                        stroke_width: run.stroke_width,
+                        opacity: run.opacity,
+                        dash: Vec::new(),
+                        topology,
+                    });
                 }
             }
         }
@@ -1265,6 +1324,7 @@ fn display_width(text: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::layer::CircleConfig;
 
     /// A 40×12 grid over a 400×240 canvas: ten pixels per column, twenty per
     /// row, so `x = col * 10` and `y = row * 20` land on cell boundaries.

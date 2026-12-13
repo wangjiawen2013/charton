@@ -1,7 +1,8 @@
 use crate::Precision;
 use crate::core::font::{FontRequest, line_metrics, run_width, shape};
 use crate::core::layer::{
-    CircleConfig, GradientRectConfig, LineConfig, PathConfig, RectConfig, RenderBackend, TextConfig,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend,
+    ShapePlacement, ShapeRun, ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::{Group, Structure};
 use crate::error::ChartonError;
@@ -140,23 +141,45 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
     }
 
     /// Builds one path from several independent subpaths.
-    fn path_from_subpaths(subpaths: &[Vec<(Precision, Precision)>], close: bool) -> Option<Path> {
+    ///
+    /// `placement` turns the subpaths into a *template* copy: every vertex is
+    /// scaled and moved. `None` uses the vertices as they are.
+    fn path_from_subpaths(
+        subpaths: &[Vec<(Precision, Precision)>],
+        close: bool,
+        placement: Option<ShapePlacement>,
+    ) -> Option<Path> {
         let mut builder = PathBuilder::new();
         let mut has_points = false;
         for points in subpaths {
-            let Some(&(x, y)) = points.first() else {
+            if points.is_empty() {
                 continue;
-            };
-            has_points = true;
-            builder.move_to(x, y);
-            for &(x, y) in &points[1..] {
-                builder.line_to(x, y);
             }
+            has_points = true;
+            Self::append_ring(&mut builder, points, placement)?;
             if close {
                 builder.close();
             }
         }
         has_points.then(|| builder.finish()).flatten()
+    }
+
+    /// Appends one ring to a builder, placing a template copy when asked.
+    fn append_ring(
+        builder: &mut PathBuilder,
+        points: &[(Precision, Precision)],
+        placement: Option<ShapePlacement>,
+    ) -> Option<()> {
+        let (first_x, first_y) = *points.first()?;
+        let (x, y) = placement.map_or((first_x, first_y), |placement| {
+            placement.place(first_x, first_y)
+        });
+        builder.move_to(x, y);
+        for &(x, y) in &points[1..] {
+            let (x, y) = placement.map_or((x, y), |placement| placement.place(x, y));
+            builder.line_to(x, y);
+        }
+        Some(())
     }
 
     /// Builds a stroke, or `None` when the color is "none" or the width is zero.
@@ -223,21 +246,76 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
         builder.finish()
     }
 
+    /// Whether a run may be drawn as one compound path.
+    ///
+    /// A compound path is one paint operation, so it can only stand in for the
+    /// per-copy draws when painting the copies once equals painting them one by
+    /// one: an opaque, unstroked fill, and a template whose rings are all part
+    /// of one outline.
+    fn can_merge(run: &ShapeRun<'_>) -> bool {
+        if run.items.len() < 2 || !run.stroke.is_none() || run.fill.is_none() {
+            return false;
+        }
+        if run.opacity < 1.0 || run.fill.rgba()[3] < 1.0 {
+            return false;
+        }
+        match run.template {
+            ShapeTemplate::Circle => true,
+            // `Convex` promises one simple ring. A `Complex` ring may
+            // self-intersect, where the parity rule and the non-zero rule
+            // disagree, so it keeps the per-copy draw that uses even-odd.
+            ShapeTemplate::Path {
+                subpaths, topology, ..
+            } => subpaths.len() == 1 && matches!(topology, PathTopology::Convex),
+        }
+    }
+
+    /// Appends every copy in a run to one path.
+    ///
+    /// The pieces stay separate contours of a single path, so the non-zero rule
+    /// fills each copy and lets their union fill once — which is what the
+    /// per-copy draws would look like for an opaque colour.
+    fn compound_path(run: &ShapeRun<'_>) -> Option<Path> {
+        let mut builder = PathBuilder::new();
+        match run.template {
+            ShapeTemplate::Circle => {
+                for item in run.items {
+                    Self::append_circle(&mut builder, item.x, item.y, item.scale)?;
+                }
+            }
+            ShapeTemplate::Path { subpaths, .. } => {
+                for item in run.items {
+                    for points in subpaths {
+                        Self::append_ring(&mut builder, points, Some(*item))?;
+                        builder.close();
+                    }
+                }
+            }
+        }
+        builder.finish()
+    }
+
     /// Builds a circle from four cubic curves, which is how most vector
     /// formats approximate one.
     fn circle_path(cx: f32, cy: f32, radius: f32) -> Option<Path> {
+        let mut builder = PathBuilder::new();
+        Self::append_circle(&mut builder, cx, cy, radius)?;
+        builder.finish()
+    }
+
+    /// Appends one circle to a builder as four cubic curves.
+    fn append_circle(builder: &mut PathBuilder, cx: f32, cy: f32, radius: f32) -> Option<()> {
         if radius <= 0.0 {
             return None;
         }
         let k = KAPPA * radius;
-        let mut builder = PathBuilder::new();
         builder.move_to(cx + radius, cy);
         builder.cubic_to(cx + radius, cy + k, cx + k, cy + radius, cx, cy + radius);
         builder.cubic_to(cx - k, cy + radius, cx - radius, cy + k, cx - radius, cy);
         builder.cubic_to(cx - radius, cy - k, cx - k, cy - radius, cx, cy - radius);
         builder.cubic_to(cx + k, cy - radius, cx + radius, cy - k, cx + radius, cy);
         builder.close();
-        builder.finish()
+        Some(())
     }
 
     /// Returns the resolved font chain for a family and face request, resolving
@@ -336,22 +414,86 @@ impl RenderBackend for PdfBackend<'_, '_> {
         }
     }
 
-    fn draw_circle(&mut self, config: CircleConfig) {
-        let fill = Self::fill(&config.fill, config.opacity);
-        let stroke = Self::stroke(
-            &config.stroke,
-            config.stroke_width,
-            config.opacity,
-            LineCap::Butt,
-            LineJoin::Miter,
-            &[],
-        );
-        if fill.is_none() && stroke.is_none() {
+    fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+        if run.items.is_empty() {
             return;
         }
-        self.set_paint(fill, stroke);
-        if let Some(path) = Self::circle_path(config.x, config.y, config.radius) {
+        let has_fill = !run.fill.is_none();
+        if !has_fill && run.stroke.is_none() {
+            return;
+        }
+
+        // A run can be one path instead of one draw per copy. That is only the
+        // same picture when the copies cannot overlap in a way that matters:
+        // an opaque fill stacks identically whether it is painted once or a
+        // hundred times, while a translucent one gets darker where copies
+        // overlap. A template with several rings is left alone too — filling
+        // it once would need one rule for rings that are meant as holes and
+        // another for the copies.
+        if Self::can_merge(run)
+            && let Some(path) = Self::compound_path(run)
+        {
+            self.set_paint(
+                Self::fill_with_rule(&run.fill, run.opacity, FillRule::NonZero),
+                None,
+            );
             self.surface.draw_path(&path);
+            return;
+        }
+
+        match run.template {
+            // Circles keep the cubic-arc spelling every vector format uses;
+            // the placement's scale is the radius.
+            ShapeTemplate::Circle => {
+                let fill = Self::fill(&run.fill, run.opacity);
+                let stroke = Self::stroke(
+                    &run.stroke,
+                    run.stroke_width,
+                    run.opacity,
+                    LineCap::Butt,
+                    LineJoin::Miter,
+                    &[],
+                );
+                if fill.is_none() && stroke.is_none() {
+                    return;
+                }
+                self.set_paint(fill, stroke);
+                for item in run.items {
+                    if let Some(path) = Self::circle_path(item.x, item.y, item.scale) {
+                        self.surface.draw_path(&path);
+                    }
+                }
+            }
+            ShapeTemplate::Path {
+                subpaths, topology, ..
+            } => {
+                // A convex template is a single ring, so the non-zero rule and
+                // the even-odd rule agree; a `Complex` template may hold rings
+                // that are meant as holes, so it keeps even-odd.
+                let fill = Self::fill_with_rule(
+                    &run.fill,
+                    run.opacity,
+                    if matches!(topology, PathTopology::Complex) {
+                        FillRule::EvenOdd
+                    } else {
+                        FillRule::NonZero
+                    },
+                );
+                let stroke = Self::stroke(
+                    &run.stroke,
+                    run.stroke_width,
+                    run.opacity,
+                    LineCap::Round,
+                    LineJoin::Round,
+                    &[],
+                );
+                self.set_paint(fill, stroke);
+                for item in run.items {
+                    if let Some(path) = Self::path_from_subpaths(subpaths, true, Some(*item)) {
+                        self.surface.draw_path(&path);
+                    }
+                }
+            }
         }
     }
 
@@ -418,7 +560,7 @@ impl RenderBackend for PdfBackend<'_, '_> {
         );
 
         self.set_paint(fill, stroke);
-        if let Some(path) = Self::path_from_subpaths(&config.subpaths, closed) {
+        if let Some(path) = Self::path_from_subpaths(&config.subpaths, closed, None) {
             self.surface.draw_path(&path);
         }
     }
@@ -599,5 +741,118 @@ impl RenderBackend for PdfBackend<'_, '_> {
             None,
         );
         self.surface.draw_path(&path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::layer::ShapeId;
+
+    fn run<'a>(
+        subpaths: &'a [Vec<(Precision, Precision)>],
+        topology: PathTopology,
+        items: &'a [ShapePlacement],
+        fill: SingleColor,
+        stroke: SingleColor,
+        opacity: Precision,
+    ) -> ShapeRun<'a> {
+        ShapeRun {
+            template: ShapeTemplate::Path {
+                subpaths,
+                topology,
+                id: ShapeId::of(subpaths, topology),
+            },
+            fill,
+            stroke,
+            stroke_width: 1.0,
+            opacity,
+            items,
+        }
+    }
+
+    /// Merging is only the same picture when painting the copies once equals
+    /// painting them one by one.
+    #[test]
+    fn only_an_opaque_unstroked_simple_ring_is_merged() {
+        let ring = vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]];
+        let items = [
+            ShapePlacement {
+                x: 0.0,
+                y: 0.0,
+                scale: 1.0,
+            },
+            ShapePlacement {
+                x: 2.0,
+                y: 0.0,
+                scale: 1.0,
+            },
+        ];
+        let black = SingleColor::literal("#000000");
+        let none = SingleColor::none();
+
+        assert!(PdfBackend::can_merge(&run(
+            &ring,
+            PathTopology::Convex,
+            &items,
+            black,
+            none,
+            1.0
+        )));
+        assert!(PdfBackend::can_merge(&ShapeRun {
+            template: ShapeTemplate::Circle,
+            fill: black,
+            stroke: none,
+            stroke_width: 0.0,
+            opacity: 1.0,
+            items: &items,
+        }));
+
+        assert!(
+            !PdfBackend::can_merge(&run(&ring, PathTopology::Convex, &items, black, none, 0.5)),
+            "translucent copies darken where they overlap"
+        );
+        assert!(
+            !PdfBackend::can_merge(&run(
+                &ring,
+                PathTopology::Convex,
+                &items,
+                SingleColor::from_rgba(0.0, 0.0, 0.0, 0.5),
+                none,
+                1.0
+            )),
+            "a translucent fill has the same problem"
+        );
+        assert!(
+            !PdfBackend::can_merge(&run(&ring, PathTopology::Convex, &items, black, black, 1.0)),
+            "a stroke is painted per copy"
+        );
+        assert!(
+            !PdfBackend::can_merge(&run(&ring, PathTopology::Complex, &items, black, none, 1.0)),
+            "a self-intersecting ring fills differently under non-zero"
+        );
+        let two_rings = [ring[0].clone(), ring[0].clone()];
+        assert!(
+            !PdfBackend::can_merge(&run(
+                &two_rings,
+                PathTopology::Convex,
+                &items,
+                black,
+                none,
+                1.0
+            )),
+            "a ring inside a ring is a hole"
+        );
+        assert!(
+            !PdfBackend::can_merge(&run(
+                &ring,
+                PathTopology::Convex,
+                &items[..1],
+                black,
+                none,
+                1.0
+            )),
+            "one copy is one draw either way"
+        );
     }
 }

@@ -7,8 +7,8 @@
 
 use crate::Precision;
 use crate::core::layer::{
-    CircleConfig, GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig,
-    RenderBackend, TextConfig,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend, ShapeRun,
+    ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::Group;
 use crate::error::ChartonError;
@@ -1427,28 +1427,56 @@ impl RenderBackend for WgpuBackend {
         self.current_scissor = self.scissor_stack.pop().flatten();
     }
 
-    fn draw_circle(&mut self, config: CircleConfig) {
-        let fill = config.fill.rgba();
-        let stroke = config.stroke.rgba();
-
-        let point = GpuPoint {
-            x: config.x,
-            y: config.y,
-            fill_r: fill[0],
-            fill_g: fill[1],
-            fill_b: fill[2],
-            fill_a: fill[3] * config.opacity,
-            stroke_r: stroke[0],
-            stroke_g: stroke[1],
-            stroke_b: stroke[2],
-            stroke_a: stroke[3],
-            radius: config.radius,
-            stroke_width: config.stroke_width,
-        };
-
-        self.pending_circles.push(point);
-        self.current_circle_count += 1;
-        self.push_batch(BatchType::Circle, 1);
+    fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+        match run.template {
+            // One instance per copy; `push_batch` coalesces neighbouring runs
+            // of the same kind, so a scatter still reaches the GPU as one draw.
+            ShapeTemplate::Circle => {
+                for item in run.items {
+                    let fill = run.fill.rgba();
+                    let stroke = run.stroke.rgba();
+                    self.pending_circles.push(GpuPoint {
+                        x: item.x,
+                        y: item.y,
+                        fill_r: fill[0],
+                        fill_g: fill[1],
+                        fill_b: fill[2],
+                        fill_a: fill[3] * run.opacity,
+                        stroke_r: stroke[0],
+                        stroke_g: stroke[1],
+                        stroke_b: stroke[2],
+                        stroke_a: stroke[3],
+                        radius: item.scale,
+                        stroke_width: run.stroke_width,
+                    });
+                    self.current_circle_count += 1;
+                    self.push_batch(BatchType::Circle, 1);
+                }
+            }
+            ShapeTemplate::Path {
+                subpaths, topology, ..
+            } => {
+                // Each copy becomes one instanced polygon. The GPU path is
+                // bound by the buffer upload, not by these small per-copy
+                // vectors, so it reuses the ordinary `draw_path` instead of
+                // growing a second path builder.
+                for item in run.items {
+                    let placed = subpaths
+                        .iter()
+                        .map(|points| points.iter().map(|&(x, y)| item.place(x, y)).collect())
+                        .collect();
+                    self.draw_path(PathConfig {
+                        subpaths: placed,
+                        fill: run.fill,
+                        stroke: run.stroke,
+                        stroke_width: run.stroke_width,
+                        opacity: run.opacity,
+                        dash: Vec::new(),
+                        topology,
+                    });
+                }
+            }
+        }
     }
 
     fn draw_rect(&mut self, config: RectConfig) {

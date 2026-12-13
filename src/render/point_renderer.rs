@@ -1,17 +1,17 @@
 use crate::Precision;
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
+use crate::core::aesthetics::{AestheticMapping, GlobalAesthetics};
 use crate::core::context::PanelContext;
-use crate::core::layer::{
-    CircleConfig, MarkRenderer, PathConfig, PathTopology, PointElementConfig, RectConfig,
-    RenderBackend,
-};
+use crate::core::layer::{MarkRenderer, PathTopology, RectConfig, RenderBackend};
 use crate::core::semantic::{Group, Role};
 use crate::error::ChartonError;
 use crate::mark::point::{MarkPoint, PointLayout, QuasirandomMethod};
 use crate::position::Position;
+use crate::render::run_emitter::{RunEmitter, ShapeStyle};
 use crate::scale::Scale;
 use crate::stats::kde::{BandwidthType, density_profile};
+use crate::visual::color::SingleColor;
 use crate::visual::shape::PointShape;
 
 /// The lane adjustment for a grouped point.
@@ -107,146 +107,125 @@ impl MarkRenderer for Chart<MarkPoint> {
             Some(s.scale_type().normalize_column(s, col))
         });
 
-        // --- STEP 3: LAYOUT EXECUTION ---
-        // Note: We now return a tuple of (row_index, PointElementConfig) to retain
-        // the mapping between the calculated geometry and its original row in the dataset.
-        let render_configs: Vec<(usize, PointElementConfig)> = match mark_config.layout {
+        // --- STEP 3: LAYOUT ---
+        // Every layout writes one row-indexed placement table: device-pixel
+        // `(x, y)`, with a NaN pair for a row that has no position (a missing
+        // value). That table is the only per-row intermediate: the old code
+        // materialised a full config per point and then copied it into a second
+        // table keyed by row.
+        let mut placed = vec![(f64::NAN, f64::NAN); row_count];
+        match mark_config.layout {
             PointLayout::Beeswarm => {
                 // BEESWARM: Stateful collision resolution
-                self.resolve_beeswarm_layout(
+                self.place_beeswarm(
                     row_count,
                     &x_norms,
                     &y_norms,
-                    &color_norms,
                     &size_norms,
-                    &shape_norms,
                     sub_idx_col,
                     groups_count_col,
                     unit_step_norm,
                     context,
                     mark_config,
                     categorical_x,
-                )
+                    &mut placed,
+                );
             }
             PointLayout::Quasirandom => {
                 // QUASIRANDOM: Density aware spread in data space
-                self.resolve_quasirandom_layout(
+                self.place_quasirandom(
                     row_count,
                     &x_norms,
                     &y_norms,
-                    &color_norms,
-                    &size_norms,
-                    &shape_norms,
                     sub_idx_col,
                     groups_count_col,
                     unit_step_norm,
                     context,
                     mark_config,
                     categorical_x,
-                )
+                    &mut placed,
+                );
             }
             _ => {
                 // STANDARD / JITTER
-                (0..row_count)
-                    .filter_map(|i| {
-                        let x_n = x_norms[i]?;
-                        let y_n = y_norms[i]?;
+                for i in 0..row_count {
+                    let (Some(x_n), Some(y_n)) = (x_norms[i], y_norms[i]) else {
+                        continue;
+                    };
 
-                        let mut x_final_n = x_n;
-                        let mut lane_width_norm = 0.0;
+                    let mut x_final_n = x_n;
+                    let mut lane_width_norm = 0.0;
 
-                        // Apply BoxPlot-style Dodge Logic to calculate categorical center
-                        if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
-                            let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
-                            let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
+                    // Apply BoxPlot-style Dodge Logic to calculate categorical center
+                    if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
+                        let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
+                        let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
 
-                            let position = lane_position(mark_config, categorical_x);
-                            let box_width_data = position.item_width(
-                                total_groups,
-                                mark_config.span,
-                                mark_config.width,
-                            );
-                            let box_width_norm = box_width_data * unit_step_norm;
+                        let position = lane_position(mark_config, categorical_x);
+                        let box_width_data =
+                            position.item_width(total_groups, mark_config.span, mark_config.width);
+                        let box_width_norm = box_width_data * unit_step_norm;
 
-                            x_final_n += position.offset(sub_idx, total_groups, box_width_data)
-                                * unit_step_norm;
-                            lane_width_norm = box_width_norm;
+                        x_final_n +=
+                            position.offset(sub_idx, total_groups, box_width_data) * unit_step_norm;
+                        lane_width_norm = box_width_norm;
+                    }
+
+                    // Project logic coordinates to screen pixels
+                    let (mut px, mut py) = context.coord.transform(x_final_n, y_n, &context.panel);
+
+                    // Pixel-based Jitter: Offset applied to categorical dimension
+                    if matches!(mark_config.layout, PointLayout::Jitter) {
+                        let seed = (i as u64).wrapping_mul(1103515245).wrapping_add(12345);
+                        let noise = ((seed & 0x7FFFFFFF) as f64 / 2147483647.0) - 0.5;
+
+                        // Adjust horizontal (px) or vertical (py) based on orientation
+                        if is_flipped {
+                            let lane_px_limit = lane_width_norm * context.panel.height;
+                            py += noise * lane_px_limit;
+                        } else {
+                            let lane_px_limit = lane_width_norm * context.panel.width;
+                            px += noise * lane_px_limit;
                         }
+                    }
 
-                        // Project logic coordinates to screen pixels
-                        let (mut px, mut py) =
-                            context.coord.transform(x_final_n, y_n, &context.panel);
-
-                        // Pixel-based Jitter: Offset applied to categorical dimension
-                        if matches!(mark_config.layout, PointLayout::Jitter) {
-                            let seed = (i as u64).wrapping_mul(1103515245).wrapping_add(12345);
-                            let noise = ((seed & 0x7FFFFFFF) as f64 / 2147483647.0) - 0.5;
-
-                            // Adjust horizontal (px) or vertical (py) based on orientation
-                            if is_flipped {
-                                let lane_px_limit = lane_width_norm * context.panel.height;
-                                py += noise * lane_px_limit;
-                            } else {
-                                let lane_px_limit = lane_width_norm * context.panel.width;
-                                px += noise * lane_px_limit;
-                            }
-                        }
-
-                        // Return the original row index 'i' alongside the config
-                        Some((
-                            i,
-                            self.build_element_config(
-                                i,
-                                px,
-                                py,
-                                &color_norms,
-                                &size_norms,
-                                &shape_norms,
-                                context,
-                                mark_config,
-                            ),
-                        ))
-                    })
-                    .collect()
-            }
-        };
-
-        // --- STEP 4: GROUPING & EMISSION ---
-        // Determine the field to group by for deterministic Z-indexing and WGPU batching.
-        // We prioritize Color, then Shape. If neither is mapped, group_by(None) will
-        // put all points in a single, massive continuous batch.
-        let group_field = context
-            .spec
-            .aesthetics
-            .color
-            .as_ref()
-            .map(|c| &c.field)
-            .or_else(|| context.spec.aesthetics.shape.as_ref().map(|s| &s.field));
-
-        // group_by guarantees "First Appearance" order.
-        let grouped_indices = df_source.group_by(group_field.map(|s| s.as_str()));
-
-        // Create a fast lookup table to map row indices to their computed rendering configs.
-        // We use repeat_with to avoid requiring the Clone trait on PointElementConfig.
-        let mut config_lookup: Vec<Option<PointElementConfig>> =
-            std::iter::repeat_with(|| None).take(row_count).collect();
-
-        for (i, config) in render_configs {
-            config_lookup[i] = Some(config);
-        }
-
-        // Emit draw calls sequentially by group.
-        // This ensures identical shapes/colors are drawn contiguously, massively reducing
-        // pipeline state changes (Draw Calls) in the WGPU backend via interleaved batching.
-        for (group_key, row_indices) in grouped_indices.groups {
-            // One scope per series (colour or shape group).
-            backend.begin_group(&Group::new(Role::Series).series_opt(group_key.as_deref()));
-            for &idx in &row_indices {
-                // take() moves the value out, leaving None, which is perfectly safe and fast.
-                if let Some(config) = config_lookup[idx].take() {
-                    self.emit_draw_call(backend, config);
+                    placed[i] = (px, py);
                 }
             }
+        }
+
+        // --- STEP 4: EMISSION ---
+        // Only a *discrete* aesthetic names a series: each level is one scope,
+        // drawn in first-appearance order. A continuous colour or shape scale
+        // gives every row its own value, and "one group per value" is not a
+        // series at all — it used to allocate a Vec, a String and an SVG `<g>`
+        // per point, and to stop any backend from batching the marks.
+        let grouped = df_source.group_by(series_field(context.spec.aesthetics));
+
+        let mut emitter = RunEmitter::new();
+        for (group_key, row_indices) in grouped.groups {
+            backend.begin_group(&Group::new(Role::Series).series_opt(group_key.as_deref()));
+            for &idx in &row_indices {
+                let (px, py) = placed[idx];
+                if !px.is_finite() {
+                    continue;
+                }
+                self.emit_point(
+                    backend,
+                    &mut emitter,
+                    context,
+                    mark_config,
+                    idx,
+                    px,
+                    py,
+                    &color_norms,
+                    &size_norms,
+                    &shape_norms,
+                );
+            }
+            // A group boundary is a run boundary: the next group may change the
+            // paint, and a backend must never see two scopes in one run.
+            emitter.flush(backend);
             backend.end_group();
         }
 
@@ -281,22 +260,20 @@ impl Chart<MarkPoint> {
     /// use the same size the markers are drawn with.
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::type_complexity)]
-    fn resolve_beeswarm_layout(
+    fn place_beeswarm(
         &self,
         row_count: usize,
         x_norms: &[Option<f64>],
         y_norms: &[Option<f64>],
-        color_norms: &Option<Vec<Option<f64>>>,
         size_norms: &Option<Vec<Option<f64>>>,
-        shape_norms: &Option<Vec<Option<f64>>>,
         sub_idx_col: Option<&crate::core::data::ColumnVector>,
         groups_count_col: Option<&crate::core::data::ColumnVector>,
         unit_step_norm: f64,
         context: &PanelContext,
         mark_config: &MarkPoint,
         categorical_x: bool,
-    ) -> Vec<(usize, PointElementConfig)> {
-        let mut configs = Vec::with_capacity(row_count);
+        placed: &mut [(f64, f64)],
+    ) {
         let mut occupancy: std::collections::HashMap<(usize, usize), Vec<(f64, f64, f64)>> =
             std::collections::HashMap::new();
 
@@ -444,22 +421,8 @@ impl Chart<MarkPoint> {
             };
 
             siblings.push((final_px, final_py, size));
-
-            configs.push((
-                i,
-                self.build_element_config(
-                    i,
-                    final_px,
-                    final_py,
-                    color_norms,
-                    size_norms,
-                    shape_norms,
-                    context,
-                    mark_config,
-                ),
-            ));
+            placed[i] = (final_px, final_py);
         }
-        configs
     }
 
     /// Spreads the points of a point mark into a density aware cloud.
@@ -480,21 +443,19 @@ impl Chart<MarkPoint> {
     /// not depend on the size of the output canvas.
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::type_complexity)]
-    fn resolve_quasirandom_layout(
+    fn place_quasirandom(
         &self,
         row_count: usize,
         x_norms: &[Option<f64>],
         y_norms: &[Option<f64>],
-        color_norms: &Option<Vec<Option<f64>>>,
-        size_norms: &Option<Vec<Option<f64>>>,
-        shape_norms: &Option<Vec<Option<f64>>>,
         sub_idx_col: Option<&crate::core::data::ColumnVector>,
         groups_count_col: Option<&crate::core::data::ColumnVector>,
         unit_step_norm: f64,
         context: &PanelContext,
         mark_config: &MarkPoint,
         categorical_x: bool,
-    ) -> Vec<(usize, PointElementConfig)> {
+        placed: &mut [(f64, f64)],
+    ) {
         // Group the points into lanes. Each lane gets its own density estimate
         // so that one group cannot flatten the shape of another.
         let mut lanes: std::collections::HashMap<(usize, usize), Vec<usize>> =
@@ -510,8 +471,6 @@ impl Chart<MarkPoint> {
             let category = (x_norms[i].unwrap_or(0.0) * 1000.0) as usize;
             lanes.entry((category, lane_id)).or_default().push(i);
         }
-
-        let mut configs = Vec::with_capacity(row_count);
 
         for members in lanes.into_values() {
             // Density at every value in the lane, scaled so the busiest value
@@ -564,23 +523,9 @@ impl Chart<MarkPoint> {
                         .coord
                         .transform(lane_center_n + offset_n, y_n, &context.panel);
 
-                configs.push((
-                    i,
-                    self.build_element_config(
-                        i,
-                        px,
-                        py,
-                        color_norms,
-                        size_norms,
-                        shape_norms,
-                        context,
-                        mark_config,
-                    ),
-                ));
+                placed[i] = (px, py);
             }
         }
-
-        configs
     }
 
     /// Returns the center and the usable width of the lane that holds a point.
@@ -642,43 +587,6 @@ impl Chart<MarkPoint> {
             })
             .sum()
     }
-
-    /// Helper to build the visual configuration for a single point element.
-    #[allow(clippy::too_many_arguments)]
-    fn build_element_config(
-        &self,
-        i: usize,
-        x: f64,
-        y: f64,
-        color_norms: &Option<Vec<Option<f64>>>,
-        size_norms: &Option<Vec<Option<f64>>>,
-        shape_norms: &Option<Vec<Option<f64>>>,
-        context: &PanelContext,
-        mark_config: &MarkPoint,
-    ) -> PointElementConfig {
-        PointElementConfig {
-            x,
-            y,
-            fill: crate::render::resolve_color(
-                color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
-                context,
-                &mark_config.color,
-            ),
-            size: self.resolve_size_from_value(
-                size_norms.as_ref().and_then(|n| n[i]),
-                context,
-                mark_config.size,
-            ),
-            shape: self.resolve_shape_from_value(
-                shape_norms.as_ref().and_then(|n| n[i]),
-                context,
-                mark_config.shape,
-            ),
-            stroke: mark_config.stroke,
-            stroke_width: mark_config.stroke_width,
-            opacity: mark_config.opacity,
-        }
-    }
 }
 
 // ============================================================================
@@ -725,139 +633,191 @@ impl Chart<MarkPoint> {
         }
     }
 
-    /// Dispatches the appropriate backend draw call for the given PointShape.
-    fn emit_draw_call(&self, backend: &mut dyn RenderBackend, config: PointElementConfig) {
-        let PointElementConfig {
-            x,
-            y,
-            shape,
-            size,
-            fill,
-            stroke,
-            stroke_width,
-            opacity,
-        } = config;
+    /// Resolves one row's paint and geometry, then hands the copy to the run
+    /// emitter.
+    ///
+    /// This is the only place a point becomes a drawing instruction: there is
+    /// no per-point config type and no second table keyed by row. A circle or a
+    /// square keeps its native primitive (SVG/PDF draw arcs and rectangles
+    /// natively, and the rasteriser fills a rectangle without a path); every
+    /// other shape is one template plus a placement, which is what lets a
+    /// backend batch the whole run.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_point(
+        &self,
+        backend: &mut dyn RenderBackend,
+        emitter: &mut RunEmitter,
+        context: &PanelContext,
+        mark_config: &MarkPoint,
+        i: usize,
+        x: f64,
+        y: f64,
+        color_norms: &Option<Vec<Option<f64>>>,
+        size_norms: &Option<Vec<Option<f64>>>,
+        shape_norms: &Option<Vec<Option<f64>>>,
+    ) {
+        let fill = crate::render::resolve_color(
+            color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
+            context,
+            &mark_config.color,
+        );
+        let size = self.resolve_size_from_value(
+            size_norms.as_ref().and_then(|n| n[i]),
+            context,
+            mark_config.size,
+        );
+        let shape = self.resolve_shape_from_value(
+            shape_norms.as_ref().and_then(|n| n[i]),
+            context,
+            mark_config.shape,
+        );
+        let (x, y) = (x as Precision, y as Precision);
 
         match shape {
-            PointShape::Circle => {
-                backend.draw_circle(CircleConfig {
-                    x: x as Precision,
-                    y: y as Precision,
-                    radius: size as Precision,
-                    fill,
-                    stroke,
-                    stroke_width: stroke_width as Precision,
-                    opacity: opacity as Precision,
-                });
-            }
+            PointShape::Circle => emitter.circle(
+                backend,
+                style_of(mark_config, fill),
+                x,
+                y,
+                size as Precision,
+            ),
             PointShape::Square => {
-                // Scale factor = sqrt(pi / 4) ≈ 0.886 to equalize square area with baseline circle
-                let adj_size = size * 0.88623;
+                // A square marker stays an axis-aligned rectangle: every output
+                // format has a rectangle primitive, the vector formats spell it
+                // more compactly than a four-point polygon, and a rasteriser
+                // can fill a rectangle without a path at all.
+                //
+                // The half-extent equalises the square's area with the baseline
+                // circle of the same `size`, so switching shape keeps the ink.
+                let half = (size * SQUARE_HALF_EXTENT) as Precision;
+                // A run holds copies of one template, so anything else ends it
+                // first — which is what keeps z-order exactly the row order.
+                emitter.flush(backend);
                 backend.draw_rect(RectConfig {
-                    x: (x - adj_size) as Precision,
-                    y: (y - adj_size) as Precision,
-                    width: (adj_size * 2.0) as Precision,
-                    height: (adj_size * 2.0) as Precision,
+                    x: x - half,
+                    y: y - half,
+                    width: half * 2.0,
+                    height: half * 2.0,
                     fill,
-                    stroke,
-                    stroke_width: stroke_width as Precision,
-                    opacity: opacity as Precision,
+                    stroke: mark_config.stroke,
+                    stroke_width: mark_config.stroke_width as Precision,
+                    opacity: mark_config.opacity as Precision,
                 });
             }
             _ => {
-                // scale_adj is calculated to equalize the physical pixel area of each shape
-                // against a baseline Circle of the same size (radius).
-                let (sides, rotation, scale_adj) = match shape {
-                    // Diamond (Square rotated 45 deg): Area = 2 * r^2. Circle Area = pi * r^2.
-                    // Scale factor = sqrt(pi / 2) ≈ 1.253
-                    PointShape::Diamond => (4, 0.0, 1.253),
-
-                    // Equilateral Triangle: Area = (3 * sqrt(3) / 4) * r^2 ≈ 1.299 * r^2.
-                    // Scale factor = sqrt(pi / 1.299) ≈ 1.555
-                    PointShape::Triangle => (3, -std::f64::consts::FRAC_PI_2, 1.555),
-
-                    // Regular Pentagon: Area ≈ 2.377 * r^2.
-                    // Scale factor = sqrt(pi / 2.377) ≈ 1.150
-                    PointShape::Pentagon => (5, -std::f64::consts::FRAC_PI_2, 1.150),
-
-                    // Regular Hexagon: Area = (3 * sqrt(3) / 2) * r^2 ≈ 2.598 * r^2.
-                    // Scale factor = sqrt(pi / 2.598) ≈ 1.099
-                    PointShape::Hexagon => (6, 0.0, 1.099),
-
-                    // Regular Octagon: Area = 2 * sqrt(2) * r^2 ≈ 2.828 * r^2.
-                    // Scale factor = sqrt(pi / 2.828) ≈ 1.054
-                    PointShape::Octagon => (8, std::f64::consts::FRAC_PI_8, 1.054),
-
-                    _ => (0, 0.0, 0.0),
-                };
-
-                let points = if shape == PointShape::Star {
-                    // For Star, we adjust the outer radius to roughly match circle area
-                    // A 5-point star with inner_r = 0.382 * outer_r needs ~1.6 scale to match circle area
-                    self.calculate_star(x, y, size * 1.6, size * 0.6, 5)
-                } else {
-                    self.calculate_polygon(x, y, size * scale_adj, sides, rotation)
-                };
-
-                // Star is concave; everything else routed here is a regular
-                // convex polygon. The topology hint keeps the convex shapes on
-                // the fast path while sending the star through even-odd fill.
-                let topology = if shape == PointShape::Star {
-                    PathTopology::Complex
-                } else {
-                    PathTopology::Convex
-                };
-                backend.draw_path(PathConfig {
-                    subpaths: vec![
-                        points
-                            .iter()
-                            .map(|p| (p.0 as Precision, p.1 as Precision))
-                            .collect(),
-                    ],
-                    fill,
-                    stroke,
-                    stroke_width: stroke_width as Precision,
-                    opacity: opacity as Precision,
-                    dash: vec![],
-                    topology,
-                });
+                let (key, scale, build) = point_template(shape);
+                emitter.path(
+                    backend,
+                    key,
+                    build,
+                    style_of(mark_config, fill),
+                    x,
+                    y,
+                    (size * scale) as Precision,
+                );
             }
         }
     }
+}
 
-    fn calculate_polygon(
-        &self,
-        cx: f64,
-        cy: f64,
-        r: f64,
-        sides: usize,
-        rot: f64,
-    ) -> Vec<(f64, f64)> {
-        (0..sides)
-            .map(|i| {
-                let angle = rot + 2.0 * std::f64::consts::PI * (i as f64) / (sides as f64);
-                (cx + r * angle.cos(), cy + r * angle.sin())
-            })
-            .collect()
-    }
+/// The paint a point mark uses, resolved for one row.
+const fn style_of(mark: &MarkPoint, fill: SingleColor) -> ShapeStyle {
+    ShapeStyle::new(
+        fill,
+        mark.stroke,
+        mark.stroke_width as Precision,
+        mark.opacity as Precision,
+    )
+}
 
-    fn calculate_star(
-        &self,
-        cx: f64,
-        cy: f64,
-        out_r: f64,
-        in_r: f64,
-        pts: usize,
-    ) -> Vec<(f64, f64)> {
-        (0..(pts * 2))
-            .map(|i| {
-                let angle =
-                    -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / (pts as f64);
-                let r = if i % 2 == 0 { out_r } else { in_r };
-                (cx + r * angle.cos(), cy + r * angle.sin())
-            })
-            .collect()
+/// Builds a unit-space template and states how it is filled.
+type TemplateBuilder = fn() -> (Vec<Vec<(Precision, Precision)>>, PathTopology);
+
+/// Half-extent of a square marker of radius `size`, chosen so the square covers
+/// the same area as the baseline circle: `sqrt(pi / 4)`.
+const SQUARE_HALF_EXTENT: f64 = 0.88623;
+
+/// The unit-space template of a marker shape that has no native primitive.
+///
+/// Returns the producer's cache key, the factor that turns `size` into the
+/// template's uniform scale, and a builder that runs once per drawing. The
+/// geometry is the shape at circumradius 1; the factor is chosen so the shape's
+/// *area* matches the baseline circle's.
+///
+/// Circle and square never reach here: they keep their native primitives, which
+/// is a property of the output formats, not of this function.
+fn point_template(shape: PointShape) -> (u32, f64, TemplateBuilder) {
+    match shape {
+        // Diamond (square rotated 45°): area 2 r², so √(π/2) matches the circle.
+        PointShape::Diamond => (PointShape::Diamond.gpu_id(), 1.253, || unit_polygon(4, 0.0)),
+        // Equilateral triangle: area (3√3/4) r², so √(π/1.299) matches.
+        PointShape::Triangle => (PointShape::Triangle.gpu_id(), 1.555, || {
+            unit_polygon(3, -std::f64::consts::FRAC_PI_2)
+        }),
+        // Regular pentagon: area ≈ 2.377 r², so √(π/2.377) matches.
+        PointShape::Pentagon => (PointShape::Pentagon.gpu_id(), 1.150, || {
+            unit_polygon(5, -std::f64::consts::FRAC_PI_2)
+        }),
+        // Regular hexagon: area (3√3/2) r², so √(π/2.598) matches.
+        PointShape::Hexagon => (PointShape::Hexagon.gpu_id(), 1.099, || unit_polygon(6, 0.0)),
+        // Regular octagon: area 2√2 r², so √(π/2.828) matches.
+        PointShape::Octagon => (PointShape::Octagon.gpu_id(), 1.054, || {
+            unit_polygon(8, std::f64::consts::FRAC_PI_8)
+        }),
+        // A five-point star with inner radius 0.375·outer needs 1.6× to match.
+        PointShape::Star => (PointShape::Star.gpu_id(), 1.6, unit_star),
+        PointShape::Circle | PointShape::Square => {
+            unreachable!("circle and square keep their native primitives")
+        }
     }
+}
+
+/// A regular `sides`-gon at circumradius 1, rotated by `rotation` radians.
+fn unit_polygon(sides: usize, rotation: f64) -> (Vec<Vec<(Precision, Precision)>>, PathTopology) {
+    let points = (0..sides)
+        .map(|i| {
+            let angle = rotation + std::f64::consts::TAU * (i as f64) / (sides as f64);
+            (angle.cos() as Precision, angle.sin() as Precision)
+        })
+        .collect();
+    (vec![points], PathTopology::Convex)
+}
+
+/// A five-point star at outer radius 1, first point up.
+fn unit_star() -> (Vec<Vec<(Precision, Precision)>>, PathTopology) {
+    const POINTS: usize = 5;
+    /// Inner radius of a five-point star relative to its outer radius.
+    const INNER: f64 = 0.375;
+    let points = (0..POINTS * 2)
+        .map(|i| {
+            let angle =
+                -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / (POINTS as f64);
+            let radius = if i % 2 == 0 { 1.0 } else { INNER };
+            (
+                (radius * angle.cos()) as Precision,
+                (radius * angle.sin()) as Precision,
+            )
+        })
+        .collect();
+    // The star is concave, so it is filled with the even-odd rule.
+    (vec![points], PathTopology::Complex)
+}
+
+/// The aesthetic whose discrete levels name the series of a point layer.
+///
+/// Only a discrete scale has levels that can be a legend and a z-order group.
+/// A continuous colour scale gives every row its own value; treating each value
+/// as a series would put every point in its own scope, which is neither a
+/// series nor batchable, and the scope's name would be the raw float bits.
+fn series_field(aesthetics: &GlobalAesthetics) -> Option<&str> {
+    fn discrete(mapping: &AestheticMapping) -> Option<&str> {
+        matches!(mapping.scale_impl.scale_type(), Scale::Discrete).then(|| mapping.field.as_str())
+    }
+    aesthetics
+        .color
+        .as_ref()
+        .and_then(discrete)
+        .or_else(|| aesthetics.shape.as_ref().and_then(discrete))
 }
 
 /// Radical inverse of `index` in base two.

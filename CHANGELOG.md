@@ -8,6 +8,78 @@ predate this file.
 
 ### Changed
 
+- **A PDF run is one compound path, not one draw per copy.** An opaque,
+  unstroked run of one simple ring (a scatter of circles, a run of convex
+  markers) now becomes a single path with one contour per copy, filled once
+  with the non-zero rule. Painting that union once is what painting the copies
+  one by one already looked like, because an opaque colour does not change
+  where copies overlap; translucent copies keep one draw each, and so does a
+  `Complex` template, whose parity rule and non-zero rule disagree where a ring
+  self-intersects. A 100k-circle PDF goes from 100 000 fills to one and its
+  content stream from 6.23 MB to 6.13 MB. The remaining cost is not the draw
+  call: an uncompressed document of the same 100k circles costs about as much
+  as one path of 100k points, so it is the geometry text and its compression
+  that dominate — which is also why the reference library is in the same range.
+
+- **The rasteriser reuses a shape's coverage instead of re-rasterising it.**
+  tiny-skia has no primitive for a small filled shape, so every marker used to
+  build an edge table and run a scanline over it — ~2.1 us for a 3 px radius
+  circle, of which almost nothing was the marker. The backend now pre-renders
+  one shape's antialiased coverage at one device size for 16 subpixel phases
+  and composites copies of it, which is ~20x cheaper. The coverage is produced
+  by tiny-skia itself, so the antialiasing is the same one a direct fill makes;
+  the only difference is that a copy's position is quantised to a quarter
+  pixel. A size is stamped only after it has been drawn 32 times (building a
+  stamp costs about that many fills) and only up to 1024 device pixels², so a
+  legend symbol, a bubble of a unique size and a large shape all keep the
+  direct path. A rectangle is stamped through the same cache: its coverage is
+  a scaled copy of the unit square, which is why bars, heat-map cells and
+  square markers all reach the same compositor. 100k-point PNG: circle
+  234 ms → 19 ms, square 100 → 28, triangle 210 → 21 (SVG is unchanged).
+
+- **A clip is a rectangle until something crosses its edge.** A scope no longer
+  pre-builds a full-canvas mask: primitives whose bounds fall inside the clip
+  take tiny-skia's mask-free path, ones outside it are dropped before they are
+  rasterised, and only a primitive crossing the edge pays for the
+  anti-aliased mask, which is then built once per clip rectangle. This also
+  means a legend block or a faceted panel no longer allocates a mask per scope.
+
+- **The point mark's geometry is one pass, with one placement table.** The mark
+  used to build a per-point config (88 B) and then copy it into a second table
+  keyed by row (~80 B), and a polygon shape allocated three vertex vectors per
+  point; it now resolves one row's paint into a template plus a placement.
+  1M points: geometry 91 ms → 30 ms.
+
+- **Only a discrete aesthetic starts a series scope.** A continuous colour
+  scale gave every row its own value, so the point mark produced one group —
+  and one `Vec`, one `String` and one SVG `<g data-series="...">` — per point,
+  named after the float's bits. A continuous value is not a series; the mark is
+  now one scope in drawing order.
+
+- **A repeated shape reaches a backend as one run, not one primitive at a
+  time.** `RenderBackend::draw_shape_run` takes a template (the unit circle, or
+  a closed path) plus the placements it is copied to, under one paint. The
+  point renderer emits whole runs, so a scatter no longer rebuilds three vertex
+  vectors per point, and a backend can see that 100 000 copies are the same
+  shape. `draw_circle` is now the one-item case of the same method; there is no
+  method per marker shape, so adding a shape never touches a backend. The
+  producer side is `render::run_emitter`, which builds each template once and
+  only ever groups *neighbouring* copies, so z-order and translucent stacking
+  are unchanged. A one-item run is byte-identical to the primitive it replaces
+  (`render/backend/svg.rs` tests pin both the circle and the path case).
+
+- **Point geometry is one pass, with one placement table.** The mark used to
+  build a per-point config (88 B) and then copy it into a second table keyed by
+  row (~80 B), and a polygon shape allocated three vertex vectors per point;
+  it now resolves one row's paint into a template plus a placement. 1M points:
+  geometry 91 ms → 30 ms.
+
+- **Only a discrete aesthetic starts a series scope.** A continuous colour
+  scale gave every row its own value, so the point mark produced one group —
+  and one `Vec`, one `String` and one SVG `<g data-series="…">` — per point,
+  named after the float's bits. A continuous value is not a series; the mark is
+  now one scope in drawing order.
+
 - **One implementation per repeated shape.** Several pieces of the internals
   were near-copies of each other, each added by the feature that needed it and
   never folded back afterwards:
