@@ -169,8 +169,8 @@ impl Scale {
         scale_trait: &dyn ScaleTrait,
         column: &crate::core::data::ColumnVector,
     ) -> Vec<Option<f64>> {
-        crate::par::map_collect_indexed(column.len(), |i| {
-            match self {
+        (0..column.len())
+            .map(|i| match self {
                 // Discrete scale.
                 //
                 // Prefer matching the value as a category label. When it is
@@ -199,8 +199,8 @@ impl Scale {
 
                 // Temporal scale: Also uses get_f64 (which returns nanoseconds).
                 Scale::Temporal => column.get(i).to_f64().map(|v| scale_trait.normalize(v)),
-            }
-        })
+            })
+            .collect()
     }
 }
 

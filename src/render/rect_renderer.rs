@@ -14,7 +14,7 @@ impl MarkRenderer for Chart<MarkRect> {
     /// Orchestrates the transformation of aggregated data into rectangular geometries.
     ///
     /// Optimized for Heatmaps and Binned 2D plots by:
-    /// 1. Removing redundant grouping for improved parallel throughput.
+    /// 1. Removing redundant grouping for improved throughput.
     /// 2. Using a unified 'Calculate -> Collect -> Emit' pipeline.
     /// 3. Ensuring deterministic Z-indexing via sequential backend dispatch.
     fn render_marks(
@@ -70,10 +70,10 @@ impl MarkRenderer for Chart<MarkRect> {
         // Determine the fixed pixel dimensions of a single tile based on bin configuration
         let (rect_width, rect_height) = self.calculate_rect_size(context);
 
-        // --- STEP 4: PARALLEL GEOMETRY GENERATION ---
+        // --- STEP 4: GEOMETRY GENERATION ---
         // Map normalized data to screen-space RectConfig objects
-        let render_configs: Vec<RectConfig> =
-            crate::par::filter_map_collect_indexed(row_count, |i| {
+        let render_configs: Vec<RectConfig> = (0..row_count)
+            .filter_map(|i| {
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
 
@@ -101,7 +101,8 @@ impl MarkRenderer for Chart<MarkRect> {
                     stroke_width: mark_config.stroke_width as Precision,
                     opacity: mark_config.opacity as Precision,
                 })
-            });
+            })
+            .collect();
 
         // --- STEP 5: SEQUENTIAL DRAW DISPATCH ---
         // Final rendering pass to the backend. Sequential execution ensures

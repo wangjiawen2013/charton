@@ -222,10 +222,6 @@ pub struct LayeredChart {
     pub(crate) scale_factor: f32,
 
     pub(crate) facet: Option<FacetSpec>,
-
-    /// Thread budget for this view's computation. `None` inherits the page's
-    /// budget; the root default is a single worker.
-    pub(crate) threads: Option<crate::par::Threads>,
 }
 
 impl Default for LayeredChart {
@@ -235,14 +231,6 @@ impl Default for LayeredChart {
 }
 
 impl LayeredChart {
-    /// Sets how many workers this view may use (`0` = all cores).
-    ///
-    /// Same semantics as [`Chart::with_threads`](crate::chart::Chart::with_threads).
-    pub const fn with_threads(mut self, n: usize) -> Self {
-        self.threads = Some(crate::par::Threads::from_count(n));
-        self
-    }
-
     pub fn new() -> Self {
         Self {
             width: 500,
@@ -304,7 +292,6 @@ impl LayeredChart {
             scale_factor: 1.0,
 
             facet: None,
-            threads: None,
         }
     }
 
@@ -1130,9 +1117,6 @@ impl LayeredChart {
     /// - Non-faceted charts are treated as a single-panel facet
     /// - Faceted charts render multiple panels with the same core logic
     pub fn render<B: RenderBackend>(&mut self, backend: &mut B) -> Result<(), ChartonError> {
-        // The view's worker budget covers the whole render phase.
-        let _par = crate::par::enter_scope(self.threads);
-
         // 0. Guard: Ensure there's something to render.
         if self.layers.is_empty() {
             return Ok(());
@@ -1672,7 +1656,7 @@ impl LayeredChart {
     }
 
     /// Renders the chart into the off-screen pixel buffer at the configured
-    /// size, after supersampling and downsampling.
+    /// size and density.
     ///
     /// [`to_png`](Self::to_png) is this plus PNG encoding, and that is the only
     /// difference between them: rendering and encoding are separate steps, so
@@ -1703,12 +1687,11 @@ impl LayeredChart {
     /// The produced bitmap is exactly `width × height` as configured by
     /// `with_size`, multiplied by `scale_factor` (default `1.0`). With the
     /// default this is the configured size; `with_scale_factor` is only for
-    /// explicitly requesting a higher-density asset, not for sharpness.
+    /// explicitly requesting a higher-density asset.
     ///
-    /// To keep small canvases free of aliasing, the chart is rendered
-    /// internally at 2x and box-downsampled back to the requested size. That
-    /// supersampling is skipped when the requested density is already >= 2x or
-    /// when the intermediate buffer would be too large.
+    /// Edges are resolved by the rasteriser itself, which computes how much of
+    /// every pixel a shape covers, so a shape keeps its accuracy at any
+    /// density and the buffer holds exactly the pixels asked for.
     ///
     /// # Returns
     /// A Result containing the PNG encoded bytes or a ChartonError.
@@ -2032,12 +2015,12 @@ impl LayeredChart {
             .map_err(|e| ChartonError::Render(format!("wgpu device error: {}", e)))?;
 
         // 2. Resolve the shared raster plan and create an off-screen texture at
-        //    the internal (possibly supersampled) size.
+        //    its size.
         let plan = self.raster_plan();
 
         let texture_size = wgpu::Extent3d {
-            width: plan.render_width,
-            height: plan.render_height,
+            width: plan.width,
+            height: plan.height,
             depth_or_array_layers: 1,
         };
 
@@ -2060,7 +2043,7 @@ impl LayeredChart {
             queue.clone(),
             self.width,
             self.height,
-            plan.render_scale,
+            plan.density,
         )
         .await;
 
@@ -2069,11 +2052,11 @@ impl LayeredChart {
 
         // 4. Readback buffer setup
         let bytes_per_pixel = 4;
-        let unpadded_bytes_per_row = plan.render_width * bytes_per_pixel;
+        let unpadded_bytes_per_row = plan.width * bytes_per_pixel;
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let padding = (align - unpadded_bytes_per_row % align) % align;
         let padded_bytes_per_row = unpadded_bytes_per_row + padding;
-        let buffer_size = padded_bytes_per_row * plan.render_height;
+        let buffer_size = padded_bytes_per_row * plan.height;
 
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Readback Buffer"),
@@ -2095,7 +2078,7 @@ impl LayeredChart {
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded_bytes_per_row),
-                    rows_per_image: Some(plan.render_height),
+                    rows_per_image: Some(plan.height),
                 },
             },
             texture_size,
@@ -2120,15 +2103,14 @@ impl LayeredChart {
             .map_err(|e| ChartonError::Render(format!("Buffer mapping failed: {:?}", e)))?;
 
         // 6. Convert raw texture pixels to tiny_skia compatible layout (BGRA Premultiplied)
-        let mut skia_pixels =
-            Vec::with_capacity((plan.render_width * plan.render_height * 4) as usize);
+        let mut skia_pixels = Vec::with_capacity((plan.width * plan.height * 4) as usize);
 
         {
             // Explicit scope restricts raw pointer lifetime before unmapping the buffer
             let raw_padded_data = buffer_slice.get_mapped_range();
-            for row in 0..plan.render_height {
+            for row in 0..plan.height {
                 let start = (row * padded_bytes_per_row) as usize;
-                for col in 0..plan.render_width as usize {
+                for col in 0..plan.width as usize {
                     let pixel_offset = start + (col * 4);
                     let r = raw_padded_data[pixel_offset];
                     let g = raw_padded_data[pixel_offset + 1];
@@ -2163,7 +2145,7 @@ impl LayeredChart {
         // 7. Initialize tiny_skia CPU canvas wrapped over the WGPU raw pixel payload
         let mut pixmap = tiny_skia::Pixmap::from_vec(
             skia_pixels,
-            tiny_skia::IntSize::from_wh(plan.render_width, plan.render_height)
+            tiny_skia::IntSize::from_wh(plan.width, plan.height)
                 .ok_or_else(|| ChartonError::Render("Invalid dimensions for Pixmap".to_string()))?,
         )
         .ok_or_else(|| ChartonError::Render("Failed to create Pixmap from GPU data".to_string()))?;
@@ -2171,7 +2153,7 @@ impl LayeredChart {
         // 8. Compositing layer: Draw ALL DEFERRED TEXT with tiny-skia (CPU)
         {
             let mut skia_backend =
-                crate::render::backend::raster::RasterBackend::new(&mut pixmap, plan.render_scale);
+                crate::render::backend::raster::RasterBackend::new(&mut pixmap, plan.density);
 
             // Render text collected from the deferred ledger
             for text_config in saved_texts {
@@ -2179,17 +2161,7 @@ impl LayeredChart {
             }
         }
 
-        // 9. Box-downsample back to the requested output size.
-        let pixmap = if plan.supersample > 1 {
-            crate::render::backend::raster::downsample_premultiplied(&pixmap, plan.supersample)
-                .ok_or_else(|| {
-                    ChartonError::Render("Failed to downsample supersampled buffer".to_string())
-                })?
-        } else {
-            pixmap
-        };
-
-        // 10. Encode image and serialize to filesystem target
+        // 9. Encode image and serialize to filesystem target
         let png_bytes = pixmap
             .encode_png()
             .map_err(|e| ChartonError::Render(format!("PNG encoding failed: {}", e)))?;
@@ -2731,8 +2703,7 @@ mod png_export_tests {
             .with_size(300, 200)
     }
 
-    /// The default output size is exactly the configured layout size, even
-    /// though rendering internally supersamples at 2x.
+    /// The default output size is exactly the configured layout size.
     #[test]
     fn png_output_matches_with_size() {
         let (width, height) = png_size(&sample_png_chart().to_png().unwrap());

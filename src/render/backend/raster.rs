@@ -8,8 +8,8 @@ use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Mask, Paint, PathBuilder, Pixmap, Rect as SkiaRect, Stroke,
-    Transform,
+    Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect as SkiaRect,
+    Stroke, Transform,
 };
 
 /// A high-performance raster rendering backend powered by tiny-skia.
@@ -24,6 +24,8 @@ pub struct RasterBackend<'a> {
     pub transform: Transform,
     /// Active clipping mask to constrain drawing within the panel viewport.
     pub clip_mask: Option<Mask>,
+    /// Outlines of the circles this render draws, reused across markers.
+    circles: CircleCache,
     /// What every open scope must restore when it closes.
     clip_stack: Vec<SavedClip>,
 }
@@ -39,6 +41,7 @@ impl<'a> RasterBackend<'a> {
             pixmap,
             transform: Transform::from_scale(scale, scale),
             clip_mask: None, // Initialize with no active clipping mask
+            circles: CircleCache::new(),
             clip_stack: Vec::new(),
         }
     }
@@ -85,6 +88,65 @@ impl<'a> RasterBackend<'a> {
     }
 }
 
+/// The circle outlines a render is currently drawing.
+///
+/// tiny-skia has no circle primitive, so a circle reaches the rasteriser as a
+/// path. Building that path per marker spends its allocations on geometry that
+/// is the same wherever the marker lands: a scatter plot draws one radius
+/// thousands of times, and a size scale only a handful. The outline is built
+/// once per radius, centred on the origin, and placed by translation.
+///
+/// The cache is bounded, so a size scale that produces a distinct radius per
+/// point degrades to building each outline once instead of growing without
+/// limit.
+struct CircleCache {
+    /// Radii in use, in the order they were first drawn, each with its outline.
+    entries: Vec<(Precision, Path)>,
+    /// Slot to overwrite once the cache is full.
+    next: usize,
+}
+
+/// How many distinct radii one render keeps outlines for.
+const CIRCLE_CACHE_LIMIT: usize = 16;
+
+impl CircleCache {
+    const fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+            next: 0,
+        }
+    }
+
+    /// The outline of a circle with `radius`, building it on first use.
+    ///
+    /// `None` means the radius produced no usable path, which is the case in
+    /// which the backend draws nothing.
+    fn get(&mut self, radius: Precision) -> Option<&Path> {
+        if let Some(index) = self.entries.iter().position(|(r, _)| *r == radius) {
+            return Some(&self.entries[index].1);
+        }
+
+        let path = circle_path(radius)?;
+        let index = if self.entries.len() < CIRCLE_CACHE_LIMIT {
+            self.entries.push((radius, path));
+            self.entries.len() - 1
+        } else {
+            let index = self.next % CIRCLE_CACHE_LIMIT;
+            self.next = index + 1;
+            self.entries[index] = (radius, path);
+            index
+        };
+        Some(&self.entries[index].1)
+    }
+}
+
+/// Builds the outline of a circle centred on the origin.
+fn circle_path(radius: Precision) -> Option<Path> {
+    let mut builder = PathBuilder::new();
+    builder.push_circle(0.0, 0.0, radius);
+    builder.finish()
+}
+
 /// What closing a scope restores.
 enum SavedClip {
     /// The scope installed no clip, so the enclosing mask stays active.
@@ -122,51 +184,46 @@ impl<'a> RenderBackend for RasterBackend<'a> {
     // =========================================================================
 
     fn draw_circle(&mut self, config: CircleConfig) {
-        // 1. Early exit if nothing to draw, matching SVG backend logic
-        if config.fill.is_none() && config.stroke.is_none() {
+        let fill = self.to_skia_color(&config.fill, config.opacity);
+        let stroke_color = self.to_skia_color(&config.stroke, config.opacity);
+        if fill.is_none() && stroke_color.is_none() {
             return;
         }
 
-        let mut pb = PathBuilder::new();
-        pb.push_circle(config.x, config.y, config.radius);
+        // The outline is a property of the radius alone, so the fill and the
+        // stroke share the cached one and only the placement differs.
+        let Self {
+            pixmap,
+            transform,
+            clip_mask,
+            circles,
+            ..
+        } = self;
 
-        if let Some(path) = pb.finish() {
-            // 2. Render Fill
-            if let Some(c) = self.to_skia_color(&config.fill, config.opacity) {
-                let mut paint = Paint::default();
-                paint.set_color(c);
-                paint.anti_alias = true;
+        let Some(path) = circles.get(config.radius) else {
+            return;
+        };
+        let placed = transform.pre_translate(config.x, config.y);
 
-                self.pixmap.fill_path(
-                    &path,
-                    &paint,
-                    FillRule::Winding,
-                    self.transform,
-                    self.clip_mask.as_ref(),
-                );
-            }
+        if let Some(c) = fill {
+            let mut paint = Paint::default();
+            paint.set_color(c);
+            paint.anti_alias = true;
 
-            // 3. Render Stroke
-            if let Some(c) = self.to_skia_color(&config.stroke, config.opacity) {
-                let mut paint = Paint::default();
-                paint.set_color(c);
-                paint.anti_alias = true;
+            pixmap.fill_path(path, &paint, FillRule::Winding, placed, clip_mask.as_ref());
+        }
 
-                let stroke = Stroke {
-                    width: config.stroke_width,
-                    // Note: Default SVG circle strokes don't have dash,
-                    // but if CircleConfig had a dash field, it would go here.
-                    ..Default::default()
-                };
+        if let Some(c) = stroke_color {
+            let mut paint = Paint::default();
+            paint.set_color(c);
+            paint.anti_alias = true;
 
-                self.pixmap.stroke_path(
-                    &path,
-                    &paint,
-                    &stroke,
-                    self.transform,
-                    self.clip_mask.as_ref(),
-                );
-            }
+            let stroke = Stroke {
+                width: config.stroke_width,
+                ..Default::default()
+            };
+
+            pixmap.stroke_path(path, &paint, &stroke, placed, clip_mask.as_ref());
         }
     }
 
@@ -540,63 +597,40 @@ fn build_glyph_path(
     pb.finish()
 }
 
-/// The raster export plan shared by every bitmap entry point.
+/// The pixel geometry a bitmap export draws into.
 ///
-/// The supersampling factor is fixed at 2x, or 1 when the requested density is
-/// already >= 2x or the intermediate buffer would be too big. The final output is
-/// `render_* / supersample` (integer division), which is exactly `with_size`
-/// times `scale_factor` for the common cases and within one pixel otherwise.
+/// A plan is the logical canvas multiplied by the requested density, so the
+/// buffer a backend rasterises is exactly the image the caller asked for. Edge
+/// quality comes from the rasteriser's coverage-based anti-aliasing, which
+/// resolves a shape to the same sub-pixel accuracy at any density.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RasterPlan {
-    /// Internal supersampling factor (1 or 2). The caller downsamples the
-    /// rendered buffer by this factor to reach the final output size.
-    pub(crate) supersample: u32,
-    /// Internal render buffer width in pixels (`logical * render_scale`).
-    pub(crate) render_width: u32,
-    /// Internal render buffer height in pixels.
-    pub(crate) render_height: u32,
-    /// Density the backend must draw at (`scale_factor * supersample`).
-    pub(crate) render_scale: f32,
+    /// Buffer width in pixels (`logical width * density`).
+    pub(crate) width: u32,
+    /// Buffer height in pixels.
+    pub(crate) height: u32,
+    /// Density the backend must draw at.
+    pub(crate) density: f32,
 }
 
 impl RasterPlan {
     /// Resolves the plan for a logical canvas size and pixel density.
     pub(crate) fn new(width: u32, height: u32, scale_factor: f32) -> Self {
-        const SUPERSAMPLE: u32 = 2;
-        const SUPERSAMPLE_MAX_PIXELS: u64 = 16_000_000;
-
-        // Decide the factor from the *would-be* 2x buffer size, then derive the
-        // render size from the chosen density. Deriving it from the density
-        // (rather than from the output size times the factor) keeps the buffer
-        // exactly equal to `logical * render_scale`, which is what the WGPU
-        // backend computes for its scissor rect and NDC mapping.
-        let full_scale = scale_factor * SUPERSAMPLE as f32;
-        let full_pixels = (width as f32 * full_scale).round().max(1.0) as u64
-            * (height as f32 * full_scale).round().max(1.0) as u64;
-
-        let supersample = if scale_factor < 2.0 && full_pixels <= SUPERSAMPLE_MAX_PIXELS {
-            SUPERSAMPLE
-        } else {
-            1
-        };
-
-        let render_scale = scale_factor * supersample as f32;
-        let render_width = (width as f32 * render_scale).round().max(1.0) as u32;
-        let render_height = (height as f32 * render_scale).round().max(1.0) as u32;
+        // Both axes derive from the density rather than from a per-axis ratio,
+        // which is what the WGPU backend turns into its scissor rectangle and
+        // NDC mapping; the two paths therefore cover the same pixels.
         RasterPlan {
-            supersample,
-            render_width,
-            render_height,
-            render_scale,
+            width: (width as f32 * scale_factor).round().max(1.0) as u32,
+            height: (height as f32 * scale_factor).round().max(1.0) as u32,
+            density: scale_factor,
         }
     }
 }
 
-/// Renders a whole document into a pixel buffer: background, drawing, downsample.
+/// Renders a whole document into a pixel buffer: background, then the drawing.
 ///
-/// This is the single implementation behind every bitmapped export. `draw` paints
-/// the body at the planned density, so a chart and a composition produce their
-/// pixels the very same way.
+/// This is the single implementation behind every bitmapped export, so a chart
+/// and a composition produce their pixels the very same way.
 pub(crate) fn render_document<F>(
     plan: &RasterPlan,
     background: SingleColor,
@@ -605,114 +639,83 @@ pub(crate) fn render_document<F>(
 where
     F: FnOnce(&mut RasterBackend<'_>) -> Result<(), ChartonError>,
 {
-    let mut pixmap = Pixmap::new(plan.render_width, plan.render_height)
+    let mut pixmap = Pixmap::new(plan.width, plan.height)
         .ok_or_else(|| ChartonError::Render("Failed to allocate the pixel buffer".to_string()))?;
 
-    // Fill the whole buffer directly so no transparent sliver can survive a
-    // non-integer scale factor's sub-pixel rounding at the edges.
+    // Fill the whole buffer directly so no transparent sliver can survive the
+    // sub-pixel rounding of a non-integer density at the edges.
     let [r, g, b, a] = background.rgba();
     if let Some(color) = Color::from_rgba(r, g, b, a) {
         pixmap.fill(color);
     }
 
-    {
-        let mut backend = RasterBackend::new(&mut pixmap, plan.render_scale);
-        draw(&mut backend)?;
-    }
-
-    if plan.supersample > 1 {
-        downsample_premultiplied(&pixmap, plan.supersample).ok_or_else(|| {
-            ChartonError::Render("Failed to downsample supersampled buffer".to_string())
-        })
-    } else {
-        Ok(pixmap)
-    }
-}
-
-/// Box-downsamples a premultiplied RGBA pixmap by an integer factor.
-///
-/// tiny-skia stores pixels premultiplied, so a straight per-channel average is
-/// correct and no un-premultiplication step is needed. If the source
-/// dimensions are not exact multiples of `factor`, any trailing rows/columns
-/// that do not fill a complete block are ignored.
-///
-/// Returns `None` if the factor is zero or the source is too small to produce
-/// a non-empty result. A factor of `0` or `1` returns a clone/unchanged copy.
-pub(crate) fn downsample_premultiplied(src: &Pixmap, factor: u32) -> Option<Pixmap> {
-    if factor <= 1 {
-        return Some(src.clone());
-    }
-
-    let src_width = src.width();
-    let src_height = src.height();
-    let dst_width = src_width / factor;
-    let dst_height = src_height / factor;
-    if dst_width == 0 || dst_height == 0 {
-        return None;
-    }
-
-    let mut dst = Pixmap::new(dst_width, dst_height)?;
-    let src_pixels = src.data();
-    let samples = factor * factor;
-    let half = samples / 2;
-
-    // `src` and `dst` are distinct allocations; every index below stays within
-    // their respective dimensions.
-    let dst_pixels = dst.data_mut();
-    for y in 0..dst_height {
-        for x in 0..dst_width {
-            let mut acc = [0u32; 4];
-            for dy in 0..factor {
-                let src_y = y * factor + dy;
-                let row = (src_y * src_width) as usize * 4;
-                for dx in 0..factor {
-                    let src_x = x * factor + dx;
-                    let i = row + src_x as usize * 4;
-                    acc[0] += src_pixels[i] as u32;
-                    acc[1] += src_pixels[i + 1] as u32;
-                    acc[2] += src_pixels[i + 2] as u32;
-                    acc[3] += src_pixels[i + 3] as u32;
-                }
-            }
-            let o = (y * dst_width + x) as usize * 4;
-            dst_pixels[o] = ((acc[0] + half) / samples) as u8;
-            dst_pixels[o + 1] = ((acc[1] + half) / samples) as u8;
-            dst_pixels[o + 2] = ((acc[2] + half) / samples) as u8;
-            dst_pixels[o + 3] = ((acc[3] + half) / samples) as u8;
-        }
-    }
-
-    Some(dst)
+    let mut backend = RasterBackend::new(&mut pixmap, plan.density);
+    draw(&mut backend)?;
+    Ok(pixmap)
 }
 
 #[cfg(test)]
-mod downsample_tests {
+mod circle_tests {
     use super::*;
+    use crate::core::layer::CircleConfig;
 
-    #[test]
-    fn solid_color_survives_downsample() {
-        let mut src = Pixmap::new(4, 4).unwrap();
-        src.fill(Color::from_rgba8(10, 20, 30, 255));
+    const RED: SingleColor = SingleColor::from_rgba(1.0, 0.0, 0.0, 1.0);
 
-        let dst = downsample_premultiplied(&src, 2).unwrap();
-        assert_eq!((dst.width(), dst.height()), (2, 2));
-        for px in dst.data().as_chunks::<4>().0 {
-            assert_eq!(px, &[10, 20, 30, 255]);
+    fn circle(x: Precision, y: Precision, radius: Precision) -> CircleConfig {
+        CircleConfig {
+            x,
+            y,
+            radius,
+            fill: RED,
+            stroke: SingleColor::none(),
+            stroke_width: 0.0,
+            opacity: 1.0,
         }
     }
 
-    #[test]
-    fn factor_one_is_a_passthrough() {
-        let mut src = Pixmap::new(3, 2).unwrap();
-        src.fill(Color::from_rgba8(1, 2, 3, 255));
-        let dst = downsample_premultiplied(&src, 1).unwrap();
-        assert_eq!(dst.data(), src.data());
+    fn pixel(pixmap: &Pixmap, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * pixmap.width() + x) * 4) as usize;
+        let data = pixmap.data();
+        [data[i], data[i + 1], data[i + 2], data[i + 3]]
     }
 
+    /// A circle lands on the pixel its centre names, whatever the density leaves
+    /// around it, and reaches no further than its radius.
     #[test]
-    fn too_small_source_returns_none() {
-        let src = Pixmap::new(1, 1).unwrap();
-        assert!(downsample_premultiplied(&src, 2).is_none());
+    fn circle_is_placed_on_its_centre() {
+        let mut pixmap = Pixmap::new(40, 40).unwrap();
+        {
+            let mut backend = RasterBackend::new(&mut pixmap, 1.0);
+            backend.draw_circle(circle(20.0, 20.0, 5.0));
+        }
+
+        assert_eq!(pixel(&pixmap, 20, 20), [255, 0, 0, 255]);
+        assert_eq!(pixel(&pixmap, 26, 20)[3], 0);
+        assert_eq!(pixel(&pixmap, 0, 0)[3], 0);
+    }
+
+    /// Markers that share a radius share one outline, and different radii do
+    /// not displace each other.
+    #[test]
+    fn repeated_radii_reuse_one_outline() {
+        let mut pixmap = Pixmap::new(40, 40).unwrap();
+        let mut backend = RasterBackend::new(&mut pixmap, 1.0);
+        for _ in 0..50 {
+            backend.draw_circle(circle(20.0, 20.0, 4.0));
+        }
+        assert_eq!(backend.circles.entries.len(), 1);
+
+        backend.draw_circle(circle(10.0, 10.0, 2.0));
+        assert_eq!(backend.circles.entries.len(), 2);
+        assert_eq!(
+            backend
+                .circles
+                .entries
+                .iter()
+                .map(|(r, _)| *r)
+                .collect::<Vec<_>>(),
+            vec![4.0, 2.0]
+        );
     }
 }
 

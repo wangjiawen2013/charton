@@ -12,7 +12,7 @@ use crate::visual::color::SingleColor;
 
 impl MarkRenderer for Chart<MarkTick> {
     /// Renders tick marks by transforming data points into thin rectangular geometries.
-    /// Optimized with row-based parallel processing for independent geometry projection.
+    /// Projects every row's geometry independently.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,
@@ -62,10 +62,10 @@ impl MarkRenderer for Chart<MarkTick> {
 
         let is_flipped = context.coord.is_flipped();
 
-        // --- STEP 3: PARALLEL GEOMETRY PROJECTION ---
-        // Ticks are independent rectangles; we calculate their bounds in parallel.
-        let render_configs: Vec<RectConfig> =
-            crate::par::filter_map_collect_indexed(row_count, |i| {
+        // --- STEP 3: GEOMETRY PROJECTION ---
+        // Ticks are independent rectangles; each one's bounds stand on their own.
+        let render_configs: Vec<RectConfig> = (0..row_count)
+            .filter_map(|i| {
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
 
@@ -112,7 +112,8 @@ impl MarkRenderer for Chart<MarkTick> {
                     stroke_width: 0.0,
                     opacity: mark_config.opacity as Precision,
                 })
-            });
+            })
+            .collect();
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Ticks are dispatched to the backend in deterministic data order.

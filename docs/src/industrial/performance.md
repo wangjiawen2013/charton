@@ -49,27 +49,6 @@ Faceting re-executes a layer on a row subset per panel, using the same pure
 transform functions as the root. Panels share the underlying column buffers, so
 adding a facet multiplies the drawn geometry but not the stored data.
 
-## Parallelism
-
-Threading is a runtime policy: every chart uses one worker by default and opts
-in with `.with_threads(n)`. `0` uses every available core, `n` uses at most `n`,
-and omitted stays serial. The budget covers both data preparation and rendering
-for work that starts after the call, so set it before `.encode(...)` to include
-binning and domain scans.
-
-```rust
-Chart::build(ds)?
-    .with_threads(0)   // every available core
-    .mark_point()?
-    .encode((alt::x("x"), alt::y("y")))?
-    .save("out.svg")?;
-```
-
-The row-heavy paths (geometry, binning, aggregation) fan out into chunks and
-collect back into a stable order, so the output is identical to the serial path;
-only wall-clock time changes. On a multi-view page, each cell may set its own
-budget and it wins over the page's.
-
 ## Animation
 
 `Dataset::update_column_f64(name, &[f64])` overwrites a column in place when the
@@ -82,5 +61,5 @@ rebuilding it — the zero-allocation loop the GPU backends are designed around.
 2. Is a per-row object or a JSON round-trip in the ingestion path? Feed a
    `Dataset`, Polars or Arrow directly.
 3. Is the backend the cost? SVG writes every element; `png`/`wgpu` batch instead.
-4. Is a statistical mark rescaling every panel? Facet panels re-run the statistic;
-   `with_threads(0)` helps when the panels are independent.
+4. Is a statistical mark rescaling every panel? Facet panels re-run the statistic
+   on their own rows, so the cost scales with the number of panels.

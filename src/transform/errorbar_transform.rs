@@ -50,11 +50,12 @@ impl<T: Mark> Chart<T> {
             group_map.entry((x_val, c_val)).or_default().push(i);
         }
 
-        // --- STEP 3: Parallel Aggregation ---
+        // --- STEP 3: Aggregation ---
         let groups: Vec<((String, Option<String>), Vec<usize>)> = group_map.into_iter().collect();
 
-        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> =
-            crate::par::map_collect(&(groups), |(key, indices)| {
+        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> = (groups)
+            .iter()
+            .map(|(key, indices)| {
                 let mut sum = 0.0;
                 let mut valid_count = 0;
                 let mut vals = Vec::with_capacity(indices.len());
@@ -83,7 +84,8 @@ impl<T: Mark> Chart<T> {
                 };
 
                 (key.clone(), (mean, mean - std, mean + std))
-            });
+            })
+            .collect();
 
         // --- STEP 4: Cartesian Product & Gap Filling ---
         let lookup: HashMap<(String, Option<String>), (f64, f64, f64)> =

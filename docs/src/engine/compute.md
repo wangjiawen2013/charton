@@ -116,29 +116,7 @@ column's buffer without rebuilding the dataset or reallocating when the length i
 unchanged. This is what makes a zero-allocation render loop possible — see
 [Lorenz Attractor](../case_studies/lorenz_attractor.md).
 
-## 9. Parallelism
-
-Threading is a runtime policy, not a cargo feature. Every chart uses one worker
-by default and opts in with `.with_threads(n)`:
-
-```rust
-Chart::build(ds)?
-    .with_threads(0)   // 0 = every available core; n = at most n cores
-    .mark_point()?
-    .encode((alt::x("x"), alt::y("y")))?
-    .save("out.svg")?;
-```
-
-The budget covers both phases of the lifecycle, but only work that has not
-started yet: data preparation (binning, density, domain scans) runs eagerly on
-the first `.encode(...)`/`.mark_*()`, so call `with_threads` before that to
-include it. On a multi-view page, a cell's own budget wins over the page's.
-
-All hot paths run through the `par` module: per-row geometry, binning and
-aggregation fan out and collect back into a stable order. The output is
-identical to the serial path — only the wall-clock time changes.
-
-## 10. Where these are used
+## 9. Where these are used
 
 Every transform is a thin composition of the primitives above:
 

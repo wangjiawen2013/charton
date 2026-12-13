@@ -178,8 +178,9 @@ fn render_path_marks<T: PathStyle>(
 
     // --- STEP 5: One shape per path group, one ring per subpath ---
     let grouped_data = ds.group_by(group_field);
-    let render_data: Vec<_> =
-        crate::par::filter_map_collect(&(grouped_data.groups), |(group_key, row_indices)| {
+    let render_data: Vec<_> = (grouped_data.groups)
+        .iter()
+        .filter_map(|(group_key, row_indices)| {
             if row_indices.len() < 2 {
                 return None;
             }
@@ -230,7 +231,8 @@ fn render_path_marks<T: PathStyle>(
                 };
 
             Some((group_key.clone(), subpaths, group_color))
-        });
+        })
+        .collect();
 
     // --- STEP 6: Dispatch to the backend ---
     for (group_key, subpaths, group_color) in render_data {

@@ -65,10 +65,11 @@ impl MarkRenderer for Chart<MarkHist> {
         let bar_thickness = self.calculate_hist_bar_size(context)?;
         let y_baseline_norm = 0.0;
 
-        // --- STEP 4: PARALLEL PROCESSING PER GROUP ---
-        // We calculate all rects for all groups in parallel while maintaining the group structure
-        let groups_render_data: Vec<(Option<String>, Vec<RectConfig>)> =
-            crate::par::map_collect(&(grouped_indices.groups), |(group_key, row_indices)| {
+        // --- STEP 4: RECTS PER GROUP ---
+        // Every group's rects are built together, keeping the group structure
+        let groups_render_data: Vec<(Option<String>, Vec<RectConfig>)> = (grouped_indices.groups)
+            .iter()
+            .map(|(group_key, row_indices)| {
                 let rects: Vec<RectConfig> = row_indices
                     .iter()
                     .filter_map(|&idx| {
@@ -116,7 +117,8 @@ impl MarkRenderer for Chart<MarkHist> {
                     })
                     .collect();
                 (group_key.clone(), rects)
-            });
+            })
+            .collect();
 
         // --- STEP 5: SEQUENTIAL EMISSION ---
         // Iterate through groups in their original order to ensure correct Z-order layering
@@ -148,8 +150,8 @@ impl Chart<MarkHist> {
         let x_scale = context.coord.get_x_scale();
         let col = self.data.column(&x_enc.field)?;
 
-        // --- OPTIMIZED: Use your parallel min_max method ---
-        // This replaces two separate .min() and .max() calls with one parallel scan.
+        // --- OPTIMIZED: one pass for the domain ---
+        // This replaces two separate .min() and .max() calls with a single scan.
         let (v_min, v_max) = col.min_max();
 
         // Handle the case where the column might be effectively empty or invalid

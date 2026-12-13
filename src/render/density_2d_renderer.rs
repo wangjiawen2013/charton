@@ -31,7 +31,6 @@ impl MarkRenderer for Chart<MarkDensity2D> {
             encoding: self.encoding.clone(),
             mark: Some(rect),
             source_data: None,
-            threads: self.threads,
         };
 
         as_rect.render_marks(backend, context)

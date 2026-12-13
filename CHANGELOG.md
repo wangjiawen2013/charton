@@ -6,7 +6,26 @@ predate this file.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Removed
+
+- **The threading layer.** `.with_threads(n)`, the worker budget it set and the
+  internal `par` module are gone; every path is serial. Measured on twelve cores
+  the chunked version was a net loss at every size — a million rows took 1050 ms
+  instead of 1020 ms for SVG — because the time sits in per-primitive dispatch
+  and rasterisation, which are sequential, while a thread spawn was paid on every
+  fan-out.
+
+### Changed
+
+- **Bitmaps are drawn at exactly the requested density.** The raster exporters no
+  longer render at 2x and box-downsample; edge quality comes from the
+  rasteriser's coverage anti-aliasing. A 50k-point PNG at 1200×900 went from
+  250 ms to 130 ms, its peak buffer from 17 MB to 4.3 MB, and 13px labels are
+  crisper because they are no longer a box-filtered 2x render.
+
+- **A circle reaches the rasteriser as one cached outline per radius.** A scatter
+  draws the same radius thousands of times, so the outline is built once and
+  placed by translation instead of per marker.
 
 ## [0.9.3] - 2026-12-12
 

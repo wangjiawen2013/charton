@@ -113,10 +113,10 @@ impl MarkRenderer for Chart<MarkLine> {
         let group_field = context.spec.aesthetics.color.as_ref().map(|c| &c.field);
         let grouped_indices = ds.group_by(group_field.map(|s| s.as_str()));
 
-        // --- STEP 3: PARALLEL PATH CALCULATION ---
-        let line_render_data: Vec<_> = crate::par::filter_map_collect(
-            &(grouped_indices.groups),
-            |(group_key, row_indices)| {
+        // --- STEP 3: PATH CALCULATION ---
+        let line_render_data: Vec<_> = (grouped_indices.groups)
+            .iter()
+            .filter_map(|(group_key, row_indices)| {
                 let first_idx = *row_indices.first()?;
 
                 // 3.1 Split into contiguous segments at missing x/y values. A
@@ -190,8 +190,8 @@ impl MarkRenderer for Chart<MarkLine> {
                     .collect();
 
                 Some((group_key.clone(), segments, final_color))
-            },
-        );
+            })
+            .collect();
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Lines are drawn in sequence to respect the Z-order established by grouping.

@@ -336,9 +336,8 @@ const fn pixels(size: f64) -> u32 {
 /// A view handle is shared by reference count, so cloning a page — or moving one of
 /// its cells — never clones a chart's data.
 ///
-/// The count is atomic even though a chart is not `Send` today: the crate renders in
-/// parallel behind a feature flag, and an atomic counter keeps a future `Send` chart
-/// from having to change this type.
+/// The count is atomic even though a chart is not `Send` today, so a future `Send`
+/// chart does not have to change this type.
 #[derive(Clone)]
 pub struct View(pub(crate) Arc<dyn CellView>);
 

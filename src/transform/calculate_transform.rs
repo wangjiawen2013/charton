@@ -21,10 +21,11 @@ impl<T: Mark> Chart<T> {
 
         let ds_ref = &self.data;
 
-        // Step 1: Compute values in parallel
+        // Step 1: Compute values
         // We collect into Option<f64> first to maintain thread safety via RowAccessor
-        let results: Vec<Option<f64>> =
-            crate::par::map_collect_indexed(row_count, |i| f(RowAccessor::new(ds_ref, i)));
+        let results: Vec<Option<f64>> = (0..row_count)
+            .map(|i| f(RowAccessor::new(ds_ref, i)))
+            .collect();
 
         // Step 2: Flatten into physical data and a u8 validity mask
         let mut data = Vec::with_capacity(row_count);

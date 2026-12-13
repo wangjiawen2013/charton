@@ -14,7 +14,7 @@ impl MarkRenderer for Chart<MarkRule> {
     /// Renders "Rule" marks, which are straight line segments typically used for
     /// axis rulers, error bars, or range indicators.
     ///
-    /// This implementation uses a row-independent parallel approach (similar to PointMark)
+    /// This implementation treats every row independently (similar to PointMark)
     /// because each rule is a standalone geometry that doesn't require connecting
     /// points or path interpolation.
     fn render_marks(
@@ -73,9 +73,9 @@ impl MarkRenderer for Chart<MarkRule> {
 
         let is_flipped = context.coord.is_flipped();
 
-        // --- STEP 3: PARALLEL GEOMETRY PROJECTION ---
-        let render_configs: Vec<LineConfig> =
-            crate::par::filter_map_collect_indexed(row_count, |i| {
+        // --- STEP 3: GEOMETRY PROJECTION ---
+        let render_configs: Vec<LineConfig> = (0..row_count)
+            .filter_map(|i| {
                 let x_n = x_norms[i]?;
                 let yn1 = y1_norms[i]?;
                 let yn2 = y2_norms.as_ref().and_then(|ns| ns[i]).unwrap_or(1.0);
@@ -110,7 +110,8 @@ impl MarkRenderer for Chart<MarkRule> {
                     opacity: mark_config.opacity as Precision,
                     dash: vec![],
                 })
-            });
+            })
+            .collect();
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Lines are drawn in original data order to maintain deterministic Z-indexing.

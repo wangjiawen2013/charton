@@ -34,9 +34,6 @@ Features compose:
 charton = { version = "0.9", features = ["png", "pdf"] }
 ```
 
-Threading is not a feature: every chart uses one worker by default and opts in at
-runtime with `.with_threads(n)` (`0` uses every available core, `n` uses at most
-`n`). See [Parallelism](../industrial/performance.md#parallelism).
 
 ## Binaries
 

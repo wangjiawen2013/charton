@@ -63,7 +63,7 @@ impl MarkRenderer for Chart<MarkArea> {
         }
 
         // --- STEP 3: Vectorized Column Extraction (Normalized Space) ---
-        // Pre-normalize all required columns to [0.0, 1.0] for efficient parallel processing
+        // Pre-normalize all required columns to [0.0, 1.0]
         let x_norms = x_scale
             .scale_type()
             .normalize_column(x_scale, ds.column(&x_enc.field)?);
@@ -102,7 +102,7 @@ impl MarkRenderer for Chart<MarkArea> {
             None
         };
 
-        // --- STEP 4: Grouping and Parallel Path Construction ---
+        // --- STEP 4: Grouping and Path Construction ---
         let color_field = context
             .spec
             .aesthetics
@@ -111,8 +111,9 @@ impl MarkRenderer for Chart<MarkArea> {
             .map(|c| c.field.as_str());
         let grouped_data = ds.group_by(color_field);
 
-        let area_render_data: Vec<_> =
-            crate::par::filter_map_collect(&(grouped_data.groups), |(group_key, row_indices)| {
+        let area_render_data: Vec<_> = (grouped_data.groups)
+            .iter()
+            .filter_map(|(group_key, row_indices)| {
                 if row_indices.is_empty() {
                     return None;
                 }
@@ -199,7 +200,8 @@ impl MarkRenderer for Chart<MarkArea> {
                     .collect();
 
                 Some((group_key.clone(), segments, group_color))
-            });
+            })
+            .collect();
 
         // --- STEP 5: Final Dispatch to Backend ---
         for (group_key, segments, group_color) in area_render_data {

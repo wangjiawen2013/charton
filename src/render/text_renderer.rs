@@ -12,7 +12,7 @@ use crate::visual::color::SingleColor;
 
 impl MarkRenderer for Chart<MarkText> {
     /// Renders text marks by mapping data points to text elements in the backend.
-    /// Uses row-based parallel processing for optimal performance.
+    /// Processes every row on its own.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,
@@ -68,10 +68,10 @@ impl MarkRenderer for Chart<MarkText> {
             .as_ref()
             .map(|text_enc| df_source.column(&text_enc.field));
 
-        // --- STEP 3: PARALLEL PROCESSING ---
+        // --- STEP 3: ROW PROCESSING ---
         // We process rows independently to handle high-density text labels efficiently.
-        let render_configs: Vec<TextConfig> =
-            crate::par::filter_map_collect_indexed(row_count, |i| {
+        let render_configs: Vec<TextConfig> = (0..row_count)
+            .filter_map(|i| {
                 // Extract normalized coordinates
                 let x_n = x_norms[i]?;
                 let y_n = y_norms[i]?;
@@ -113,7 +113,8 @@ impl MarkRenderer for Chart<MarkText> {
                     opacity: mark_config.opacity as Precision,
                     angle: 0.0, // Data labels are horizontal by default
                 })
-            });
+            })
+            .collect();
 
         // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Dispatch draw calls to the backend in deterministic data order.

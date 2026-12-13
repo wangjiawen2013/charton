@@ -59,7 +59,7 @@ Charton treats space as a first-class citizen, separating the "logic" of a chart
 Charton is engineered for the Rust ecosystem, leveraging its unique strengths:
 
 * Columnar, JSON-Free Ingestion: Data is converted from Polars/Arrow into contiguous typed buffers — no JSON serialization or row-object overhead. Values are copied once at the boundary; downstream sharing between layers is reference-counted via `Arc`.
-* Thread-Safe Resolution: Resolved scales are stored in `Arc<RwLock<...>>`. This allows the rendering backend to safely access scale metadata across multiple threads, enabling high-performance parallel rendering.
+* Shared Resolution: Resolved scales are stored in `Arc<RwLock<...>>`, so layers, panels and hosts read one frozen mapping instead of recomputing it.
 * Versioned Polars Macros: To solve "dependency hell," the core engine does not depend on `polars` directly. Conversion happens through version-matched macros (`load_polars_df!`, `load_polars_v44_52!`), so Charton keeps working even if your project pins a different Polars release.
 
 ## Summary: The Charton Workflow

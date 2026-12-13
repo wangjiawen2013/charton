@@ -62,7 +62,7 @@ chart.with_x_domain(0.0, 100.0); // This domain will be forced, regardless of la
 By centralizing scale logic in the `LayeredChart`, Charton ensures:
 
 - Mathematical Integrity: $X=10$ always means the same physical pixel for every layer.
-- Parallel Safety: Because the scales are resolved and "frozen" before rendering starts, multiple threads can safely read the mapping logic without worrying about state changes.
+- Safety: Because the scales are resolved and "frozen" before rendering starts, the mapping logic is read-only for the whole draw pass and cannot change under a layer.
 
 ## Summary
 

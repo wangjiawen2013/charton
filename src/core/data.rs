@@ -862,27 +862,18 @@ impl ColumnVector {
             return values.len();
         }
 
-        // Every arm folds a per-chunk set of seen values, then merges the sets
-        // in chunk order, so the count does not depend on the worker count.
+        // Every arm collects the distinct values of one column into a set.
         macro_rules! unique_impl {
             ($data:expr, $validity:expr) => {{
                 let data = $data;
                 let validity = $validity;
-                crate::par::map_reduce_indexed(
-                    data.len(),
-                    HashSet::new,
-                    |mut seen, i| {
-                        if Self::is_valid_in_mask(validity, i) {
-                            seen.insert(data[i].clone());
-                        }
-                        seen
-                    },
-                    |mut left, right| {
-                        left.extend(right);
-                        left
-                    },
-                )
-                .len()
+                let mut seen = HashSet::new();
+                for i in 0..data.len() {
+                    if Self::is_valid_in_mask(validity, i) {
+                        seen.insert(data[i].clone());
+                    }
+                }
+                seen.len()
             }};
         }
 
@@ -892,38 +883,26 @@ impl ColumnVector {
             // --- FLOAT PATHS ---
             // Even though we use validity masks, we still normalize -0.0 and 0.0
             // so they are not counted as two different unique values.
-            ColumnVector::Float64 { data, validity } => crate::par::map_reduce_indexed(
-                data.len(),
-                HashSet::new,
-                |mut seen, i| {
+            ColumnVector::Float64 { data, validity } => {
+                let mut seen = HashSet::new();
+                for i in 0..data.len() {
                     if Self::is_valid_in_mask(validity, i) {
                         let value = data[i];
                         seen.insert(if value == 0.0 { 0.0 } else { value }.to_bits());
                     }
-                    seen
-                },
-                |mut left, right| {
-                    left.extend(right);
-                    left
-                },
-            )
-            .len(),
-            ColumnVector::Float32 { data, validity } => crate::par::map_reduce_indexed(
-                data.len(),
-                HashSet::new,
-                |mut seen, i| {
+                }
+                seen.len()
+            }
+            ColumnVector::Float32 { data, validity } => {
+                let mut seen = HashSet::new();
+                for i in 0..data.len() {
                     if Self::is_valid_in_mask(validity, i) {
                         let value = data[i];
                         seen.insert(if value == 0.0 { 0.0 } else { value }.to_bits());
                     }
-                    seen
-                },
-                |mut left, right| {
-                    left.extend(right);
-                    left
-                },
-            )
-            .len(),
+                }
+                seen.len()
+            }
 
             // --- ALL OTHER PATHS ---
             ColumnVector::String { data, validity } => unique_impl!(data, validity),
@@ -1124,26 +1103,20 @@ impl ColumnVector {
     /// Folds `(min, max)` over a masked numeric column, ignoring nulls and NaNs.
     fn scan_with_mask<T, F>(data: &[T], validity: &Option<Vec<u8>>, convert: F) -> (f64, f64)
     where
-        T: Sync,
-        F: Fn(&T) -> f64 + Sync,
+        F: Fn(&T) -> f64,
     {
-        crate::par::map_reduce_indexed(
-            data.len(),
-            || (f64::INFINITY, f64::NEG_INFINITY),
-            |(min, max), i| {
-                if Self::is_valid_in_mask(validity, i) {
-                    let value = convert(&data[i]);
-                    // NaNs must be skipped or they poison every comparison.
-                    if !value.is_nan() {
-                        return (min.min(value), max.max(value));
-                    }
+        let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+        for i in 0..data.len() {
+            if Self::is_valid_in_mask(validity, i) {
+                let value = convert(&data[i]);
+                // NaNs must be skipped or they poison every comparison.
+                if !value.is_nan() {
+                    min = min.min(value);
+                    max = max.max(value);
                 }
-                (min, max)
-            },
-            |(min_left, max_left), (min_right, max_right)| {
-                (min_left.min(min_right), max_left.max(max_right))
-            },
-        )
+            }
+        }
+        (min, max)
     }
 
     /// Converts an Apache Arrow Array into a Charton ColumnVector.
@@ -2562,38 +2535,17 @@ impl Dataset {
             }
         };
 
-        // 3. Fold a local map per chunk, then merge the maps in chunk order.
-        //    `finalize_groups` sorts by first appearance, so the group order is
-        //    stable no matter how many workers ran.
-        let groups_map = crate::par::map_reduce_indexed(
-            self.row_count,
-            || HashMap::<InternalKey, (usize, Vec<usize>)>::with_capacity(128),
-            |mut local, i| {
-                let key = self.get_internal_key(vector, i);
-                local
-                    .entry(key)
-                    .and_modify(|(_, indices)| indices.push(i))
-                    .or_insert_with(|| (i, vec![i]));
-                local
-            },
-            |mut left, mut right| {
-                // Always merge the smaller map into the larger one.
-                if left.len() < right.len() {
-                    std::mem::swap(&mut left, &mut right);
-                }
-                for (key, (first_idx, mut indices)) in right.drain() {
-                    left.entry(key)
-                        .and_modify(|(left_first, left_indices)| {
-                            if first_idx < *left_first {
-                                *left_first = first_idx;
-                            }
-                            left_indices.append(&mut indices);
-                        })
-                        .or_insert((first_idx, indices));
-                }
-                left
-            },
-        );
+        // 3. Walk the rows once, remembering each group's first appearance and
+        //    the rows that belong to it. `finalize_groups` sorts by that first
+        //    appearance, so the group order follows the data order.
+        let mut groups_map: HashMap<InternalKey, (usize, Vec<usize>)> = HashMap::with_capacity(128);
+        for i in 0..self.row_count {
+            let key = self.get_internal_key(vector, i);
+            groups_map
+                .entry(key)
+                .and_modify(|(_, indices)| indices.push(i))
+                .or_insert_with(|| (i, vec![i]));
+        }
 
         self.finalize_groups(groups_map, vector)
     }

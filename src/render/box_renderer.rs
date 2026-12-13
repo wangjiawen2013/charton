@@ -8,7 +8,7 @@ use crate::visual::color::SingleColor;
 use crate::{Precision, TEMP_SUFFIX};
 
 impl MarkRenderer for Chart<MarkBoxplot> {
-    /// Renders Boxplots using high-performance parallel geometry generation.
+    /// Renders Boxplots from the per-row statistics.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,
@@ -71,12 +71,12 @@ impl MarkRenderer for Chart<MarkBoxplot> {
         // Constant used for calculating horizontal pixel widths relative to the X-axis scale
         let unit_step_norm = (x_scale.normalize(1.0) - x_scale.normalize(0.0)).abs();
 
-        // --- STEP 3: PARALLEL GEOMETRY COMPUTATION ---
+        // --- STEP 3: GEOMETRY COMPUTATION ---
         let x_col = df_source.column(&x_enc.field)?;
         let boundary_tag = format!("{}_boundary", TEMP_SUFFIX);
 
-        let box_elements: Vec<BoxElement> =
-            crate::par::filter_map_collect_indexed(row_count, |i| {
+        let box_elements: Vec<BoxElement> = (0..row_count)
+            .filter_map(|i| {
                 // 1. Ghost/Boundary Check
                 let x_val = x_col.get(i).to_string()?;
                 if x_val == boundary_tag {
@@ -191,7 +191,8 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                     median_line: [m1x, m1y, m2x, m2y],
                     outliers: outlier_circles,
                 })
-            });
+            })
+            .collect();
 
         // --- STEP 4: SEQUENTIAL RENDERING ---
         // Backend draw calls are executed on the main thread.

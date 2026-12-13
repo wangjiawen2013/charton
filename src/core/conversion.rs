@@ -41,11 +41,6 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
             lc.y_label = other_lc.y_label;
         }
 
-        // Left side owns the thread budget; an unset left inherits the right.
-        if lc.threads.is_none() {
-            lc.threads = other_lc.threads;
-        }
-
         lc
     }
 
@@ -84,8 +79,8 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     ///
     /// This is also the exact pixel size of raster output under the default
     /// settings: an image built with `with_size(600, 400)` is 600 × 400 pixels.
-    /// Small canvases are supersampled internally (2x) and downsampled for
-    /// anti-aliasing, so what you set is what you get.
+    /// Edges are anti-aliased by the rasteriser itself, so what you set is what
+    /// you get.
     ///
     /// The one exception is [`with_scale_factor`](Self::with_scale_factor),
     /// which deliberately multiplies the output pixel density.
@@ -410,16 +405,15 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// image to a terminal's pixel area).
     ///
     /// # This is not needed for anti-aliasing
-    /// `to_png()` already renders internally at 2x and box-downsamples, so the
-    /// default output is smooth. Use this method only when you explicitly want
-    /// a higher-density *asset*.
+    /// `to_png()` resolves edges against pixel coverage, so the default output
+    /// is smooth at any size. Use this method only when you explicitly want a
+    /// higher-density *asset*.
     ///
     /// # Scope
     /// - Affects raster outputs (PNG via CPU or GPU).
     /// - Has **no effect on vector outputs** (SVG, PDF), which are
     ///   resolution-independent.
-    /// - Values `< 2.0` still receive internal 2x supersampling; values
-    ///   `>= 2.0` are rendered at the requested density directly.
+    /// - Every raster buffer is rendered at exactly this density.
     fn with_scale_factor(self, factor: f32) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
         lc.scale_factor = factor;
@@ -508,8 +502,6 @@ where
     /// # Returns
     /// A new [LayeredChart] instance with the input chart as its first layer
     fn from(val: Chart<T>) -> Self {
-        let mut lc = LayeredChart::new();
-        lc.threads = val.threads;
-        lc.add_layer(val)
+        LayeredChart::new().add_layer(val)
     }
 }
