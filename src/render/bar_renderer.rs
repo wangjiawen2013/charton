@@ -19,7 +19,6 @@ use crate::mark::bar::MarkBar;
 use crate::position::Position;
 use crate::scale::mapper::VisualMapper;
 use crate::visual::color::SingleColor;
-use std::collections::HashMap;
 
 impl MarkRenderer for Chart<MarkBar> {
     fn render_marks(
@@ -76,14 +75,12 @@ impl MarkRenderer for Chart<MarkBar> {
             .scale_type()
             .normalize_column(x_scale, ds.column(&x_enc.field)?);
 
-        // For stacking, we still need an accumulator.
-        // Because of the Cartesian Product order, we can map X labels to indices reliably.
-        let x_uniques = ds.column(&x_enc.field)?.unique_values();
-        let mut x_idx_map = HashMap::with_capacity(x_uniques.len());
-        for (i, val) in x_uniques.iter().enumerate() {
-            x_idx_map.insert(val.as_str(), i);
-        }
-        let mut stack_acc = vec![0.0; x_uniques.len()];
+        // For stacking, we still need an accumulator. The transformed bar table
+        // stores one row per x category, so the category code is the x index.
+        let x_categories = ds
+            .column(&x_enc.field)?
+            .category_codes_dropping_missing();
+        let mut stack_acc = vec![0.0; x_categories.labels.len()];
 
         // Visual Parameters
         let eff_width = mark_config.width.unwrap_or(hints.default_bar_width);
@@ -122,10 +119,12 @@ impl MarkRenderer for Chart<MarkBar> {
         // No more group_by! We process rows as a flat stream.
         for idx in 0..row_count {
             let y_val = y_values[idx];
-            let x_str = ds
-                .get(&x_enc.field, idx)
-                .to_string()
-                .unwrap_or_else(|| "null".to_string());
+            let x_code = x_categories.codes[idx];
+            let x_str = if x_code == u32::MAX {
+                "null".to_string()
+            } else {
+                x_categories.labels[x_code as usize].clone()
+            };
             let sub_idx = sub_indices[idx];
             let n_groups = group_counts[idx];
 
@@ -136,7 +135,7 @@ impl MarkRenderer for Chart<MarkBar> {
                 let b = y_scale.normalize(y2_vals[idx]);
                 (a.min(b), a.max(b))
             } else if is_stacked {
-                let x_pos = *x_idx_map.get(x_str.as_str()).unwrap_or(&0);
+                let x_pos = if x_code == u32::MAX { 0 } else { x_code as usize };
                 let start = stack_acc[x_pos];
                 let end = start + y_val;
                 stack_acc[x_pos] = end;

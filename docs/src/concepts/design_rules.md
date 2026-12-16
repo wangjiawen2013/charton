@@ -88,8 +88,8 @@ marks (see §6).
 - The dodge *arithmetic* lives in exactly one place: [`Position::offset`].
   Every renderer (bar, box, error bar, point) and every transform
   (`build_lane_layout`, used by band and quantile boxes) calls it.
-- The lane *assignment* is shared too: every transform orders groups with
-  `labels_with_missing` (missing last), so `sub_idx` / `groups_count` mean the
+- The lane *assignment* is shared too: every transform orders groups by the
+  same category helper (missing last), so `sub_idx` / `groups_count` mean the
   same thing in all of them.
 - The default **gap** is a deliberate per-family choice, not a global constant:
   fill/interval marks tile (`mark_bar`, `mark_errorbar` → `0.0`), while

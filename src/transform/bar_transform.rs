@@ -15,7 +15,7 @@
 
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
-use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
+use crate::core::data::{ColumnVector, Dataset};
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::Mark;
@@ -74,41 +74,54 @@ impl<T: Mark> Chart<T> {
         };
         let c_col_proto = c_col.as_ref().map(|col| col.type_prototype());
 
-        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let row_count = self.data.height();
+        let (x_codes, x_labels) = if is_pie {
+            (vec![0u32; row_count], vec!["all".to_string()])
+        } else {
+            let map = x_col
+                .as_ref()
+                .expect("non-pie bar has an x column")
+                .category_codes_dropping_missing();
+            (map.codes, map.labels)
+        };
+        let (c_codes, c_labels) = match (&c_col, has_grouping_color) {
+            (Some(col), true) => {
+                let map = col.category_codes_with_missing();
+                (Some(map.codes), map.labels)
+            }
+            _ => (None, Vec::new()),
+        };
 
+        let mut group_map: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
         for i in 0..row_count {
             // Positional x drops a missing row; colour keeps it as the reserved
             // grey "NA" level so no valid observation is lost.
-            let x_val = match &x_col {
-                None => "all".to_string(),
-                Some(col) => match col.get(i).to_string() {
-                    Some(value) => value,
-                    None => continue,
-                },
-            };
-            let c_val = c_col.as_ref().map(|col| {
-                col.get(i)
-                    .to_string()
-                    .unwrap_or_else(|| MISSING_CATEGORY.to_string())
-            });
-            group_map.entry((x_val, c_val)).or_default().push(i);
+            let x_code = x_codes[i];
+            if x_code == u32::MAX {
+                continue;
+            }
+            let c_code = c_codes.as_ref().map_or(0, |codes| codes[i]);
+            group_map.entry((x_code, c_code)).or_default().push(i);
         }
 
         let y_col = self.data.column(&y_field)?;
-        let mut lookup: HashMap<(String, Option<String>), f64> = group_map
+        let y_values = y_col.to_f64_options();
+        let mut lookup: HashMap<(u32, u32), f64> = group_map
             .iter()
-            .map(|(key, indices)| (key.clone(), agg_op.aggregate_by_index(y_col, indices)))
+            .map(|(key, indices)| (*key, agg_op.aggregate_selected(&y_values, indices)))
             .collect();
 
         // Aggregate the secondary measure over the same cells, without the
         // stacking/normalisation that applies to the primary one.
         let y2_lookup = if let Some(field) = &y2_field {
             let col = self.data.column(field)?;
+            let values = col.to_f64_options();
             Some(
                 group_map
                     .iter()
-                    .map(|(key, indices)| (key.clone(), agg_op.aggregate_by_index(col, indices)))
+                    .map(|(key, indices)| {
+                        (*key, agg_op.aggregate_selected(&values, indices))
+                    })
                     .collect::<HashMap<_, _>>(),
             )
         } else {
@@ -116,29 +129,15 @@ impl<T: Mark> Chart<T> {
         };
 
         if y_enc.normalize || y_enc.stack == StackMode::Normalize {
-            let mut x_sums: HashMap<String, f64> = HashMap::new();
-            for ((x, _), val) in &lookup {
-                *x_sums.entry(x.clone()).or_insert(0.0) += val;
+            let mut x_sums = vec![0.0_f64; x_labels.len()];
+            for ((x, _), value) in &lookup {
+                x_sums[*x as usize] += *value;
             }
-            for ((x, _), val) in lookup.iter_mut() {
-                let sum = x_sums.get(x).cloned().unwrap_or(0.0);
-                *val = if sum != 0.0 { *val / sum } else { 0.0 };
+            for ((x, _), value) in lookup.iter_mut() {
+                let sum = x_sums[*x as usize];
+                *value = if sum != 0.0 { *value / sum } else { 0.0 };
             }
         }
-
-        let x_uniques = if is_pie {
-            vec!["all".to_string()]
-        } else {
-            self.data.column(&x_field)?.unique_values()
-        };
-
-        let c_uniques = if has_grouping_color {
-            self.data
-                .column(color_field.unwrap())?
-                .labels_with_missing()
-        } else {
-            vec![]
-        };
 
         let mut final_x = Vec::new();
         let mut final_y = Vec::new();
@@ -150,8 +149,7 @@ impl<T: Mark> Chart<T> {
         let mut f_sub_idx = Vec::new();
 
         let floating = y2_field.is_some();
-        // Read the secondary measure for a cell, when one is configured.
-        let y2_of = |key: &(String, Option<String>)| match &y2_lookup {
+        let y2_of = |key: &(u32, u32)| match &y2_lookup {
             Some(map) => map.get(key).copied().unwrap_or(f64::NAN),
             None => f64::NAN,
         };
@@ -160,20 +158,20 @@ impl<T: Mark> Chart<T> {
             // A floating bar reads `y → y2` from one row, so `color` is an
             // attribute rather than a lane: no Cartesian product, no dodging,
             // only the cells that actually exist.
-            let colors: Vec<Option<String>> = if has_grouping_color {
-                c_uniques.iter().cloned().map(Some).collect()
+            let color_count = if has_grouping_color {
+                c_labels.len()
             } else {
-                vec![None]
+                1
             };
-            for x in &x_uniques {
-                for c in &colors {
-                    let key = (x.clone(), c.clone());
+            for (x_idx, x) in x_labels.iter().enumerate() {
+                for c_idx in 0..color_count {
+                    let key = (x_idx as u32, c_idx as u32);
                     if let Some(val) = lookup.get(&key).copied() {
                         final_x.push(x.clone());
                         final_y.push(val);
                         final_y2.push(y2_of(&key));
                         if has_grouping_color {
-                            final_color.push(c.clone().unwrap_or_default());
+                            final_color.push(c_labels[c_idx].clone());
                         }
                         f_groups_count.push(1.0);
                         f_sub_idx.push(0.0);
@@ -181,22 +179,22 @@ impl<T: Mark> Chart<T> {
                 }
             }
         } else if has_grouping_color {
-            for x in &x_uniques {
-                for (j, c) in c_uniques.iter().enumerate() {
-                    let key = (x.clone(), Some(c.clone()));
-                    let val = lookup.get(&key).cloned().unwrap_or(0.0);
+            for (x_idx, x) in x_labels.iter().enumerate() {
+                for (j, c) in c_labels.iter().enumerate() {
+                    let key = (x_idx as u32, j as u32);
+                    let val = lookup.get(&key).copied().unwrap_or(0.0);
                     final_x.push(x.clone());
                     final_color.push(c.clone());
                     final_y.push(val);
                     final_y2.push(y2_of(&key));
-                    f_groups_count.push(c_uniques.len() as f64);
+                    f_groups_count.push(c_labels.len() as f64);
                     f_sub_idx.push(j as f64);
                 }
             }
         } else {
-            for x in &x_uniques {
-                let key = (x.clone(), None);
-                let val = lookup.get(&key).cloned().unwrap_or(0.0);
+            for (x_idx, x) in x_labels.iter().enumerate() {
+                let key = (x_idx as u32, 0);
+                let val = lookup.get(&key).copied().unwrap_or(0.0);
                 final_x.push(x.clone());
                 final_y.push(val);
                 final_y2.push(y2_of(&key));

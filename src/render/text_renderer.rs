@@ -63,7 +63,7 @@ impl MarkRenderer for Chart<MarkText> {
             .encoding
             .text
             .as_ref()
-            .map(|text_enc| df_source.column(&text_enc.field));
+            .and_then(|text_enc| df_source.column(&text_enc.field).ok());
 
         // We process rows independently to handle high-density text labels efficiently.
         let render_configs: Vec<TextConfig> = (0..row_count)
@@ -84,14 +84,8 @@ impl MarkRenderer for Chart<MarkText> {
 
                 // 3. Text Content Resolution:
                 // Prioritize data field from encoding, fallback to static mark text.
-                let content = match &text_col {
-                    Some(col) => col
-                        .as_ref()
-                        .ok()?
-                        .get(i)
-                        .to_string()
-                        .unwrap_or_default()
-                        .to_string(),
+                let content = match text_col {
+                    Some(col) => col.get(i).to_string().unwrap_or_default(),
                     None => mark_config.text.clone(),
                 };
 

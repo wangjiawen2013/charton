@@ -19,7 +19,7 @@ use crate::mark::Mark;
 use std::collections::HashMap;
 
 /// Group keys in first-appearance order, plus the rows of each group.
-type Grouped = (Vec<Vec<String>>, HashMap<Vec<String>, Vec<usize>>);
+type Grouped = (Vec<Vec<u32>>, HashMap<Vec<u32>, Vec<usize>>);
 
 /// One measure: what to compute, from which column, under which name.
 #[derive(Debug, Clone, PartialEq)]
@@ -154,19 +154,24 @@ impl Aggregate {
             }
         }
 
-        for (field, column) in self.fields.iter().zip(measures) {
+        let measure_values: Vec<Option<Vec<Option<f64>>>> = measures
+            .iter()
+            .map(|column| column.map(|col| col.to_f64_options()))
+            .collect();
+
+        for (field, values) in self.fields.iter().zip(measure_values) {
             let values: Vec<Option<f64>> = order
                 .iter()
                 .map(|key| {
                     let rows = &groups[key];
-                    match column {
+                    match &values {
                         // `count` is a property of the group.
                         None => Some(rows.len() as f64),
-                        Some(column) => {
+                        Some(column_values) => {
                             if rows.is_empty() {
                                 return None;
                             }
-                            let value = field.op.aggregate_by_index(column, rows);
+                            let value = field.op.aggregate_selected(column_values, rows);
                             (!value.is_nan()).then_some(value)
                         }
                     }
@@ -180,8 +185,8 @@ impl Aggregate {
 
     /// Group row indices by the group columns, in first-appearance order.
     fn group_rows(&self, group_columns: &[&ColumnVector], height: usize) -> Grouped {
-        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
-        let mut order: Vec<Vec<String>> = Vec::new();
+        let mut groups: HashMap<Vec<u32>, Vec<usize>> = HashMap::new();
+        let mut order: Vec<Vec<u32>> = Vec::new();
 
         if self.groupby.is_empty() {
             // No grouping: the whole table is one group, so the result is a
@@ -191,13 +196,14 @@ impl Aggregate {
             return (order, groups);
         }
 
+        let maps: Vec<_> = group_columns
+            .iter()
+            .map(|column| column.category_codes_with_missing())
+            .collect();
         for row in 0..height {
             // A missing group value is its own group rather than a merge into
             // a neighbour, matching the non-positional channel rule.
-            let key: Vec<String> = group_columns
-                .iter()
-                .map(|column| column.label_with_missing(row))
-                .collect();
+            let key: Vec<u32> = maps.iter().map(|map| map.codes[row]).collect();
             if !groups.contains_key(&key) {
                 order.push(key.clone());
             }

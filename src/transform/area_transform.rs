@@ -1,13 +1,11 @@
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
-use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
+use crate::core::data::{ColumnVector, Dataset};
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::scale::Scale;
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
 
 impl<T: Mark> Chart<T> {
     /// Prepares data for area charts by performing stacking and imputation.
@@ -43,64 +41,69 @@ impl<T: Mark> Chart<T> {
         // We clone the column header/metadata to restore physical types in Step 5
         let x_prototype = x_col.type_prototype();
 
-        let x_ticks_str = if !is_continuous {
-            x_col.unique_values()
+        let x_values = x_col.to_f64_options();
+        let x_categories = if is_continuous {
+            None
         } else {
-            Vec::new()
+            Some(x_col.category_codes_dropping_missing())
         };
+        let x_ticks_str = x_categories
+            .as_ref()
+            .map(|map| map.labels.clone())
+            .unwrap_or_default();
 
-        let color_series = if let Some(cf) = color_field {
-            self.data.column(cf)?.labels_with_missing()
-        } else {
-            vec![format!("{}_default", TEMP_SUFFIX)]
+        let color_categories = match color_field {
+            Some(cf) => Some(self.data.column(cf)?.category_codes_with_missing()),
+            None => None,
         };
+        let color_series = color_categories
+            .as_ref()
+            .map(|map| map.labels.clone())
+            .unwrap_or_else(|| vec![format!("{}_default", TEMP_SUFFIX)]);
+        let group_count = color_series.len();
 
         let mut x_ticks_num: Vec<f64> = Vec::new();
         let mut x_set = HashSet::new();
-        let mut grid: HashMap<u64, HashMap<String, f64>> = HashMap::new();
+        let mut grid: HashMap<u64, Vec<Option<f64>>> = HashMap::new();
         let row_count = self.data.height();
-        let y_col = self.data.column(y_field)?;
+        let y_values = self.data.column(y_field)?.to_f64_options();
 
         for i in 0..row_count {
-            // Missing values in a positional or colour field drop the row
-            // (Vega-Lite/ggplot2).
-            if x_col.is_null(i) {
-                continue;
-            }
             let x_key = if is_continuous {
-                // get_f64 automatically maps all numeric/temporal types to a double precision float
-                let v = x_col.get(i).to_f64().unwrap_or(0.0);
-                if x_set.insert(v.to_bits()) {
-                    x_ticks_num.push(v);
+                let Some(value) = x_values[i] else {
+                    continue;
+                };
+                if x_set.insert(value.to_bits()) {
+                    x_ticks_num.push(value);
                 }
-                v.to_bits()
+                value.to_bits()
             } else {
-                let s = x_col.get(i).to_string().unwrap_or_default();
-                let mut hasher = DefaultHasher::new();
-                s.hash(&mut hasher);
-                hasher.finish()
+                let map = x_categories.as_ref().expect("discrete x has categories");
+                let code = map.codes[i];
+                if code == u32::MAX {
+                    continue;
+                }
+                code as u64
             };
 
             // Colour is non-positional: a missing value is kept as the reserved
             // grey "NA" series rather than dropping a valid observation.
-            let c_val = match color_field {
-                Some(cf) => self
-                    .data
-                    .get(cf, i)
-                    .to_string()
-                    .unwrap_or_else(|| MISSING_CATEGORY.to_string()),
-                None => format!("{}_default", TEMP_SUFFIX),
-            };
+            let group = color_categories
+                .as_ref()
+                .map_or(0, |map| map.codes[i] as usize);
 
             // In overlay mode a missing y stays `NaN`, so the renderer can break
             // the area at that x (a visible gap). Stacked/normalised modes keep
             // treating it as 0 so the stack stays well defined.
-            let y_val = match y_col.get(i).to_f64() {
+            let y_val = match y_values[i] {
                 Some(value) => value,
                 None if matches!(mode, StackMode::None) => f64::NAN,
                 None => 0.0,
             };
-            grid.entry(x_key).or_default().insert(c_val, y_val);
+            let series = grid
+                .entry(x_key)
+                .or_insert_with(|| vec![None; group_count]);
+            series[group] = Some(y_val);
         }
 
         if is_continuous {
@@ -123,16 +126,13 @@ impl<T: Mark> Chart<T> {
                     let v = x_ticks_num[idx];
                     (v.to_bits(), Some(v), None)
                 } else {
-                    let s = &x_ticks_str[idx];
-                    let mut hasher = DefaultHasher::new();
-                    s.hash(&mut hasher);
-                    (hasher.finish(), None, Some(s.clone()))
+                    (idx as u64, None, Some(x_ticks_str[idx].clone()))
                 };
 
                 let series_values = grid.get(&x_key).unwrap();
-                let total: f64 = color_series
+                let total: f64 = series_values
                     .iter()
-                    .map(|c| series_values.get(c).copied().unwrap_or(0.0))
+                    .map(|value| value.unwrap_or(0.0))
                     .sum();
                 let offset = if matches!(mode, StackMode::Center) {
                     -total / 2.0
@@ -140,8 +140,8 @@ impl<T: Mark> Chart<T> {
                     0.0
                 };
 
-                for c_name in &color_series {
-                    let maybe_val = series_values.get(c_name).copied();
+                for (group, c_name) in color_series.iter().enumerate() {
+                    let maybe_val = series_values[group];
 
                     // In Overlay mode (None), skip missing series to prevent visual gaps
                     if matches!(mode, StackMode::None) && maybe_val.is_none() {

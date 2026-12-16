@@ -132,13 +132,13 @@ impl<T: Mark> Chart<T> {
         let y_col = self.data.column(&params.y)?;
         let z_col = self.data.column(&params.z)?;
 
+        let x_values = x_col.to_f64_options();
+        let y_values = y_col.to_f64_options();
+        let z_values = z_col.to_f64_options();
         let mut samples: Vec<(f64, f64, f64)> = Vec::with_capacity(row_count);
         for i in 0..row_count {
-            if let (Some(x), Some(y), Some(z)) = (
-                x_col.get(i).to_f64(),
-                y_col.get(i).to_f64(),
-                z_col.get(i).to_f64(),
-            ) && x.is_finite()
+            if let (Some(x), Some(y), Some(z)) = (x_values[i], y_values[i], z_values[i])
+                && x.is_finite()
                 && y.is_finite()
                 && z.is_finite()
             {

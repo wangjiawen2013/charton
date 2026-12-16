@@ -1,5 +1,5 @@
 use crate::error::ChartonError;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use time::{Date, Duration, OffsetDateTime, Time};
 
 /// The reserved label for a missing value on a **non-positional** aesthetic
@@ -246,6 +246,56 @@ impl<'a> AnyValue<'a> {
             AnyValue::Time(v) => Some(v.to_string()),
         }
     }
+}
+
+/// The labels of one channel and the label index of each row.
+pub(crate) struct CategoryCodes {
+    pub(crate) labels: Vec<String>,
+    pub(crate) codes: Vec<u32>,
+}
+
+fn build_category_codes<K, FKey, FLabel>(
+    len: usize,
+    mut key_at: FKey,
+    mut label_at: FLabel,
+    missing_last: bool,
+) -> CategoryCodes
+where
+    K: Eq + std::hash::Hash,
+    FKey: FnMut(usize) -> Option<K>,
+    FLabel: FnMut(usize) -> String,
+{
+    let mut labels = Vec::new();
+    let mut codes = vec![u32::MAX; len];
+    let mut lookup = HashMap::<K, u32>::new();
+
+    for (row, code) in codes.iter_mut().enumerate() {
+        let Some(key) = key_at(row) else {
+            continue;
+        };
+        let id = match lookup.get(&key) {
+            Some(&id) => id,
+            None => {
+                let id = labels.len() as u32;
+                lookup.insert(key, id);
+                labels.push(label_at(row));
+                id
+            }
+        };
+        *code = id;
+    }
+
+    if missing_last && codes.iter().any(|&code| code == u32::MAX) {
+        let id = labels.len() as u32;
+        labels.push(MISSING_CATEGORY.to_string());
+        for code in &mut codes {
+            if *code == u32::MAX {
+                *code = id;
+            }
+        }
+    }
+
+    CategoryCodes { labels, codes }
 }
 
 impl ColumnVector {
@@ -553,134 +603,212 @@ impl ColumnVector {
         }
     }
 
-    /// Projects the entire column into a contiguous `f64` vector.
+    /// Visits every row as a number, or `None` when the cell is missing or not
+    /// numeric.
     ///
-    /// This is a high-cost operation ($O(n)$ time + memory allocation).
-    /// To maximize performance, the type-check is hoisted outside the loop,
-    /// allowing the compiler to optimize the inner loops for specific data types
-    /// and enabling SIMD auto-vectorization.
-    pub fn to_f64_vec(&self) -> Vec<f64> {
-        let n = self.len();
-        let mut out = Vec::with_capacity(n);
+    /// The column type is checked once before the loop, so callers that scan a
+    /// whole column do not pay for a type check on every row.
+    pub(crate) fn for_each_f64(&self, mut visit: impl FnMut(Option<f64>)) {
+        macro_rules! visit_numeric {
+            ($data:expr, $validity:expr, $convert:expr) => {{
+                let validity = $validity.as_deref();
+                match validity {
+                    None => {
+                        for &raw in $data {
+                            let value: f64 = $convert(raw);
+                            visit(if value.is_nan() { None } else { Some(value) });
+                        }
+                    }
+                    Some(bits) => {
+                        for (i, &raw) in $data.iter().enumerate() {
+                            let value: f64 = $convert(raw);
+                            let ok = Self::mask_bit(bits, i) && !value.is_nan();
+                            visit(ok.then_some(value));
+                        }
+                    }
+                }
+            }};
+        }
+
+        macro_rules! visit_bool {
+            ($data:expr, $validity:expr) => {{
+                let validity = $validity.as_deref();
+                match validity {
+                    None => {
+                        for &raw in $data {
+                            visit(Some(if raw { 1.0 } else { 0.0 }));
+                        }
+                    }
+                    Some(bits) => {
+                        for (i, &raw) in $data.iter().enumerate() {
+                            let ok = Self::mask_bit(bits, i);
+                            visit(ok.then_some(if raw { 1.0 } else { 0.0 }));
+                        }
+                    }
+                }
+            }};
+        }
 
         match self {
-            // --- Floating Point Types ---
-            // These require an explicit NaN check to ensure the output buffer
-            // is safe for rendering (NaNs can cause issues in coordinate systems).
             ColumnVector::Float64 { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    let is_valid = Self::is_valid_in_mask(validity, i);
-                    out.push(if is_valid && !v.is_nan() { v } else { 0.0 });
-                }
+                visit_numeric!(data, validity, |v: f64| v);
             }
             ColumnVector::Float32 { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    let is_valid = Self::is_valid_in_mask(validity, i);
-                    out.push(if is_valid && !v.is_nan() {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
+                visit_numeric!(data, validity, |v: f32| v as f64);
             }
-
-            // --- 64-bit Integer & Temporal Types ---
-            // Datetime, Duration, and Time are physically stored as i64.
-            // Convert the raw integers to float for arithmetic.
             ColumnVector::Int64 { data, validity }
             | ColumnVector::Datetime { data, validity, .. }
             | ColumnVector::Duration { data, validity, .. }
             | ColumnVector::Time { data, validity, .. } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
+                visit_numeric!(data, validity, |v: i64| v as f64);
             }
-
-            // --- 32-bit Integer & Date Types ---
-            // Date is physically stored as an i32 representing days since the Epoch.
             ColumnVector::Int32 { data, validity } | ColumnVector::Date { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
+                visit_numeric!(data, validity, |v: i32| v as f64);
             }
-
-            // --- Unsigned Integer Types ---
-            // Handled separately to accommodate different underlying data types in the enum variants.
-            ColumnVector::UInt32 { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
-            }
-            ColumnVector::UInt64 { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
-            }
-
-            // --- Small Integer Types ---
             ColumnVector::Int16 { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
+                visit_numeric!(data, validity, |v: i16| v as f64);
             }
             ColumnVector::Int8 { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) {
-                        v as f64
-                    } else {
-                        0.0
-                    });
-                }
+                visit_numeric!(data, validity, |v: i8| v as f64);
             }
-
-            // --- Boolean Type ---
-            // Logical mapping where true becomes 1.0 and false becomes 0.0.
+            ColumnVector::UInt64 { data, validity } => {
+                visit_numeric!(data, validity, |v: u64| v as f64);
+            }
+            ColumnVector::UInt32 { data, validity } => {
+                visit_numeric!(data, validity, |v: u32| v as f64);
+            }
             ColumnVector::Boolean { data, validity } => {
-                for (i, &v) in data.iter().enumerate().take(n) {
-                    out.push(if Self::is_valid_in_mask(validity, i) && v {
-                        1.0
-                    } else {
-                        0.0
-                    });
-                }
+                visit_bool!(data, validity);
             }
-
-            // --- Non-Numeric Types ---
-            // Strings and Categorical data cannot be projected to a continuous numerical scale.
-            // We return a zero-filled vector of length `n` as a safe fallback.
             ColumnVector::String { .. } | ColumnVector::Categorical { .. } => {
-                out.resize(n, 0.0);
+                for _ in 0..self.len() {
+                    visit(None);
+                }
             }
         }
+    }
 
+    #[inline]
+    fn mask_bit(bits: &[u8], index: usize) -> bool {
+        bits.get(index / 8)
+            .is_some_and(|byte| (byte >> (index % 8)) & 1 == 1)
+    }
+
+    /// Returns the category labels for a non-positional channel and each row's
+    /// index into that list.
+    ///
+    /// Missing values and literal `"NA"` share the reserved last label.
+    pub(crate) fn category_codes_with_missing(&self) -> CategoryCodes {
+        self.category_codes(true)
+    }
+
+    /// Returns the category labels of a positional channel and each row's
+    /// index into that list. Missing rows get `u32::MAX` and are left out.
+    pub(crate) fn category_codes_dropping_missing(&self) -> CategoryCodes {
+        self.category_codes(false)
+    }
+
+    fn category_codes(&self, missing_last: bool) -> CategoryCodes {
+        macro_rules! primitive {
+            ($data:expr, $validity:expr) => {{
+                build_category_codes(
+                    $data.len(),
+                    |row| Self::is_valid_in_mask($validity, row).then_some($data[row]),
+                    |row| $data[row].to_string(),
+                    missing_last,
+                )
+            }};
+        }
+
+        match self {
+            ColumnVector::String { data, validity } => build_category_codes(
+                data.len(),
+                |row| {
+                    if !Self::is_valid_in_mask(validity, row) {
+                        return None;
+                    }
+                    let text = data[row].as_str();
+                    (!missing_last || text != MISSING_CATEGORY).then_some(text)
+                },
+                |row| data[row].clone(),
+                missing_last,
+            ),
+            ColumnVector::Categorical {
+                keys,
+                values,
+                validity,
+            } => build_category_codes(
+                keys.len(),
+                |row| {
+                    if !Self::is_valid_in_mask(validity, row) {
+                        return None;
+                    }
+                    let key = keys[row] as usize;
+                    (!missing_last || values[key] != MISSING_CATEGORY).then_some(key)
+                },
+                |row| values[keys[row] as usize].clone(),
+                missing_last,
+            ),
+            ColumnVector::Boolean { data, validity } => primitive!(data, validity),
+            ColumnVector::Int8 { data, validity } => primitive!(data, validity),
+            ColumnVector::Int16 { data, validity } => primitive!(data, validity),
+            ColumnVector::Int32 { data, validity } => primitive!(data, validity),
+            ColumnVector::Int64 { data, validity } => primitive!(data, validity),
+            ColumnVector::UInt32 { data, validity } => primitive!(data, validity),
+            ColumnVector::UInt64 { data, validity } => primitive!(data, validity),
+            ColumnVector::Date { data, validity } => primitive!(data, validity),
+            ColumnVector::Datetime { data, validity, .. } => primitive!(data, validity),
+            ColumnVector::Duration { data, validity } => primitive!(data, validity),
+            ColumnVector::Time { data, validity } => primitive!(data, validity),
+            ColumnVector::Float64 { data, validity } => build_category_codes(
+                data.len(),
+                |row| {
+                    if !Self::is_valid_in_mask(validity, row) {
+                        return None;
+                    }
+                    let value = data[row];
+                    if value.is_nan() {
+                        return None;
+                    }
+                    Some(if value == 0.0 { 0.0f64 } else { value }.to_bits())
+                },
+                |row| data[row].to_string(),
+                missing_last,
+            ),
+            ColumnVector::Float32 { data, validity } => build_category_codes(
+                data.len(),
+                |row| {
+                    if !Self::is_valid_in_mask(validity, row) {
+                        return None;
+                    }
+                    let value = data[row];
+                    if value.is_nan() {
+                        return None;
+                    }
+                    Some(if value == 0.0 { 0.0f32 } else { value }.to_bits() as u64)
+                },
+                |row| data[row].to_string(),
+                missing_last,
+            ),
+        }
+    }
+
+    /// Projects the entire column into a contiguous `f64` vector.
+    ///
+    /// Missing or non-numeric cells become `0.0`. Use [`Self::to_f64_options`]
+    /// when a missing value must stay different from a real zero.
+    pub fn to_f64_vec(&self) -> Vec<f64> {
+        let mut out = Vec::with_capacity(self.len());
+        self.for_each_f64(|value| out.push(value.unwrap_or(0.0)));
         out
     }
 
-    /// Projects the column into a vector of `Option<f64>`, preserving the original
-    /// null/validity states. Useful for statistical calculations where nulls
-    /// should not be coerced to 0.0.
+    /// Projects the column into `Option<f64>` values, keeping missing cells as
+    /// `None`.
     pub fn to_f64_options(&self) -> Vec<Option<f64>> {
-        (0..self.len()).map(|i| self.get(i).to_f64()).collect()
+        let mut out = Vec::with_capacity(self.len());
+        self.for_each_f64(|value| out.push(value));
+        out
     }
 
     /// Creates a new ColumnVector containing only the specified rows based on the provided indices.
@@ -798,11 +926,6 @@ impl ColumnVector {
         Some(new_mask)
     }
 
-    /// Returns true if any row is null (validity bitmask or `NaN`).
-    pub fn has_null(&self) -> bool {
-        (0..self.len()).any(|i| self.is_null(i))
-    }
-
     /// Returns true if the value at the given row is considered "null".
     ///
     /// This method is the "source of truth" for data presence. It checks:
@@ -848,205 +971,19 @@ impl ColumnVector {
         }
     }
 
-    /// Returns the number of unique non-null values in the column.
-    ///
-    /// The 'Null' state is determined strictly by the validity bitmask.
-    /// For floating-point types, NaNs are treated as valid unique values if
-    /// the bitmask marks the row as valid.
-    pub fn n_unique(&self) -> usize {
-        // --- FAST PATH: Categorical ---
-        if let ColumnVector::Categorical { values, .. } = self {
-            return values.len();
-        }
-
-        // Every arm collects the distinct values of one column into a set.
-        macro_rules! unique_impl {
-            ($data:expr, $validity:expr) => {{
-                let data = $data;
-                let validity = $validity;
-                let mut seen = HashSet::new();
-                for i in 0..data.len() {
-                    if Self::is_valid_in_mask(validity, i) {
-                        seen.insert(data[i].clone());
-                    }
-                }
-                seen.len()
-            }};
-        }
-
-        match self {
-            ColumnVector::Categorical { .. } => unreachable!(),
-
-            // --- FLOAT PATHS ---
-            // Even though we use validity masks, we still normalize -0.0 and 0.0
-            // so they are not counted as two different unique values.
-            ColumnVector::Float64 { data, validity } => {
-                let mut seen = HashSet::new();
-                for (i, &value) in data.iter().enumerate() {
-                    if Self::is_valid_in_mask(validity, i) {
-                        seen.insert(if value == 0.0 { 0.0 } else { value }.to_bits());
-                    }
-                }
-                seen.len()
-            }
-            ColumnVector::Float32 { data, validity } => {
-                let mut seen = HashSet::new();
-                for (i, &value) in data.iter().enumerate() {
-                    if Self::is_valid_in_mask(validity, i) {
-                        seen.insert(if value == 0.0 { 0.0 } else { value }.to_bits());
-                    }
-                }
-                seen.len()
-            }
-
-            // --- ALL OTHER PATHS ---
-            ColumnVector::String { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Int64 { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Int32 { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Int16 { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Int8 { data, validity } => unique_impl!(data, validity),
-            ColumnVector::UInt64 { data, validity } => unique_impl!(data, validity),
-            ColumnVector::UInt32 { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Boolean { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Date { data, validity } => unique_impl!(data, validity),
-            ColumnVector::Datetime { data, validity, .. } => unique_impl!(data, validity),
-            ColumnVector::Duration { data, validity, .. } => unique_impl!(data, validity),
-            ColumnVector::Time { data, validity, .. } => unique_impl!(data, validity),
-        }
-    }
-
-    /// The label of one row for a non-positional aesthetic: the cell's string,
-    /// or [`MISSING_CATEGORY`] when the cell is null (validity bit or `NaN`).
-    ///
-    /// This is the per-row counterpart of [`labels_with_missing`], so a row's
-    /// label always appears in the list that list returns.
-    ///
-    /// [`labels_with_missing`]: Self::labels_with_missing
-    pub fn label_with_missing(&self, row: usize) -> String {
-        self.get(row)
-            .to_string()
-            .unwrap_or_else(|| MISSING_CATEGORY.to_string())
-    }
-
     /// The category list a non-positional aesthetic should show.
-    ///
-    /// It is [`unique_values`](Self::unique_values) with one addition: if the
-    /// column has any missing value, the reserved [`MISSING_CATEGORY`] label is
-    /// appended last (a literal `"NA"` in the data is moved to that slot rather
-    /// than duplicated).
-    ///
-    /// Use this for colour/shape/size domains so observations with a missing
-    /// aesthetic are kept and listed; use [`unique_values`](Self::unique_values)
-    /// for positional domains, which drop missing values.
     pub fn labels_with_missing(&self) -> Vec<String> {
-        let mut labels = self.unique_values();
-        let missing_position = labels.iter().position(|label| label == MISSING_CATEGORY);
-        if let Some(position) = missing_position {
-            labels.remove(position);
-        }
-        if missing_position.is_some() || self.has_null() {
-            labels.push(MISSING_CATEGORY.to_string());
-        }
-        labels
+        self.category_codes_with_missing().labels
     }
 
     /// Returns a stable, unique list of values as Strings for Discrete scales.
-    ///
-    /// The 'Null' state is determined strictly by the validity bitmask.
-    /// This method preserves the "First Appearance" order to ensure stable
-    /// visual mapping in charts (e.g., consistent color assignment).
     pub fn unique_values(&self) -> Vec<String> {
-        // --- FAST PATH: Categorical ---
-        if let ColumnVector::Categorical { values, .. } = self {
-            return values.clone();
-        }
-
-        let mut result = Vec::new();
-
-        match self {
-            ColumnVector::Categorical { .. } => unreachable!(),
-
-            // --- FLOAT PATHS ---
-            // We trust the validity mask. NaNs are included if valid.
-            // We normalize -0.0 and 0.0 to prevent duplicate string entries.
-            ColumnVector::Float64 { data, validity } => {
-                let mut seen = HashSet::new();
-                for (i, &v) in data.iter().enumerate() {
-                    if Self::is_valid_in_mask(validity, i) {
-                        let norm = if v == 0.0 { 0.0 } else { v };
-                        if seen.insert(norm.to_bits()) {
-                            result.push(v.to_string());
-                        }
-                    }
-                }
-            }
-            ColumnVector::Float32 { data, validity } => {
-                let mut seen = HashSet::new();
-                for (i, &v) in data.iter().enumerate() {
-                    if Self::is_valid_in_mask(validity, i) {
-                        let norm = if v == 0.0 { 0.0 } else { v };
-                        if seen.insert(norm.to_bits()) {
-                            result.push(v.to_string());
-                        }
-                    }
-                }
-            }
-
-            // --- STRING PATH ---
-            ColumnVector::String { data, validity } => {
-                let mut seen = HashSet::new();
-                for (i, s) in data.iter().enumerate() {
-                    if Self::is_valid_in_mask(validity, i) && seen.insert(s) {
-                        result.push(s.clone());
-                    }
-                }
-            }
-
-            // --- PRIMITIVE & TEMPORAL PATHS ---
-            _ => {
-                self.collect_unique_primitives_as_strings(&mut result);
-            }
-        }
-        result
+        self.category_codes_dropping_missing().labels
     }
 
-    /// Internal helper that uses i128 casting to deduplicate various integer and
-    /// temporal types into a single stable String vector.
-    fn collect_unique_primitives_as_strings(&self, result: &mut Vec<String>) {
-        let mut seen = HashSet::<i128>::new();
-
-        macro_rules! collect_cast {
-            ($data:expr, $validity:expr) => {
-                for (i, &v) in $data.iter().enumerate() {
-                    if Self::is_valid_in_mask($validity, i) && seen.insert(v as i128) {
-                        result.push(v.to_string());
-                    }
-                }
-            };
-        }
-
-        match self {
-            ColumnVector::Int8 { data, validity } => collect_cast!(data, validity),
-            ColumnVector::Int16 { data, validity } => collect_cast!(data, validity),
-            ColumnVector::Int32 { data, validity } => collect_cast!(data, validity),
-            ColumnVector::Int64 { data, validity } => collect_cast!(data, validity),
-            ColumnVector::UInt64 { data, validity } => collect_cast!(data, validity),
-            ColumnVector::UInt32 { data, validity } => collect_cast!(data, validity),
-
-            ColumnVector::Date { data, validity } => collect_cast!(data, validity),
-            ColumnVector::Datetime { data, validity, .. } => collect_cast!(data, validity),
-            ColumnVector::Duration { data, validity, .. } => collect_cast!(data, validity),
-            ColumnVector::Time { data, validity, .. } => collect_cast!(data, validity),
-
-            ColumnVector::Boolean { data, validity } => {
-                for (i, &v) in data.iter().enumerate() {
-                    if Self::is_valid_in_mask(validity, i) && seen.insert(if v { 1 } else { 0 }) {
-                        result.push(v.to_string());
-                    }
-                }
-            }
-            _ => {}
-        }
+    /// Number of distinct non-missing values in the column.
+    pub fn n_unique(&self) -> usize {
+        self.category_codes_dropping_missing().labels.len()
     }
 
     /// Computes both minimum and maximum values in a single pass.
@@ -2055,5 +1992,56 @@ impl FromColumnVector for String {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod category_code_tests {
+    use super::*;
+
+    #[test]
+    fn numeric_scan_keeps_missing_values_distinct() {
+        let column = ColumnVector::from(vec![
+            Some(1.5_f64),
+            None,
+            Some(f64::NAN),
+            Some(-2.0),
+        ]);
+        assert_eq!(
+            column.to_f64_options(),
+            vec![Some(1.5), None, None, Some(-2.0)]
+        );
+        assert_eq!(column.to_f64_vec(), vec![1.5, 0.0, 0.0, -2.0]);
+    }
+
+    #[test]
+    fn category_codes_put_missing_and_na_last() {
+        let column = ColumnVector::from(vec![
+            Some("b"),
+            None,
+            Some("a"),
+            Some("NA"),
+            Some("b"),
+        ]);
+        let map = column.category_codes_with_missing();
+        assert_eq!(map.labels, vec!["b", "a", "NA"]);
+        assert_eq!(map.codes, vec![0, 2, 1, 2, 0]);
+    }
+
+    #[test]
+    fn positional_category_codes_drop_missing_rows() {
+        let column = ColumnVector::from(vec![Some(2_i32), None, Some(1), Some(2)]);
+        let map = column.category_codes_dropping_missing();
+        assert_eq!(map.labels, vec!["2", "1"]);
+        assert_eq!(map.codes, vec![0, u32::MAX, 1, 0]);
+    }
+
+    #[test]
+    fn negative_zero_and_zero_share_a_category() {
+        let column = ColumnVector::from(vec![Some(-0.0_f64), Some(0.0), None, Some(1.0)]);
+        let map = column.category_codes_with_missing();
+        assert_eq!(map.labels.len(), 3);
+        assert_eq!(map.codes[0], map.codes[1]);
+        assert_eq!(map.labels.last().map(String::as_str), Some(MISSING_CATEGORY));
     }
 }

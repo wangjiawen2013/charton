@@ -1,14 +1,12 @@
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
-use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
+use crate::core::data::{ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::transform::bin_transform::BinEdges;
-use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
-    /// Handle grouping and aggregation of data for histogram chart.
-    /// Uses explicit unique_values() for color to maintain consistent appearance order.
+    /// Bins the x values and counts how many fall into each bin.
     pub(crate) fn transform_histogram_data(mut self) -> Result<Self, ChartonError> {
         let x_enc = self
             .encoding
@@ -22,110 +20,87 @@ impl<T: Mark> Chart<T> {
             .ok_or_else(|| ChartonError::Encoding("Y missing".into()))?;
         let color_enc = self.encoding.color.as_ref();
 
-        let bin_field = &x_enc.field;
-        let count_field = &y_enc.field;
-
-        let x_col = self.data.column(bin_field)?;
+        let bin_field = x_enc.field.clone();
+        let count_field = y_enc.field.clone();
+        let x_col = self.data.column(&bin_field)?;
 
         // One binning convention for the whole engine; see `BinEdges`.
         let edges = BinEdges::new(x_col, x_enc.bins.unwrap_or(10));
         let n_bins = edges.map_or(0, |edges| edges.count());
 
-        // Pre-calculate bin midpoints (Natural numeric order for X-axis)
-        let bin_middles: Vec<f64> = (0..n_bins)
-            .map(|index| edges.map_or(0.0, |edges| edges.center_of(index)))
-            .collect();
-
-        let color_list: Vec<String> = if let Some(c_enc) = color_enc {
-            self.data.column(&c_enc.field)?.labels_with_missing()
-        } else {
-            vec![format!("{}_default", TEMP_SUFFIX)]
-        };
-
-        let mut lookup: HashMap<(usize, String), f64> = HashMap::new();
-        let row_count = self.data.height();
-
-        for i in 0..row_count {
-            // Missing values in the binned value or the colour group drop the
-            // row (Vega-Lite/ggplot2).
-            if x_col.is_null(i) {
-                continue;
+        // Group labels and a compact group number per row, or one default group.
+        let (color_labels, color_codes) = match color_enc {
+            Some(c_enc) => {
+                let map = self.data.column(&c_enc.field)?.category_codes_with_missing();
+                (map.labels, Some(map.codes))
             }
-            let Some(edges) = edges else {
-                break;
-            };
-            let value = x_col.get(i).to_f64().unwrap_or(edges.start_of(0));
-            let bin_idx = edges.index_of(value);
+            None => (vec![format!("{}_default", TEMP_SUFFIX)], None),
+        };
+        let group_count = color_labels.len();
+        let mut counts = vec![0.0_f64; n_bins * group_count];
 
-            // Colour is non-positional: a missing value is kept as the reserved
-            // grey "NA" series rather than dropping a valid observation.
-            let color_label = if let Some(c_enc) = color_enc {
-                self.data
-                    .get(&c_enc.field, i)
-                    .to_string()
-                    .unwrap_or_else(|| MISSING_CATEGORY.to_string())
-            } else {
-                format!("{}_default", TEMP_SUFFIX)
-            };
-
-            *lookup.entry((bin_idx, color_label)).or_insert(0.0) += 1.0;
+        if let Some(edges) = edges {
+            let mut row = 0usize;
+            x_col.for_each_f64(|value| {
+                if let Some(value) = value {
+                    let bin = edges.index_of(value);
+                    let group = color_codes
+                        .as_ref()
+                        .map_or(0, |codes| codes[row] as usize);
+                    counts[bin * group_count + group] += 1.0;
+                }
+                row += 1;
+            });
         }
 
         if y_enc.normalize {
             if color_enc.is_some() {
-                let mut color_sums = HashMap::new();
-                for ((_, color), count) in &lookup {
-                    *color_sums.entry(color.clone()).or_insert(0.0) += *count;
-                }
-                for ((_, color), count) in lookup.iter_mut() {
-                    let total = color_sums.get(color).copied().unwrap_or(1.0);
+                for group in 0..group_count {
+                    let total: f64 = (0..n_bins)
+                        .map(|bin| counts[bin * group_count + group])
+                        .sum();
                     if total > 0.0 {
-                        *count /= total;
+                        for bin in 0..n_bins {
+                            counts[bin * group_count + group] /= total;
+                        }
                     }
                 }
             } else {
-                let total: f64 = lookup.values().sum();
+                let total: f64 = counts.iter().sum();
                 if total > 0.0 {
-                    for count in lookup.values_mut() {
+                    for count in &mut counts {
                         *count /= total;
                     }
                 }
             }
         }
 
-        let mut final_x = Vec::new();
-        let mut final_y = Vec::new();
-        let mut final_color = Vec::new();
+        let total_rows = n_bins * group_count;
+        let mut final_x = Vec::with_capacity(total_rows);
+        let mut final_y = Vec::with_capacity(total_rows);
+        let mut final_color = Vec::with_capacity(if color_enc.is_some() { total_rows } else { 0 });
 
-        for (bin_idx, &mid) in bin_middles.iter().enumerate().take(n_bins) {
-            for color in &color_list {
-                let count = lookup
-                    .get(&(bin_idx, color.clone()))
-                    .copied()
-                    .unwrap_or(0.0);
-
-                final_x.push(mid);
-                final_y.push(count);
-
+        for bin in 0..n_bins {
+            let middle = edges.map_or(0.0, |edges| edges.center_of(bin));
+            for (group, label) in color_labels.iter().enumerate() {
+                final_x.push(middle);
+                final_y.push(counts[bin * group_count + group]);
                 if color_enc.is_some() {
-                    final_color.push(color.clone());
+                    final_color.push(label.clone());
                 }
             }
         }
 
         let mut new_ds = Dataset::new();
-
-        // Updated to use Float64 variant with validity: None
-        // (Calculated bins and counts are guaranteed to be present)
         new_ds.add_column(
-            bin_field,
+            &bin_field,
             ColumnVector::Float64 {
                 data: final_x,
                 validity: None,
             },
         )?;
         new_ds.add_column(
-            count_field,
+            &count_field,
             ColumnVector::Float64 {
                 data: final_y,
                 validity: None,

@@ -312,6 +312,8 @@ impl<T: Mark> Chart<T> {
 
         // Group by `(centre, lane)` and solve the lanes once, exactly as the
         // box plot and point marks do, so a dodged band lines up with them.
+        let value_values = value_col.to_f64_options();
+        let width_values = width_col.to_f64_options();
         let layout = build_lane_layout(
             &self.data,
             params.center.as_deref(),
@@ -323,8 +325,8 @@ impl<T: Mark> Chart<T> {
                 split: params.split,
             },
             |i| {
-                let value = value_col.get(i).to_f64()?;
-                let width = width_col.get(i).to_f64()?;
+                let value = value_values[i]?;
+                let width = width_values[i]?;
                 (value.is_finite() && width.is_finite()).then_some((value, width))
             },
         )?;

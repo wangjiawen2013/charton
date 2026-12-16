@@ -161,6 +161,7 @@ impl<T: Mark> Chart<T> {
 
         // Group the raw observations by `(category, lane)` and solve the lanes,
         // exactly as `transform_band` does, so boxes sit over their bands.
+        let value_values = value_col.to_f64_options();
         let layout = build_lane_layout(
             &self.data,
             params.category.as_deref(),
@@ -172,7 +173,7 @@ impl<T: Mark> Chart<T> {
                 split: false,
             },
             |i| {
-                let value = value_col.get(i).to_f64()?;
+                let value = value_values[i]?;
                 value.is_finite().then_some(value)
             },
         )?;

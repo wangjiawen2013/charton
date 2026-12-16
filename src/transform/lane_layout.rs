@@ -18,7 +18,7 @@
 //!
 //! [`MISSING_CATEGORY`]: crate::core::data::MISSING_CATEGORY
 
-use crate::core::data::{Dataset, MISSING_CATEGORY};
+use crate::core::data::Dataset;
 use crate::error::ChartonError;
 use crate::position::Position;
 use std::collections::HashMap;
@@ -109,63 +109,44 @@ where
         None => None,
     };
 
-    let category_order: Vec<Option<String>> = match &category_col {
-        Some(col) => col.unique_values().into_iter().map(Some).collect(),
-        None => vec![None],
-    };
-    let group_order: Vec<Option<String>> = match &group_col {
-        Some(col) => col.labels_with_missing().into_iter().map(Some).collect(),
-        None => vec![None],
-    };
+    let category_codes = category_col
+        .as_ref()
+        .map(|col| col.category_codes_dropping_missing());
+    let group_codes = group_col
+        .as_ref()
+        .map(|col| col.category_codes_with_missing());
 
-    let category_index: HashMap<Option<String>, usize> = category_order
-        .iter()
-        .cloned()
-        .enumerate()
-        .map(|(i, label)| (label, i))
-        .collect();
-    let group_index: HashMap<Option<String>, usize> = group_order
-        .iter()
-        .cloned()
-        .enumerate()
-        .map(|(i, label)| (label, i))
-        .collect();
+    let category_order: Vec<String> = category_codes
+        .as_ref()
+        .map(|map| map.labels.clone())
+        .unwrap_or_else(|| vec!["all".to_string()]);
+    let group_order: Vec<String> = group_codes
+        .as_ref()
+        .map(|map| map.labels.clone())
+        .unwrap_or_else(|| vec!["all".to_string()]);
 
     // Gather the payload per `(category, lane)` cell, skipping rows that carry
-    // no usable value.
+    // no usable value. Category is positional, so a missing category drops the
+    // row; group keeps missing values in the reserved last lane.
     let mut cells: HashMap<(usize, usize), Vec<T>> = HashMap::new();
     let mut present: Vec<(usize, usize)> = Vec::new();
     for i in 0..data.height() {
         let Some(value) = extract(i) else {
             continue;
         };
-        // `category` is positional: a missing value drops the row. `group` is
-        // non-positional (a lane/colour): a missing value becomes the reserved
-        // "NA" lane, so the observation is kept.
-        let category_label = match &category_col {
-            Some(col) => {
-                let label = col
-                    .get(i)
-                    .to_string()
-                    .unwrap_or_else(|| MISSING_CATEGORY.to_string());
-                if label == MISSING_CATEGORY {
+        let ci = match &category_codes {
+            Some(map) => {
+                let code = map.codes[i];
+                if code == u32::MAX {
                     continue;
                 }
-                Some(label)
+                code as usize
             }
-            None => None,
+            None => 0,
         };
-        let group_label = group_col.as_ref().map(|col| {
-            col.get(i)
-                .to_string()
-                .unwrap_or_else(|| MISSING_CATEGORY.to_string())
-        });
-        let (Some(&ci), Some(&gi)) = (
-            category_index.get(&category_label),
-            group_index.get(&group_label),
-        ) else {
-            continue;
-        };
+        let gi = group_codes
+            .as_ref()
+            .map_or(0, |map| map.codes[i] as usize);
         let held = cells.entry((ci, gi)).or_default();
         if held.is_empty() {
             present.push((ci, gi));
@@ -186,10 +167,8 @@ where
             Some(LaneCell {
                 category_index: ci,
                 group_index: gi,
-                category_label: category_order[ci]
-                    .clone()
-                    .unwrap_or_else(|| "all".to_string()),
-                group_label: group_order[gi].clone().unwrap_or_else(|| "all".to_string()),
+                category_label: category_order[ci].clone(),
+                group_label: group_order[gi].clone(),
                 values,
             })
         })

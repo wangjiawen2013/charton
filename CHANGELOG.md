@@ -8,6 +8,14 @@ predate this file.
 
 ### Changed
 
+- **Columns are read once and grouped by small integers.** The numeric and
+  grouping helpers on `ColumnVector` now check a column's type once, then walk
+  its values directly. Histograms, bars, areas, box plots, error bars, density
+  curves and the renderers use these helpers instead of asking every row for a
+  value and building a new category string. A 500k-row histogram (100 bins)
+  dropped from 57.5 ms to 3.7 ms for SVG and from 64.8 ms to 11.7 ms for PNG;
+  grouped transforms also avoid one hash-map string allocation per row.
+
 - **An SVG run writes its paint once.** Consecutive primitives that share a
   paint now get one `<g fill="…" stroke="…">` and then carry only their
   geometry. Every attribute that moves onto the group is inherited in SVG, so

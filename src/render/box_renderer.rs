@@ -70,13 +70,21 @@ impl MarkRenderer for Chart<MarkBoxplot> {
         let unit_step_norm = (x_scale.normalize(1.0) - x_scale.normalize(0.0)).abs();
 
         let x_col = df_source.column(&x_enc.field)?;
+        let x_categories = x_col.category_codes_dropping_missing();
         let boundary_tag = format!("{}_boundary", TEMP_SUFFIX);
+        let boundary_code = x_categories
+            .labels
+            .iter()
+            .position(|label| label == &boundary_tag)
+            .map(|index| index as u32);
+        let groups_counts = groups_count_col.to_f64_vec();
+        let sub_indices = sub_idx_col.to_f64_vec();
 
         let box_elements: Vec<BoxElement> = (0..row_count)
             .filter_map(|i| {
                 // 1. Ghost/Boundary Check
-                let x_val = x_col.get(i).to_string()?;
-                if x_val == boundary_tag {
+                let x_code = x_categories.codes[i];
+                if x_code == u32::MAX || Some(x_code) == boundary_code {
                     return None;
                 }
 
@@ -88,8 +96,8 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                 let min_val = min_n[i]?;
                 let max_val = max_n[i]?;
 
-                let total_groups = groups_count_col.get(i).to_f64().unwrap_or(1.0);
-                let sub_idx = sub_idx_col.get(i).to_f64().unwrap_or(0.0);
+                let total_groups = groups_counts[i];
+                let sub_idx = sub_indices[i];
 
                 // --- DODGE LOGIC ---
                 // The side-by-side layout is owned by `Position`; the renderer

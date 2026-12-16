@@ -105,10 +105,12 @@ impl<T: Mark> Chart<T> {
         let x_col = self.data.column(&params.x)?;
         let y_col = self.data.column(&params.y)?;
 
+        let x_values = x_col.to_f64_options();
+        let y_values = y_col.to_f64_options();
         let mut xs = Vec::with_capacity(row_count);
         let mut ys = Vec::with_capacity(row_count);
-        for i in 0..row_count {
-            if let (Some(x), Some(y)) = (x_col.get(i).to_f64(), y_col.get(i).to_f64())
+        for (x, y) in x_values.into_iter().zip(y_values) {
+            if let (Some(x), Some(y)) = (x, y)
                 && x.is_finite()
                 && y.is_finite()
             {

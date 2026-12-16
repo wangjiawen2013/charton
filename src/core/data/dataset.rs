@@ -51,16 +51,6 @@ pub struct GroupedIndices {
     pub groups: Vec<(Option<String>, Vec<usize>)>,
 }
 
-#[derive(Hash, PartialEq, Eq)]
-enum InternalKey {
-    /// Handles i64 (Time/Datetime/Duration), i32 (Date), and raw bits of floats.
-    UInt(u64),
-    /// Fallback for true string columns.
-    Str(String),
-    /// Represents Null values across all types.
-    Null,
-}
-
 #[derive(Clone, Default)]
 pub struct Dataset {
     /// Maps column names to their index in the `columns` vector.
@@ -460,10 +450,9 @@ impl Dataset {
     /// Partitions the dataset by the values of `col_name`, preserving the order
     /// in which groups first appear.
     pub fn group_by(&self, col_name: Option<&str>) -> GroupedIndices {
-        // 1. Resolve the grouping column.
         let vector = match col_name.and_then(|name| self.column(name).ok()) {
             Some(vector) => vector,
-            // 2. No grouping column: one group holding every row.
+            // No grouping column: one group holding every row.
             None => {
                 return GroupedIndices {
                     groups: vec![(None, (0..self.row_count).collect())],
@@ -471,78 +460,27 @@ impl Dataset {
             }
         };
 
-        // 3. Walk the rows once, remembering each group's first appearance and
-        //    the rows that belong to it. `finalize_groups` sorts by that first
-        //    appearance, so the group order follows the data order.
-        let mut groups_map: HashMap<InternalKey, (usize, Vec<usize>)> = HashMap::with_capacity(128);
-        for i in 0..self.row_count {
-            let key = self.get_internal_key(vector, i);
+        let categories = vector.category_codes_dropping_missing();
+        let mut groups_map: HashMap<u32, (usize, Vec<usize>)> = HashMap::new();
+        for row in 0..self.row_count {
+            let code = categories.codes[row];
             groups_map
-                .entry(key)
-                .and_modify(|(_, indices)| indices.push(i))
-                .or_insert_with(|| (i, vec![i]));
+                .entry(code)
+                .and_modify(|(_, indices)| indices.push(row))
+                .or_insert_with(|| (row, vec![row]));
         }
 
-        self.finalize_groups(groups_map, vector)
-    }
+        let mut sorted: Vec<_> = groups_map.into_iter().collect();
+        sorted.sort_by_key(|(_, (first, _))| *first);
 
-    /// Helper to extract an InternalKey without allocating a String.
-    fn get_internal_key(&self, vector: &ColumnVector, i: usize) -> InternalKey {
-        // Check both explicit nulls and NaN values.
-        if vector.is_null(i) {
-            return InternalKey::Null;
-        }
-
-        match vector {
-            // Categorical uses the physical u32 key - very fast hashing.
-            ColumnVector::Categorical { keys, .. } => InternalKey::UInt(keys[i] as u64),
-
-            ColumnVector::Float64 { data, .. } => InternalKey::UInt(data[i].to_bits()),
-            ColumnVector::Float32 { data, .. } => InternalKey::UInt(data[i].to_bits() as u64),
-            ColumnVector::Int64 { data, .. } => InternalKey::UInt(data[i] as u64),
-            ColumnVector::Int32 { data, .. } => InternalKey::UInt(data[i] as u64),
-            ColumnVector::UInt32 { data, .. } => InternalKey::UInt(data[i] as u64),
-            ColumnVector::UInt64 { data, .. } => InternalKey::UInt(data[i]),
-            ColumnVector::Datetime { data, .. } => InternalKey::UInt(data[i] as u64),
-
-            // Strings require cloning, which is the slowest path.
-            ColumnVector::String { data, .. } => InternalKey::Str(data[i].clone()),
-            _ => InternalKey::Null,
-        }
-    }
-
-    /// Finalizes groups by converting InternalKeys back to Option<String>
-    /// and sorting by the first-seen index to preserve input order.
-    fn finalize_groups(
-        &self,
-        groups_map: HashMap<InternalKey, (usize, Vec<usize>)>,
-        vector: &ColumnVector,
-    ) -> GroupedIndices {
-        // 1. Convert HashMap to Vec for sorting.
-        let mut sorted_groups: Vec<(InternalKey, (usize, Vec<usize>))> =
-            groups_map.into_iter().collect();
-
-        // 2. Sort groups based on their first appearance to maintain stability.
-        sorted_groups.sort_by_key(|(_, (first_idx, _))| *first_idx);
-
-        // 3. Transform InternalKey back to human-readable Option<String>.
-        let groups = sorted_groups
+        let groups = sorted
             .into_iter()
-            .map(|(key, (_, mut indices))| {
-                let label = match key {
-                    InternalKey::UInt(val) => match vector {
-                        // For Categorical, we pull the string from the dictionary.
-                        ColumnVector::Categorical { values, .. } => {
-                            values.get(val as usize).cloned()
-                        }
-                        // For other numeric types, we format as string.
-                        _ => Some(val.to_string()),
-                    },
-                    InternalKey::Str(s) => Some(s),
-                    InternalKey::Null => None,
+            .map(|(code, (_, mut indices))| {
+                let label = if code == u32::MAX {
+                    None
+                } else {
+                    Some(categories.labels[code as usize].clone())
                 };
-
-                // Sort row indices for better memory locality during subsequent "take" operations.
                 indices.sort_unstable();
                 (label, indices)
             })
@@ -991,6 +929,13 @@ impl AggregateOp {
     /// This method performs statistical calculations directly on the provided
     /// ColumnVector using only the specified row indices.
     pub fn aggregate_by_index(&self, col: &ColumnVector, indices: &[usize]) -> f64 {
+        let values = col.to_f64_options();
+        self.aggregate_selected(&values, indices)
+    }
+
+    /// Aggregates the rows named by `indices` from a column already converted
+    /// to numbers, so a transform calling many groups reads the column once.
+    pub(crate) fn aggregate_selected(&self, values: &[Option<f64>], indices: &[usize]) -> f64 {
         if indices.is_empty() {
             return f64::NAN;
         }
@@ -1002,7 +947,7 @@ impl AggregateOp {
                 let mut sum = 0.0;
                 let mut has_valid = false;
                 for &i in indices {
-                    if let Some(v) = col.get(i).to_f64() {
+                    if let Some(v) = values[i] {
                         sum += v;
                         has_valid = true;
                     }
@@ -1014,7 +959,7 @@ impl AggregateOp {
                 let mut sum = 0.0;
                 let mut count = 0;
                 for &i in indices {
-                    if let Some(v) = col.get(i).to_f64() {
+                    if let Some(v) = values[i] {
                         sum += v;
                         count += 1;
                     }
@@ -1028,7 +973,7 @@ impl AggregateOp {
 
             AggregateOp::Min => indices
                 .iter()
-                .filter_map(|&i| col.get(i).to_f64())
+                .filter_map(|&i| values[i])
                 .fold(None, |acc: Option<f64>, v| {
                     Some(acc.map_or(v, |m| m.min(v)))
                 })
@@ -1036,30 +981,22 @@ impl AggregateOp {
 
             AggregateOp::Max => indices
                 .iter()
-                .filter_map(|&i| col.get(i).to_f64())
+                .filter_map(|&i| values[i])
                 .fold(None, |acc: Option<f64>, v| {
                     Some(acc.map_or(v, |m| m.max(v)))
                 })
                 .unwrap_or(f64::NAN),
 
             AggregateOp::Median => {
-                let vals = self.extract_and_sort(col, indices);
+                let mut vals: Vec<f64> = indices
+                    .iter()
+                    .filter_map(|&i| values[i])
+                    .filter(|v| !v.is_nan())
+                    .collect();
+                vals.sort_unstable_by(|a, b| a.total_cmp(b));
                 get_quantile(&vals, 0.5)
             }
         }
-    }
-
-    fn extract_and_sort(&self, col: &ColumnVector, indices: &[usize]) -> Vec<f64> {
-        // Filter out NaNs and Nulls to ensure sort stability
-        let mut vals: Vec<f64> = indices
-            .iter()
-            .filter_map(|&i| col.get(i).to_f64())
-            .filter(|v| !v.is_nan())
-            .collect();
-
-        // Use total_cmp if available (Rust 1.62+) for a consistent ordering of floats
-        vals.sort_unstable_by(|a, b| a.total_cmp(b));
-        vals
     }
 }
 
@@ -1107,8 +1044,7 @@ mod tests {
     }
 
     /// `labels_with_missing` keeps observations with a missing non-positional
-    /// value by adding one `"NA"` level, always placed last, and the per-row
-    /// `label_with_missing` agrees with it.
+    /// value by adding one `"NA"` level, always placed last.
     #[test]
     fn labels_with_missing_appends_na_last() {
         // Rows: b, null, a.
@@ -1116,7 +1052,6 @@ mod tests {
             data: vec!["b".into(), "ignored".into(), "a".into()],
             validity: Some(vec![0b101]),
         };
-        assert!(with_null.has_null());
         assert_eq!(with_null.labels_with_missing(), vec!["b", "a", "NA"]);
 
         // No nulls: unchanged, and the helper reports no missing values.
@@ -1124,7 +1059,6 @@ mod tests {
             data: vec!["b".into(), "a".into()],
             validity: None,
         };
-        assert!(!clean.has_null());
         assert_eq!(clean.labels_with_missing(), vec!["b", "a"]);
 
         // A literal "NA" value is moved to the last slot, not duplicated.
@@ -1134,8 +1068,6 @@ mod tests {
         };
         assert_eq!(literal.labels_with_missing(), vec!["a", "NA"]);
 
-        // `label_with_missing` agrees with the label set.
-        assert_eq!(with_null.label_with_missing(1), "NA");
     }
 
     /// `type_prototype` keeps the metadata a transform restores and drops the

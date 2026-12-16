@@ -53,48 +53,63 @@ impl<T: Mark> Chart<T> {
         };
 
         let row_count = self.data.height();
-        let mut groups: HashMap<(String, String), Vec<usize>> = HashMap::new();
-        let mut appearance_order = Vec::new();
+
+        let (x_codes, x_labels) = match x_edges {
+            Some(edges) => {
+                let mut codes = vec![u32::MAX; row_count];
+                let mut row = 0usize;
+                x_col.for_each_f64(|value| {
+                    if let Some(value) = value {
+                        codes[row] = edges.index_of(value) as u32;
+                    }
+                    row += 1;
+                });
+                let labels = (0..edges.count())
+                    .map(|index| edges.center_of(index).to_string())
+                    .collect();
+                (codes, labels)
+            }
+            None => {
+                let map = x_col.category_codes_dropping_missing();
+                (map.codes, map.labels)
+            }
+        };
+        let (y_codes, y_labels) = match y_edges {
+            Some(edges) => {
+                let mut codes = vec![u32::MAX; row_count];
+                let mut row = 0usize;
+                y_col.for_each_f64(|value| {
+                    if let Some(value) = value {
+                        codes[row] = edges.index_of(value) as u32;
+                    }
+                    row += 1;
+                });
+                let labels = (0..edges.count())
+                    .map(|index| edges.center_of(index).to_string())
+                    .collect();
+                (codes, labels)
+            }
+            None => {
+                let map = y_col.category_codes_dropping_missing();
+                (map.codes, map.labels)
+            }
+        };
+
+        let mut groups: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+        let mut appearance_order: Vec<(u32, u32)> = Vec::new();
         let mut seen_coords = HashSet::new();
 
         for i in 0..row_count {
             // A missing x or y coordinate drops the cell (Vega-Lite/ggplot2),
             // rather than landing in the first bin or a "null" level.
-            if x_col.is_null(i) || y_col.is_null(i) {
+            let (x_code, y_code) = (x_codes[i], y_codes[i]);
+            if x_code == u32::MAX || y_code == u32::MAX {
                 continue;
             }
-            // Resolve X coordinate identifier
-            let x_key = match x_edges {
-                Some(edges) => {
-                    let value = x_col.get(i).to_f64().unwrap_or(edges.start_of(0));
-                    edges.center_of(edges.index_of(value)).to_string()
-                }
-                None => x_col
-                    .get(i)
-                    .to_string()
-                    .unwrap_or_else(|| "null".to_string()),
-            };
-
-            // Resolve Y coordinate identifier
-            let y_key = match y_edges {
-                Some(edges) => {
-                    let value = y_col.get(i).to_f64().unwrap_or(edges.start_of(0));
-                    edges.center_of(edges.index_of(value)).to_string()
-                }
-                None => y_col
-                    .get(i)
-                    .to_string()
-                    .unwrap_or_else(|| "null".to_string()),
-            };
-
-            let coord = (x_key, y_key);
-
-            // Track unique coordinates in order of discovery for stable rendering
-            if seen_coords.insert(coord.clone()) {
-                appearance_order.push(coord.clone());
+            let coord = (x_code, y_code);
+            if seen_coords.insert(coord) {
+                appearance_order.push(coord);
             }
-
-            // Collect the row index for later aggregation
             groups.entry(coord).or_default().push(i);
         }
 
@@ -103,13 +118,13 @@ impl<T: Mark> Chart<T> {
         let mut final_color = Vec::with_capacity(appearance_order.len());
 
         let agg_op = color_enc.aggregate;
+        let color_values = color_col.to_f64_options();
 
         for coord in appearance_order {
             if let Some(indices) = groups.get(&coord) {
-                let aggregated_val = agg_op.aggregate_by_index(color_col, indices);
-
-                final_x.push(coord.0);
-                final_y.push(coord.1);
+                let aggregated_val = agg_op.aggregate_selected(&color_values, indices);
+                final_x.push(x_labels[coord.0 as usize].clone());
+                final_y.push(y_labels[coord.1 as usize].clone());
                 final_color.push(aggregated_val);
             }
         }

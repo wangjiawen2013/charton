@@ -55,15 +55,16 @@ impl<T: Mark> Chart<T> {
         // Determine unique groups to establish deterministic slot ordering.
         // Colour is non-positional: a missing value becomes the reserved "NA"
         // lane so it is not lumped into the first group or dropped.
-        let color_uniques = color_col.labels_with_missing();
-        let color_map: HashMap<String, usize> = color_uniques
+        let x_categories = x_col.category_codes_dropping_missing();
+        let color_categories = color_col.category_codes_with_missing();
+        let missing_x_code = x_categories
+            .labels
             .iter()
-            .enumerate()
-            .map(|(i, v)| (v.clone(), i))
-            .collect();
+            .position(|label| label == "null")
+            .map_or(x_categories.labels.len() as u32, |index| index as u32);
 
         let row_count = self.data.height();
-        let total_groups = color_uniques.len() as f64;
+        let total_groups = color_categories.labels.len() as f64;
 
         // Pre-allocate vectors for columnar injection.
         let mut final_sub_idx = Vec::with_capacity(row_count);
@@ -71,24 +72,23 @@ impl<T: Mark> Chart<T> {
         let mut final_swarm_idx = Vec::with_capacity(row_count);
 
         // Counter to track point density within a specific (Category, Color) intersection.
-        let mut group_counters: HashMap<(String, String), usize> = HashMap::new();
+        let mut group_counters: HashMap<(u32, u32), usize> = HashMap::new();
 
         for i in 0..row_count {
-            let x_val = x_col
-                .get(i)
-                .to_string()
-                .unwrap_or_else(|| "null".to_string());
-            let c_val = color_col.label_with_missing(i);
+            let x_code = match x_categories.codes[i] {
+                u32::MAX => missing_x_code,
+                code => code,
+            };
+            let c_idx = color_categories.codes[i];
 
             // A. sub_idx: Maps the point to its specific dodge-lane.
-            let c_idx = *color_map.get(&c_val).unwrap_or(&0);
             final_sub_idx.push(c_idx as f64);
 
             // B. groups_count: Defines the divisor for calculating lane widths in the renderer.
             final_groups_count.push(total_groups);
 
             // C. swarm_local_idx: Provides the sequence ID for Force-Directed Beeswarm layouts.
-            let b_idx = group_counters.entry((x_val, c_val)).or_insert(0);
+            let b_idx = group_counters.entry((x_code, c_idx)).or_insert(0);
             final_swarm_idx.push(*b_idx as f64);
             *b_idx += 1;
         }

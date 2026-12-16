@@ -515,14 +515,15 @@ pub(super) fn check_bar_fidelity(
         .filter_map(|field| data.column(field).ok())
         .collect();
 
+    let panel_maps: Vec<_> = panels
+        .iter()
+        .map(|panel| panel.category_codes_with_missing())
+        .collect();
+    let column_map = column.category_codes_with_missing();
     let mut seen = std::collections::HashSet::new();
     for row in 0..data.height() {
-        let mut key = String::new();
-        for panel in &panels {
-            key.push_str(&panel.label_with_missing(row));
-            key.push('\u{1f}');
-        }
-        key.push_str(&column.get(row).to_string().unwrap_or_default());
+        let mut key: Vec<u32> = panel_maps.iter().map(|map| map.codes[row]).collect();
+        key.push(column_map.codes[row]);
         if !seen.insert(key) {
             errors.push(
                 SpecError::new(

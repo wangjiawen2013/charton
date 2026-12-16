@@ -76,11 +76,12 @@ the difference is deliberate (see [Missing Values & Gaps](../concepts/missing_va
 |---|---|---|
 | `unique_values()` | the positional category list, in first-appearance order | nulls **excluded** |
 | `labels_with_missing()` | the full level list, first-appearance order | the reserved `MISSING_CATEGORY` (`"NA"`) listed **last** |
-| `label_with_missing(row)` | one row's label | null becomes `"NA"` |
 
 Positional channels (`x`, `y`) use `unique_values`, so a null drops the row.
 Non-positional channels (`color`, a transform's `group`) use
-`labels_with_missing`, so a null is kept as a grey `NA` level.
+`labels_with_missing`, so a null is kept as a grey `NA` level. Transforms read a
+column once and use compact category numbers per row, so no per-row string is
+created.
 
 ## 6. Null masks
 
@@ -123,10 +124,10 @@ Every transform is a thin composition of the primitives above:
 | Transform | Compute used |
 |---|---|
 | `transform_density` / `transform_density_2d` | `to_f64`, `min_max`, `get_quantile` (KDE) |
-| `transform_contour` | `to_f64`, `n_unique`, grid recovery |
+| `transform_contour` | numeric column scan, grid recovery |
 | `transform_quantile_box` | `AggregateOp`-style quantiles, `build_lane_layout` |
 | `transform_window` | ordered row scan, `update_column_f64` |
-| `mark_rect` / `mark_hist` | `n_unique`, `min_max`, `aggregate_by_index` |
+| `mark_rect` / `mark_hist` | category codes, `min_max`, indexed aggregation |
 
 ## See also
 

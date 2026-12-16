@@ -191,27 +191,25 @@ impl<T: Mark> Chart<T> {
             Some((0..STEPS).map(|i| lo + (i as f64) * step).collect())
         };
 
-        // The keys are the tuples of the groupby fields, in first-appearance
-        // order, so curves line up with the legend. With no groupby there is a
-        // single, empty key.
-        let group_columns: Vec<&ColumnVector> = params
+        let density_values = density_col.to_f64_options();
+
+        // Each group field is mapped to compact codes once, so the row loop
+        // compares small numbers instead of allocating a string per field.
+        let group_maps: Vec<_> = params
             .groupby
             .iter()
-            .map(|field| self.data.column(field))
+            .map(|field| {
+                self.data
+                    .column(field)
+                    .map(|col| col.category_codes_with_missing())
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
-        // A missing value in a groupby column becomes the reserved "NA" level.
-        // Whether it survives depends on how the field is used downstream:
-        // `lane_layout` drops it for a positional `category` but keeps it for a
-        // non-positional `group`, and colour keeps it (grey).
-        let group_key = |i: usize| -> Vec<String> {
-            group_columns
-                .iter()
-                .map(|col| col.label_with_missing(i))
-                .collect()
+        let group_key = |i: usize| -> Vec<u32> {
+            group_maps.iter().map(|map| map.codes[i]).collect()
         };
 
-        let group_order: Vec<Vec<String>> = if params.groupby.is_empty() {
+        let group_order: Vec<Vec<u32>> = if params.groupby.is_empty() {
             vec![Vec::new()]
         } else {
             let mut seen = HashSet::new();
@@ -225,25 +223,18 @@ impl<T: Mark> Chart<T> {
             order
         };
 
-        let mut groups: HashMap<Vec<String>, Vec<f64>> = HashMap::new();
+        let mut groups: HashMap<Vec<u32>, Vec<f64>> = HashMap::new();
         let row_count = self.data.height();
 
         if !params.groupby.is_empty() {
             for i in 0..row_count {
-                let Some(val) = density_col.get(i).to_f64() else {
+                let Some(value) = density_values[i] else {
                     continue;
                 };
-                let key = group_key(i);
-                groups.entry(key).or_default().push(val);
+                groups.entry(group_key(i)).or_default().push(value);
             }
         } else {
-            // Optimized path for global density calculation.
-            let mut all_obs = Vec::with_capacity(row_count);
-            for i in 0..row_count {
-                if let Some(val) = density_col.get(i).to_f64() {
-                    all_obs.push(val);
-                }
-            }
+            let all_obs: Vec<f64> = density_values.iter().flatten().copied().collect();
             groups.insert(Vec::new(), all_obs);
         }
 
@@ -302,8 +293,9 @@ impl<T: Mark> Chart<T> {
             final_y.extend(processed_y);
             final_x.extend(eval_points);
 
-            for (field_index, label) in key.iter().enumerate() {
-                final_groups[field_index].extend(std::iter::repeat_n(label.clone(), STEPS));
+            for (field_index, &code) in key.iter().enumerate() {
+                let label = group_maps[field_index].labels[code as usize].clone();
+                final_groups[field_index].extend(std::iter::repeat_n(label, STEPS));
             }
         }
 

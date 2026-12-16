@@ -76,10 +76,14 @@ impl MarkRenderer for Chart<MarkPoint> {
             .scale_type()
             .normalize_column(y_scale, df_source.column(&y_enc.field)?);
 
-        let sub_idx_col = df_source.column(&format!("{}_sub_idx", TEMP_SUFFIX)).ok();
-        let groups_count_col = df_source
+        let sub_indices = df_source
+            .column(&format!("{}_sub_idx", TEMP_SUFFIX))
+            .ok()
+            .map(|col| col.to_f64_options());
+        let groups_counts = df_source
             .column(&format!("{}_groups_count", TEMP_SUFFIX))
-            .ok();
+            .ok()
+            .map(|col| col.to_f64_options());
 
         let color_norms = context.spec.aesthetics.color.as_ref().and_then(|m| {
             let s = m.scale_impl.as_ref();
@@ -109,8 +113,8 @@ impl MarkRenderer for Chart<MarkPoint> {
                     &x_norms,
                     &y_norms,
                     &size_norms,
-                    sub_idx_col,
-                    groups_count_col,
+                    sub_indices.as_deref(),
+                    groups_counts.as_deref(),
                     unit_step_norm,
                     context,
                     mark_config,
@@ -124,8 +128,8 @@ impl MarkRenderer for Chart<MarkPoint> {
                     row_count,
                     &x_norms,
                     &y_norms,
-                    sub_idx_col,
-                    groups_count_col,
+                    sub_indices.as_deref(),
+                    groups_counts.as_deref(),
                     unit_step_norm,
                     context,
                     mark_config,
@@ -144,9 +148,11 @@ impl MarkRenderer for Chart<MarkPoint> {
                     let mut lane_width_norm = 0.0;
 
                     // Move the point into its category lane.
-                    if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
-                        let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
-                        let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
+                    if let (Some(sub_values), Some(group_values)) =
+                        (&sub_indices, &groups_counts)
+                    {
+                        let total_groups = group_values[i].unwrap_or(1.0);
+                        let sub_idx = sub_values[i].unwrap_or(0.0);
 
                         let position = lane_position(mark_config, categorical_x);
                         let box_width_data =
@@ -237,8 +243,8 @@ impl Chart<MarkPoint> {
         x_norms: &[Option<f64>],
         y_norms: &[Option<f64>],
         size_norms: &Option<Vec<Option<f64>>>,
-        sub_idx_col: Option<&crate::core::data::ColumnVector>,
-        groups_count_col: Option<&crate::core::data::ColumnVector>,
+        sub_indices: Option<&[Option<f64>]>,
+        groups_counts: Option<&[Option<f64>]>,
         unit_step_norm: f64,
         context: &PanelContext,
         mark_config: &MarkPoint,
@@ -253,8 +259,8 @@ impl Chart<MarkPoint> {
         // Lane of each point, read once so sorting can group by lane.
         let lane_ids: Vec<usize> = (0..row_count)
             .map(|i| {
-                sub_idx_col
-                    .and_then(|col| col.get(i).to_f64())
+                sub_indices
+                    .and_then(|values| values[i])
                     .unwrap_or(0.0) as usize
             })
             .collect();
@@ -295,9 +301,9 @@ impl Chart<MarkPoint> {
                 unit_step_norm * mark_config.span * context.panel.width
             };
 
-            if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
-                let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
-                let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
+            if let (Some(sub_values), Some(group_values)) = (sub_indices, groups_counts) {
+                let total_groups = group_values[i].unwrap_or(1.0);
+                let sub_idx = sub_values[i].unwrap_or(0.0);
                 lane_id = sub_idx as usize;
 
                 let position = lane_position(mark_config, categorical_x);
@@ -405,8 +411,8 @@ impl Chart<MarkPoint> {
         row_count: usize,
         x_norms: &[Option<f64>],
         y_norms: &[Option<f64>],
-        sub_idx_col: Option<&crate::core::data::ColumnVector>,
-        groups_count_col: Option<&crate::core::data::ColumnVector>,
+        sub_indices: Option<&[Option<f64>]>,
+        groups_counts: Option<&[Option<f64>]>,
         unit_step_norm: f64,
         context: &PanelContext,
         mark_config: &MarkPoint,
@@ -422,8 +428,8 @@ impl Chart<MarkPoint> {
             if x_norms[i].is_none() || y_norms[i].is_none() {
                 continue;
             }
-            let lane_id = sub_idx_col
-                .and_then(|col| col.get(i).to_f64())
+            let lane_id = sub_indices
+                .and_then(|values| values[i])
                 .unwrap_or(0.0) as usize;
             let category = (x_norms[i].unwrap_or(0.0) * 1000.0) as usize;
             lanes.entry((category, lane_id)).or_default().push(i);
@@ -467,8 +473,8 @@ impl Chart<MarkPoint> {
                 let (lane_center_n, lane_width_norm) = Self::point_lane(
                     i,
                     x_n,
-                    sub_idx_col,
-                    groups_count_col,
+                    sub_indices,
+                    groups_counts,
                     unit_step_norm,
                     mark_config,
                     categorical_x,
@@ -494,16 +500,16 @@ impl Chart<MarkPoint> {
     fn point_lane(
         i: usize,
         x_n: f64,
-        sub_idx_col: Option<&crate::core::data::ColumnVector>,
-        groups_count_col: Option<&crate::core::data::ColumnVector>,
+        sub_indices: Option<&[Option<f64>]>,
+        groups_counts: Option<&[Option<f64>]>,
         unit_step_norm: f64,
         mark_config: &MarkPoint,
         categorical_x: bool,
     ) -> (f64, f64) {
-        match (sub_idx_col, groups_count_col) {
-            (Some(sub_col), Some(cnt_col)) => {
-                let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
-                let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
+        match (sub_indices, groups_counts) {
+            (Some(sub_values), Some(group_values)) => {
+                let total_groups = group_values[i].unwrap_or(1.0);
+                let sub_idx = sub_values[i].unwrap_or(0.0);
 
                 let position = lane_position(mark_config, categorical_x);
                 let box_width_data =

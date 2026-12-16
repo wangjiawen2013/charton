@@ -58,7 +58,7 @@ impl BinEdges {
     /// transform can produce what they would have produced.
     #[must_use]
     pub fn default_count(column: &ColumnVector) -> usize {
-        let unique = column.n_unique();
+        let unique = column.category_codes_dropping_missing().labels.len();
         match column.semantic_type() {
             crate::core::data::SemanticType::Continuous
             | crate::core::data::SemanticType::Temporal => {
@@ -124,15 +124,13 @@ fn extent(column: &ColumnVector) -> Option<(f64, f64)> {
     let mut min = f64::INFINITY;
     let mut max = f64::NEG_INFINITY;
     let mut found = false;
-
-    for row in 0..column.len() {
-        if let Some(value) = column.get(row).to_f64() {
+    column.for_each_f64(|value| {
+        if let Some(value) = value {
             min = min.min(value);
             max = max.max(value);
             found = true;
         }
-    }
-
+    });
     found.then_some((min, max))
 }
 
@@ -216,19 +214,17 @@ impl Bin {
 
         match BinEdges::new(column, count) {
             Some(edges) => {
-                for row in 0..data.height() {
-                    match column.get(row).to_f64() {
-                        Some(value) => {
-                            let index = edges.index_of(value);
-                            starts.push(Some(edges.start_of(index)));
-                            ends.push(Some(edges.end_of(index)));
-                        }
-                        None => {
-                            starts.push(None);
-                            ends.push(None);
-                        }
+                column.for_each_f64(|value| match value {
+                    Some(value) => {
+                        let index = edges.index_of(value);
+                        starts.push(Some(edges.start_of(index)));
+                        ends.push(Some(edges.end_of(index)));
                     }
-                }
+                    None => {
+                        starts.push(None);
+                        ends.push(None);
+                    }
+                });
             }
             // No valid values: the columns still exist, so the encoding resolves,
             // and every cell is null.

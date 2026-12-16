@@ -71,8 +71,8 @@ ggplot2 and Vega-Lite: a missing panel key does not open a new panel.
 - `ColumnVector::unique_values` is the **positional** category list and never
   contains missing values, so positional scales drop them.
 - `ColumnVector::labels_with_missing` is the **non-positional** list: it appends
-  the reserved `"NA"` label last, and `ColumnVector::label_with_missing` gives
-  the matching per-row label.
+  the reserved `"NA"` label last. Transforms map every row to a compact category
+  number once, so they do not build a string per row.
 - The colour mapper paints the reserved slot grey. Every mark resolves colour
   through one shared function, so the rule cannot drift between mark types.
 - `transform_density` records a missing grouping as the reserved level, and

@@ -12,7 +12,7 @@
 
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
-use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY, get_quantile};
+use crate::core::data::{ColumnVector, Dataset, get_quantile};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use std::collections::HashMap;
@@ -35,27 +35,26 @@ impl<T: Mark> Chart<T> {
         let x_col_proto = x_col.clone();
         let mut color_col_proto: Option<ColumnVector> = None;
 
+        let y_values = y_col.to_f64_options();
         let mut global_min = f64::INFINITY;
         let mut global_max = f64::NEG_INFINITY;
-        for i in 0..row_count {
-            if let Some(v) = y_col.get(i).to_f64() {
-                if v < global_min {
-                    global_min = v;
-                }
-                if v > global_max {
-                    global_max = v;
-                }
-            }
+        for value in y_values.iter().flatten() {
+            global_min = global_min.min(*value);
+            global_max = global_max.max(*value);
         }
 
-        let x_order = x_col.unique_values();
+        let x_categories = x_col.category_codes_dropping_missing();
+        let x_order = x_categories.labels.clone();
         let mut color_field_name: Option<String> = None;
         let mut color_order = Vec::new();
+        let mut color_categories = None;
 
         if let Some(color_enc) = &self.encoding.color {
             let cf = color_enc.field.clone();
             let c_col = self.data.column(&cf)?;
-            color_order = c_col.labels_with_missing();
+            let map = c_col.category_codes_with_missing();
+            color_order = map.labels.clone();
+            color_categories = Some(map.codes);
             color_col_proto = Some(c_col.clone());
             color_field_name = Some(cf);
         }
@@ -66,20 +65,18 @@ impl<T: Mark> Chart<T> {
             color_order.len() as f64
         };
 
-        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
+        let mut group_map: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
         for i in 0..row_count {
             // Positional x drops a missing row; colour keeps it as the reserved
             // grey "NA" level so no valid observation is lost.
-            let Some(x_val) = x_col.get(i).to_string() else {
+            let x_code = x_categories.codes[i];
+            if x_code == u32::MAX {
                 continue;
-            };
-            let c_val = color_field_name.as_ref().map(|f| {
-                self.data
-                    .get(f, i)
-                    .to_string()
-                    .unwrap_or_else(|| MISSING_CATEGORY.to_string())
-            });
-            group_map.entry((x_val, c_val)).or_default().push(i);
+            }
+            let c_code = color_categories
+                .as_ref()
+                .map_or(0, |codes| codes[i]);
+            group_map.entry((x_code, c_code)).or_default().push(i);
         }
 
         let mut final_x = Vec::new();
@@ -93,30 +90,32 @@ impl<T: Mark> Chart<T> {
         let mut f_sub_idx = Vec::new();
         let mut f_outliers = Vec::new();
 
-        for x_val in &x_order {
-            let sub_tasks: Vec<(f64, Option<String>)> = if color_order.is_empty() {
-                vec![(0.0, None)]
+        for (x_idx, x_val) in x_order.iter().enumerate() {
+            let color_count = if color_order.is_empty() {
+                1
             } else {
-                color_order
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| (i as f64, Some(c.clone())))
-                    .collect()
+                color_order.len()
             };
-
-            for (c_idx, c_val) in sub_tasks {
+            for c_idx in 0..color_count {
+                let (c_val_f, c_val_opt) = if color_order.is_empty() {
+                    (0.0, None)
+                } else {
+                    (c_idx as f64, Some(color_order[c_idx].clone()))
+                };
                 final_x.push(x_val.clone());
                 final_c.push(
-                    c_val
+                    c_val_opt
                         .clone()
                         .unwrap_or_else(|| format!("{}_default", TEMP_SUFFIX)),
                 );
-                f_sub_idx.push(c_idx);
+                f_sub_idx.push(c_val_f);
 
-                if let Some(indices) = group_map.get(&(x_val.clone(), c_val)) {
+                if let Some(indices) =
+                    group_map.get(&(x_idx as u32, c_idx as u32))
+                {
                     let mut vals: Vec<f64> = indices
                         .iter()
-                        .filter_map(|&i| y_col.get(i).to_f64())
+                        .filter_map(|&i| y_values[i])
                         .collect();
                     vals.sort_unstable_by(|a, b| {
                         a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)

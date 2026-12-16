@@ -288,20 +288,27 @@ impl WindowTransform {
             .map(|field| data.column(field))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
-        let group_order: Vec<Vec<String>> = if self.groupby.is_empty() {
+        let target_values = target_col.to_f64_options();
+
+        let mut groups: HashMap<Vec<u32>, Vec<usize>> = HashMap::new();
+        let group_maps: Vec<_> = group_columns
+            .iter()
+            .map(|col| col.category_codes_with_missing())
+            .collect();
+        let group_labels: Vec<Vec<String>> = group_maps
+            .iter()
+            .map(|map| map.labels.clone())
+            .collect();
+        let group_order: Vec<Vec<u32>> = if self.groupby.is_empty() {
             // No groupby: the whole table is a single window.
             groups.insert(Vec::new(), (0..n).collect());
             vec![Vec::new()]
         } else {
-            let mut order: Vec<Vec<String>> = Vec::new();
+            let mut order: Vec<Vec<u32>> = Vec::new();
             for i in 0..n {
                 // `groupby` is non-positional: a missing value becomes the
                 // reserved "NA" group, keeping the row in its own window.
-                let key: Vec<String> = group_columns
-                    .iter()
-                    .map(|col| col.label_with_missing(i))
-                    .collect();
+                let key: Vec<u32> = group_maps.iter().map(|map| map.codes[i]).collect();
                 if !groups.contains_key(&key) {
                     order.push(key.clone());
                 }
@@ -314,7 +321,7 @@ impl WindowTransform {
         match self.window.op {
             WindowOnlyOp::CumeDist => {
                 // ECDF generates a new Dataset (row count changes due to padding)
-                data = self.ecdf_with_padding(&data, groups, group_order)?;
+                data = self.ecdf_with_padding(&target_values, groups, group_order, &group_labels)?;
             }
             WindowOnlyOp::CumulativeSum => {
                 // Same row count as the input; accumulate in row order per group.
@@ -323,7 +330,7 @@ impl WindowTransform {
                     if let Some(indices) = groups.remove(&key) {
                         let mut acc = 0.0;
                         for idx in indices {
-                            if let Some(v) = target_col.get(idx).to_f64() {
+                            if let Some(v) = target_values[idx] {
                                 acc += v;
                                 results[idx] = acc;
                             }
@@ -347,8 +354,8 @@ impl WindowTransform {
                     if let Some(mut indices) = groups.remove(&key) {
                         // Sort within group: Nulls Last
                         indices.sort_by(|&a, &b| {
-                            let va = target_col.get(a).to_f64();
-                            let vb = target_col.get(b).to_f64();
+                            let va = target_values[a];
+                            let vb = target_values[b];
                             match (va, vb) {
                                 (Some(x), Some(y)) => {
                                     x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)
@@ -364,7 +371,7 @@ impl WindowTransform {
                         let mut valid_count = 0;
 
                         for &idx in &indices {
-                            let val = target_col.get(idx).to_f64();
+                            let val = target_values[idx];
 
                             // Only calculate for non-null values
                             if val.is_none() {
@@ -414,28 +421,21 @@ impl WindowTransform {
     /// ECDF with domain expansion: a step curve needs a start and an end point.
     fn ecdf_with_padding(
         &self,
-        data: &Dataset,
-        mut groups: HashMap<Vec<String>, Vec<usize>>,
-        group_order: Vec<Vec<String>>,
+        target_values: &[Option<f64>],
+        mut groups: HashMap<Vec<u32>, Vec<usize>>,
+        group_order: Vec<Vec<u32>>,
+        group_labels: &[Vec<String>],
     ) -> Result<Dataset, ChartonError> {
         let field_name = &self.window.field;
         let output_name = &self.window.as_;
-        let target_col = data.column(field_name)?;
 
         let mut global_min = f64::MAX;
         let mut global_max = f64::MIN;
         let mut found_any = false;
-
-        for i in 0..data.height() {
-            if let Some(v) = target_col.get(i).to_f64() {
-                if v < global_min {
-                    global_min = v;
-                }
-                if v > global_max {
-                    global_max = v;
-                }
-                found_any = true;
-            }
+        for value in target_values.iter().flatten() {
+            global_min = global_min.min(*value);
+            global_max = global_max.max(*value);
+            found_any = true;
         }
 
         if !found_any {
@@ -448,66 +448,60 @@ impl WindowTransform {
         let mut expanded_groups: Vec<Vec<String>> = vec![Vec::new(); self.groupby.len()];
 
         for group_key in group_order {
-            if let Some(indices) = groups.remove(&group_key) {
-                let mut valid_indices: Vec<usize> = indices
-                    .into_iter()
-                    .filter(|&idx| target_col.get(idx).to_f64().is_some())
-                    .collect();
+            let Some(indices) = groups.remove(&group_key) else {
+                continue;
+            };
+            let mut valid_indices: Vec<usize> = indices
+                .into_iter()
+                .filter(|&idx| target_values[idx].is_some())
+                .collect();
 
-                if valid_indices.is_empty() {
-                    continue;
+            if valid_indices.is_empty() {
+                continue;
+            }
+
+            valid_indices.sort_by(|&a, &b| target_values[a].partial_cmp(&target_values[b]).unwrap());
+
+            let group_size = valid_indices.len() as f64;
+            let push_group = |out: &mut Vec<Vec<String>>| {
+                for (field_index, &code) in group_key.iter().enumerate() {
+                    out[field_index].push(group_labels[field_index][code as usize].clone());
                 }
+            };
 
-                valid_indices.sort_by(|&a, &b| {
-                    target_col
-                        .get(a)
-                        .to_f64()
-                        .partial_cmp(&target_col.get(b).to_f64())
-                        .unwrap()
-                });
+            // A. Start Padding
+            expanded_x.push(global_min);
+            expanded_y.push(0.0);
+            if !self.groupby.is_empty() {
+                push_group(&mut expanded_groups);
+            }
 
-                let group_size = valid_indices.len() as f64;
-                let push_group = |groups: &mut Vec<Vec<String>>| {
-                    for (field_index, label) in group_key.iter().enumerate() {
-                        groups[field_index].push(label.clone());
-                    }
+            // B. Actual Cumulative Points
+            for (i, &idx) in valid_indices.iter().enumerate() {
+                let x_val = target_values[idx].unwrap();
+                let count = (i + 1) as f64;
+                let y_val = if self.normalize {
+                    count / group_size
+                } else {
+                    count
                 };
 
-                // A. Start Padding
-                expanded_x.push(global_min);
-                expanded_y.push(0.0);
-                if !self.groupby.is_empty() {
-                    push_group(&mut expanded_groups);
-                }
-
-                // B. Actual Cumulative Points
-                for (i, &idx) in valid_indices.iter().enumerate() {
-                    let x_val = target_col.get(idx).to_f64().unwrap();
-                    let count = (i + 1) as f64;
-                    let y_val = if self.normalize {
-                        count / group_size
-                    } else {
-                        count
-                    };
-
-                    expanded_x.push(x_val);
-                    expanded_y.push(y_val);
-                    if !self.groupby.is_empty() {
-                        push_group(&mut expanded_groups);
-                    }
-                }
-
-                // C. End Padding
-                expanded_x.push(global_max);
-                expanded_y.push(if self.normalize { 1.0 } else { group_size });
+                expanded_x.push(x_val);
+                expanded_y.push(y_val);
                 if !self.groupby.is_empty() {
                     push_group(&mut expanded_groups);
                 }
             }
+
+            // C. End Padding
+            expanded_x.push(global_max);
+            expanded_y.push(if self.normalize { 1.0 } else { group_size });
+            if !self.groupby.is_empty() {
+                push_group(&mut expanded_groups);
+            }
         }
 
         let mut new_ds = Dataset::new();
-        // Updated to Float64 variant with validity: None
         new_ds.add_column(
             field_name,
             ColumnVector::Float64 {

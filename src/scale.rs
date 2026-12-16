@@ -169,38 +169,50 @@ impl Scale {
         scale_trait: &dyn ScaleTrait,
         column: &crate::core::data::ColumnVector,
     ) -> Vec<Option<f64>> {
-        (0..column.len())
-            .map(|i| match self {
-                // Discrete scale.
-                //
-                // Prefer matching the value as a category label. When it is
-                // not a known label, fall back to reading it as a numeric
-                // position (an integer category plus a fractional offset).
-                // This is what lets a discrete axis carry dodged positions
-                // such as `1.25` while keeping integer categories.
-                Scale::Discrete => {
-                    let value = column.get(i);
-                    // A missing value joins the reserved `MISSING_CATEGORY`
-                    // level. A positional scale does not list that level, so
-                    // `normalize_string` returns NaN and the `to_f64` fallback
-                    // yields `None` — the row is dropped, as intended.
-                    let label = value
-                        .to_string()
-                        .unwrap_or_else(|| crate::core::data::MISSING_CATEGORY.to_string());
-                    let norm = scale_trait.normalize_string(&label);
-                    let by_label = norm.is_finite().then_some(norm);
-                    by_label.or_else(|| value.to_f64().map(|f| scale_trait.normalize(f)))
-                }
+        let mut out = Vec::with_capacity(column.len());
 
-                // Continuous scales (Linear/Log): Use the numerical interface.
-                Scale::Linear | Scale::Log => {
-                    column.get(i).to_f64().map(|v| scale_trait.normalize(v))
+        match self {
+            // Discrete scale.
+            //
+            // Prefer matching the value as a category label. When it is
+            // not a known label, fall back to reading it as a numeric
+            // position (an integer category plus a fractional offset).
+            // This is what lets a discrete axis carry dodged positions
+            // such as `1.25` while keeping integer categories.
+            Scale::Discrete => {
+                // Convert each distinct label once, then look up every row by
+                // its compact category code. A value that is not a category
+                // label (such as a fractional position on a category axis)
+                // falls back to its numeric position.
+                let categories = column.category_codes_dropping_missing();
+                let label_values: Vec<Option<f64>> = categories
+                    .labels
+                    .iter()
+                    .map(|label| {
+                        let norm = scale_trait.normalize_string(label);
+                        norm.is_finite().then_some(norm)
+                    })
+                    .collect();
+                let numeric = column.to_f64_options();
+                for (row, &code) in categories.codes.iter().enumerate() {
+                    let by_label = if code == u32::MAX {
+                        None
+                    } else {
+                        label_values[code as usize]
+                    };
+                    out.push(
+                        by_label.or_else(|| numeric[row].map(|f| scale_trait.normalize(f))),
+                    );
                 }
+            }
 
-                // Temporal scale: Also uses get_f64 (which returns nanoseconds).
-                Scale::Temporal => column.get(i).to_f64().map(|v| scale_trait.normalize(v)),
-            })
-            .collect()
+            // Continuous and temporal scales read the column as numbers.
+            Scale::Linear | Scale::Log | Scale::Temporal => {
+                column.for_each_f64(|value| out.push(value.map(|v| scale_trait.normalize(v))));
+            }
+        }
+
+        out
     }
 }
 

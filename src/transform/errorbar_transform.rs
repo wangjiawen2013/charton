@@ -1,6 +1,6 @@
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
-use crate::core::data::{ColumnVector, Dataset, MISSING_CATEGORY};
+use crate::core::data::{ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use std::collections::HashMap;
@@ -24,33 +24,32 @@ impl<T: Mark> Chart<T> {
         };
         let color_field = color_enc_opt.map(|ce| &ce.field);
 
-        let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let x_col = self.data.column(x_field)?;
         let y_col = self.data.column(y_field)?;
+        let x_categories = x_col.category_codes_dropping_missing();
+        let color_categories = if group_by_color {
+            color_field
+                .map(|cf| self.data.column(cf).map(|col| col.category_codes_with_missing()))
+                .transpose()?
+        } else {
+            None
+        };
+        let y_values = y_col.to_f64_options();
 
+        let mut group_map: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
         let row_count = self.data.height();
         for i in 0..row_count {
             // Positional x drops a missing row; colour keeps it as the reserved
             // grey "NA" level so no valid observation is lost.
-            let Some(x_val) = x_col.get(i).to_string() else {
+            let x_code = x_categories.codes[i];
+            if x_code == u32::MAX {
                 continue;
-            };
-            let c_val = if group_by_color {
-                color_field.map(|cf| {
-                    self.data
-                        .get(cf, i)
-                        .to_string()
-                        .unwrap_or_else(|| MISSING_CATEGORY.to_string())
-                })
-            } else {
-                None
-            };
-            group_map.entry((x_val, c_val)).or_default().push(i);
+            }
+            let c_code = color_categories.as_ref().map_or(0, |map| map.codes[i]);
+            group_map.entry((x_code, c_code)).or_default().push(i);
         }
 
-        let groups: Vec<((String, Option<String>), Vec<usize>)> = group_map.into_iter().collect();
-
-        let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> = (groups)
+        let aggregated_results: HashMap<(u32, u32), (f64, f64, f64)> = group_map
             .iter()
             .map(|(key, indices)| {
                 let mut sum = 0.0;
@@ -58,7 +57,7 @@ impl<T: Mark> Chart<T> {
                 let mut vals = Vec::with_capacity(indices.len());
 
                 for &idx in indices {
-                    if let Some(v) = y_col.get(idx).to_f64() {
+                    if let Some(v) = y_values[idx] {
                         sum += v;
                         vals.push(v);
                         valid_count += 1;
@@ -66,7 +65,7 @@ impl<T: Mark> Chart<T> {
                 }
 
                 if valid_count == 0 {
-                    return (key.clone(), (f64::NAN, f64::NAN, f64::NAN));
+                    return (*key, (f64::NAN, f64::NAN, f64::NAN));
                 }
 
                 let mean = sum / valid_count as f64;
@@ -80,21 +79,15 @@ impl<T: Mark> Chart<T> {
                     0.0
                 };
 
-                (key.clone(), (mean, mean - std, mean + std))
+                (*key, (mean, mean - std, mean + std))
             })
             .collect();
 
-        let lookup: HashMap<(String, Option<String>), (f64, f64, f64)> =
-            aggregated_results.into_iter().collect();
-
-        let x_uniques = self.data.column(x_field)?.unique_values();
-        let c_uniques = if group_by_color {
-            self.data
-                .column(color_field.unwrap())?
-                .labels_with_missing()
-        } else {
-            vec![]
-        };
+        let x_uniques = x_categories.labels;
+        let c_uniques = color_categories
+            .as_ref()
+            .map(|map| map.labels.clone())
+            .unwrap_or_default();
 
         let mut final_x = Vec::new();
         let mut final_y = Vec::new();
@@ -106,13 +99,12 @@ impl<T: Mark> Chart<T> {
 
         let total_groups = if group_by_color { c_uniques.len() } else { 1 } as f64;
 
-        for x in &x_uniques {
+        for (x_idx, x) in x_uniques.iter().enumerate() {
             if group_by_color {
                 for (c_idx, c) in c_uniques.iter().enumerate() {
-                    let key = (x.clone(), Some(c.clone()));
-                    let stats = lookup
-                        .get(&key)
-                        .cloned()
+                    let stats = aggregated_results
+                        .get(&(x_idx as u32, c_idx as u32))
+                        .copied()
                         .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
 
                     final_x.push(x.clone());
@@ -124,10 +116,9 @@ impl<T: Mark> Chart<T> {
                     final_groups_count.push(total_groups);
                 }
             } else {
-                let key = (x.clone(), None);
-                let stats = lookup
-                    .get(&key)
-                    .cloned()
+                let stats = aggregated_results
+                    .get(&(x_idx as u32, 0))
+                    .copied()
                     .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
 
                 final_x.push(x.clone());

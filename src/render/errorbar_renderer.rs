@@ -92,10 +92,12 @@ impl MarkRenderer for Chart<MarkErrorBar> {
 
         if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
             // Path A: Optimized linear rendering (Auto-statistical mode)
+            let sub_indices = sub_col.to_f64_vec();
+            let groups_counts = cnt_col.to_f64_vec();
             for (idx, xn_opt) in x_norms.iter().enumerate().take(ds.row_count) {
                 let Some(xn) = *xn_opt else { continue };
-                let sub_idx = sub_col.get(idx).to_f64().unwrap_or(0.0);
-                let n_groups = cnt_col.get(idx).to_f64().unwrap_or(1.0);
+                let sub_idx = sub_indices[idx];
+                let n_groups = groups_counts[idx];
                 self.render_errorbar_item(
                     idx,
                     xn,
