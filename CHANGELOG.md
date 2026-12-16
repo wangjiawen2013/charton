@@ -8,6 +8,14 @@ predate this file.
 
 ### Changed
 
+- **Markers keep their size cache while other sizes are drawn.** The raster
+  cache now counts requests separately from built shape masks and evicts only
+  when a memory budget is reached, so a chart with many marker sizes no longer
+  loses a size's progress before it can be cached. Short runs blend with the
+  colour directly instead of building a lookup table they cannot amortise.
+  A 150k-point iris scatter with colour and per-point size drops from 395 ms
+  to 87 ms for PNG; the `grid_line` style drops from 267 ms to 109 ms.
+
 - **Columns are read once and grouped by small integers.** The numeric and
   grouping helpers on `ColumnVector` now check a column's type once, then walk
   its values directly. Histograms, bars, areas, box plots, error bars, density

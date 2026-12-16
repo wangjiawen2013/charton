@@ -7,6 +7,7 @@ use crate::core::layer::{
 use crate::core::semantic::Group;
 use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
+use std::collections::HashMap;
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
 use tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect as SkiaRect,
@@ -164,6 +165,7 @@ impl<'a> RasterBackend<'a> {
         stroke_width: Precision,
         solid: &Solid,
         paint: &mut Option<StampPaint>,
+        tabulate: bool,
     ) {
         if item.scale <= 0.0 {
             return;
@@ -179,7 +181,7 @@ impl<'a> RasterBackend<'a> {
         if decision == Clip::Inside
             && stroke.is_none()
             && fill.is_some()
-            && self.try_stamp(key, outline, item, solid, paint)
+            && self.try_stamp(key, outline, item, solid, paint, tabulate)
         {
             return;
         }
@@ -233,25 +235,27 @@ impl<'a> RasterBackend<'a> {
         item: ShapePlacement,
         solid: &Solid,
         paint: &mut Option<StampPaint>,
+        tabulate: bool,
     ) -> bool {
         let sx = self.transform.sx;
         let sy = self.transform.sy;
         // The cached copy depends on the shape size in pixels; the position
         // only picks which small offset inside it to use.
         let size = item.scale * sx;
-        let Some(index) = self.shapes.stamp_index(key, size, size, outline) else {
-            return false;
-        };
         let (x, px) = phase_of(item.x * sx);
         let (y, py) = phase_of(item.y * sy);
-        // A run shares one paint, so tabulating it here amortises over every
-        // copy; a run that never reaches a stamp never builds the table.
-        let table = paint.get_or_insert_with(|| StampPaint::new(solid));
+        let phase = py * PHASES + px;
+
         let Self { pixmap, shapes, .. } = self;
-        let Some(stamp) = shapes.stamps[index].stamp.as_ref() else {
+        let Some(stamp) = shapes.stamp(key, size, size, outline) else {
             return false;
         };
-        blit(pixmap, stamp, py * PHASES + px, x, y, table);
+        if tabulate {
+            let table = paint.get_or_insert_with(|| StampPaint::new(solid));
+            blit(pixmap, stamp, phase, x, y, table);
+        } else {
+            blit(pixmap, stamp, phase, x, y, solid);
+        }
         true
     }
 
@@ -385,7 +389,7 @@ enum Clip {
 /// A circle uses the same outline for every radius, because the copy is scaled
 /// when drawn. Other shapes are keyed by their [`ShapeId`], and rectangles have
 /// their own entry.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 enum ShapeKey {
     Circle,
     Path(ShapeId),
@@ -401,6 +405,15 @@ struct Outline {
     bounds: Bounds,
 }
 
+/// The key for one shape at one pixel size.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+struct StampKey {
+    shape: ShapeKey,
+    /// Pixel width and height, rounded to `SIZE_STEP` steps.
+    width: u32,
+    height: u32,
+}
+
 /// A pre-drawn copy of one shape at one pixel size, stored at each small
 /// position offset.
 ///
@@ -414,25 +427,20 @@ struct Stamp {
     /// Only covered pixels are stored, so copying skips the empty area around
     /// a marker.
     pixels: Vec<Vec<u32>>,
-}
-
-/// One pixel size and the cached copy for it.
-struct StampEntry {
-    key: ShapeKey,
-    /// Pixel width and height, rounded to `SIZE_STEP` steps.
-    width: u32,
-    height: u32,
-    /// How often this size has been requested.
-    hits: u32,
-    stamp: Option<Stamp>,
+    /// Memory this entry accounts for, used by the cache budget.
+    bytes: usize,
+    /// Last time this entry was used, for eviction.
+    last_used: u64,
 }
 
 /// All shapes and cached copies kept during one drawing.
 struct ShapeCache {
     outlines: Vec<Outline>,
-    stamps: Vec<StampEntry>,
-    /// Next slot to reuse when the cache is full.
-    next: usize,
+    stamps: HashMap<StampKey, Stamp>,
+    /// Request counts for sizes that do not have a cached copy yet.
+    hits: HashMap<StampKey, u32>,
+    stamp_bytes: usize,
+    tick: u64,
 }
 
 /// Position steps per axis for cached shapes.
@@ -447,8 +455,11 @@ const PHASES: usize = 4;
 /// shapes are rare, so caching them does not pay off.
 const STAMP_MAX_AREA: f32 = 1024.0;
 
-/// How many different sizes keep a cached copy.
-const STAMP_CACHE_LIMIT: usize = 16;
+/// Total memory the cached copies may use.
+const STAMP_MEMORY_BUDGET: usize = 8 * 1024 * 1024;
+
+/// Most pending size counts kept before starting over.
+const STAMP_PENDING_LIMIT: usize = 4096;
 
 /// Size cache granularity per pixel.
 const SIZE_STEP: f32 = 8.0;
@@ -459,24 +470,29 @@ const SIZE_STEP: f32 = 8.0;
 /// a legend key or a single bubble is drawn directly while a scatter is cached.
 const STAMP_BUILD_HITS: u32 = 32;
 
+/// A short run uses the colour directly instead of building a lookup table.
+const STAMP_PAINT_MIN_ITEMS: usize = 16;
+
 impl ShapeCache {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             outlines: Vec::new(),
-            stamps: Vec::new(),
-            next: 0,
+            stamps: HashMap::new(),
+            hits: HashMap::new(),
+            stamp_bytes: 0,
+            tick: 0,
         }
     }
 
     /// The cached copy for `key` at this size, if it is ready.
     /// `None` means draw directly this time.
-    fn stamp_index(
+    fn stamp(
         &mut self,
         key: ShapeKey,
         width: f32,
         height: f32,
         outline: usize,
-    ) -> Option<usize> {
+    ) -> Option<&Stamp> {
         if !(width > 0.0 && height > 0.0) {
             return None;
         }
@@ -486,51 +502,84 @@ impl ShapeCache {
             return None;
         }
 
-        let Self {
-            outlines,
-            stamps,
-            next,
-        } = self;
-
         // The cap is on the shape's own extent, not on the scale: a circle's
         // bounding box is twice its radius while a square's is its side.
-        let bounds = &outlines[outline].bounds;
+        let bounds = &self.outlines[outline].bounds;
         let extent_x = (bounds.right - bounds.left) * width;
         let extent_y = (bounds.bottom - bounds.top) * height;
         if extent_x * extent_y > STAMP_MAX_AREA {
             return None;
         }
-        if let Some(index) = stamps.iter().position(|entry| {
-            entry.key == key && entry.width == quantised_width && entry.height == quantised_height
-        }) {
-            let entry = &mut stamps[index];
-            entry.hits = entry.hits.saturating_add(1);
-            if entry.stamp.is_none() && entry.hits >= STAMP_BUILD_HITS {
-                entry.stamp = build_stamp(
-                    &outlines[outline],
-                    quantised_width as f32 / SIZE_STEP,
-                    quantised_height as f32 / SIZE_STEP,
-                );
-            }
-            return entry.stamp.is_some().then_some(index);
-        }
 
-        // A size seen once is not worth a stamp: remember it, draw directly.
-        let entry = StampEntry {
-            key,
+        let key = StampKey {
+            shape: key,
             width: quantised_width,
             height: quantised_height,
-            hits: 1,
-            stamp: None,
         };
-        if stamps.len() < STAMP_CACHE_LIMIT {
-            stamps.push(entry);
-        } else {
-            let index = *next % STAMP_CACHE_LIMIT;
-            *next = index + 1;
-            stamps[index] = entry;
+        self.prepare_stamp(key, outline, quantised_width, quantised_height);
+        self.stamps.get(&key)
+    }
+
+    /// Updates a stamp's use count and builds it once it has been drawn often
+    /// enough. Returns nothing, so the cache borrow ends before the caller
+    /// reads the stamp.
+    fn prepare_stamp(
+        &mut self,
+        key: StampKey,
+        outline: usize,
+        quantised_width: u32,
+        quantised_height: u32,
+    ) {
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+
+        if let Some(stamp) = self.stamps.get_mut(&key) {
+            stamp.last_used = tick;
+            return;
         }
-        None
+
+        // Keep the hit count separate from the built copies: many different
+        // sizes can be in use at once, and a size must keep its progress while
+        // other sizes are being drawn.
+        if !self.hits.contains_key(&key) && self.hits.len() >= STAMP_PENDING_LIMIT {
+            self.hits.clear();
+        }
+        let hits = self.hits.entry(key).or_insert(0);
+        *hits = hits.saturating_add(1);
+        if *hits < STAMP_BUILD_HITS {
+            return;
+        }
+        self.hits.remove(&key);
+
+        let Some(mut stamp) = build_stamp(
+            &self.outlines[outline],
+            quantised_width as f32 / SIZE_STEP,
+            quantised_height as f32 / SIZE_STEP,
+        ) else {
+            return;
+        };
+        stamp.last_used = tick;
+        self.stamp_bytes = self.stamp_bytes.saturating_add(stamp.bytes);
+        self.stamps.insert(key, stamp);
+        self.evict_over_budget(key);
+    }
+
+    /// Drops the least recently used stamps until the cache fits its budget.
+    fn evict_over_budget(&mut self, keep: StampKey) {
+        while self.stamp_bytes > STAMP_MEMORY_BUDGET {
+            let oldest = self
+                .stamps
+                .iter()
+                .filter(|(entry_key, _)| **entry_key != keep)
+                .min_by_key(|(_, stamp)| stamp.last_used)
+                .map(|(&entry_key, _)| entry_key);
+            let Some(oldest) = oldest else {
+                break;
+            };
+            if let Some(removed) = self.stamps.remove(&oldest) {
+                self.stamp_bytes -= removed.bytes;
+            }
+        }
     }
 }
 
@@ -580,10 +629,17 @@ fn build_stamp(outline: &Outline, width: f32, height: f32) -> Option<Stamp> {
         }
     }
 
+    let bytes = phases
+        .iter()
+        .map(|phase| phase.capacity() * std::mem::size_of::<u32>() + std::mem::size_of::<Vec<u32>>())
+        .sum();
+
     Some(Stamp {
         left,
         top,
         pixels: phases,
+        bytes,
+        last_used: 0,
     })
 }
 
@@ -959,16 +1015,11 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             // A rectangle is placed by its centre, like every other template.
             let centre_x = (config.x + config.width / 2.0) * transform.sx;
             let centre_y = (config.y + config.height / 2.0) * transform.sy;
-            if let Some(index) = self
-                .shapes
-                .stamp_index(ShapeKey::Rect, width, height, outline)
-            {
+            let Self { pixmap, shapes, .. } = self;
+            if let Some(stamp) = shapes.stamp(ShapeKey::Rect, width, height, outline) {
                 let (x, px) = phase_of(centre_x);
                 let (y, py) = phase_of(centre_y);
-                let Self { pixmap, shapes, .. } = self;
-                if let Some(stamp) = shapes.stamps[index].stamp.as_ref() {
-                    blit(pixmap, stamp, py * PHASES + px, x, y, &solid);
-                }
+                blit(pixmap, stamp, py * PHASES + px, x, y, &solid);
                 return;
             }
         }
@@ -1008,6 +1059,7 @@ impl<'a> RenderBackend for RasterBackend<'a> {
         // for the whole run rather than once per copy.
         let solid = Solid::new(run.fill.rgba(), run.opacity);
         let mut paint: Option<StampPaint> = None;
+        let tabulate = run.items.len() >= STAMP_PAINT_MIN_ITEMS;
 
         match run.template {
             ShapeTemplate::Circle => {
@@ -1027,6 +1079,7 @@ impl<'a> RenderBackend for RasterBackend<'a> {
                         run.stroke_width,
                         &solid,
                         &mut paint,
+                        tabulate,
                     );
                 }
             }
@@ -1050,6 +1103,7 @@ impl<'a> RenderBackend for RasterBackend<'a> {
                         run.stroke_width,
                         &solid,
                         &mut paint,
+                        tabulate,
                     );
                 }
             }
@@ -1460,17 +1514,34 @@ mod circle_tests {
         );
         assert_eq!(backend.shapes.stamps.len(), 1);
         assert!(
-            backend.shapes.stamps[0].stamp.is_some(),
+            backend.shapes.hits.is_empty(),
             "a size drawn this often is worth a stamp"
         );
 
         backend.draw_circle(circle(10.0, 10.0, 2.0));
         assert_eq!(backend.shapes.outlines.len(), 1);
-        assert_eq!(backend.shapes.stamps.len(), 2);
-        assert!(
-            backend.shapes.stamps[1].stamp.is_none(),
-            "a size drawn once is cheaper to draw directly"
+        assert_eq!(backend.shapes.stamps.len(), 1);
+        assert_eq!(
+            backend.shapes.hits.len(),
+            1,
+            "a new size starts with a pending hit count"
         );
+    }
+
+    /// Many different sizes keep their own hit counts and all gain cached
+    /// copies once each is drawn often enough.
+    #[test]
+    fn many_sizes_do_not_evict_each_other_before_caching() {
+        let mut pixmap = Pixmap::new(40, 40).unwrap();
+        let mut backend = RasterBackend::new(&mut pixmap, 1.0);
+        let sizes: Vec<f32> = (0..24).map(|i| 2.0 + i as f32 * 0.25).collect();
+        for _ in 0..80 {
+            for &radius in &sizes {
+                backend.draw_circle(circle(-500.0, -500.0, radius));
+            }
+        }
+        assert_eq!(backend.shapes.stamps.len(), sizes.len());
+        assert!(backend.shapes.hits.is_empty());
     }
 
     /// A cached copy looks the same as a direct fill, apart from a tiny shift
@@ -1485,7 +1556,7 @@ mod circle_tests {
             for i in 0..200 {
                 backend.draw_circle(circle(-500.0 - i as f32, -500.0, 5.0));
             }
-            assert!(backend.shapes.stamps[0].stamp.is_some());
+            assert_eq!(backend.shapes.stamps.len(), 1);
             backend.draw_circle(circle(30.25, 30.75, 5.0));
         }
 
@@ -1560,11 +1631,7 @@ mod circle_tests {
                 backend.draw_rect(fill(-500.0 - i as f32, -500.0));
             }
             assert!(
-                backend
-                    .shapes
-                    .stamps
-                    .iter()
-                    .any(|entry| entry.stamp.is_some()),
+                !backend.shapes.stamps.is_empty(),
                 "a rectangle drawn this often is worth a stamp"
             );
             backend.draw_rect(fill(x, y));
