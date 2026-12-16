@@ -104,7 +104,7 @@ pub(crate) mod text_renderer;
 pub(crate) mod tick_renderer;
 pub mod wgpu_renderer;
 
-// Re-export the wgpubackend and rasterbackend so `render_to_surface` can be used from extern
+// Re-export the GPU and raster backends for callers outside the crate.
 #[cfg(feature = "wgpu")]
 pub use backend::wgpu::WgpuBackend;
 

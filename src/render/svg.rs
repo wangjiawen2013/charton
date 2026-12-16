@@ -1,26 +1,19 @@
-//! The SVG document: root element, accessibility metadata and `<defs>`.
+//! Builds the complete SVG file around the drawing.
 //!
-//! `SvgBackend` only knows how to write fragments. This module owns the
-//! *document* concerns:
+//! The drawing backend only writes shapes and text. This module adds the outer
+//! `<svg>` element, its size, the title and description for screen readers, the
+//! shared `<defs>` block, and the id prefix that keeps several charts on one
+//! HTML page from sharing the same ids.
 //!
-//! * the `<svg>` root and its `viewBox`,
-//! * the accessible name and description (`role` + `<title>`/`<desc>` plus
-//!   `aria-labelledby`/`aria-describedby`),
-//! * the single `<defs>` block (clip paths, gradients, user-supplied patterns),
-//! * the namespace that makes every `id` unique on a page that inlines several
-//!   charts.
-//!
-//! It is deliberately separate from [`Theme`](crate::theme::Theme): a theme
-//! describes how a chart *looks*, an `SvgOptions` describes how the rendered
-//! document is *serialised*. The same chart can be exported as a standalone
-//! asset and as an accessible inline graphic without cloning its theme.
+//! Visual style lives in [`Theme`](crate::theme::Theme); `SvgOptions` only
+//! controls how the file is written.
 
 use crate::core::semantic::A11y;
 use crate::error::ChartonError;
 use crate::render::backend::svg::{SvgBackend, write_escaped};
 use std::fmt::Write;
 
-/// Options for the SVG backend.
+/// Options for writing an SVG file.
 ///
 /// ```
 /// use charton::core::semantic::A11y;
@@ -32,35 +25,27 @@ use std::fmt::Write;
 ///     .with_defs(r#"<pattern id="hatch" width="4" height="4">…</pattern>"#);
 /// assert!(options.classes);
 /// ```
-///
-/// The struct is `#[non_exhaustive]` with builder methods, so new options can be
-/// added without breaking callers.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct SvgOptions {
-    /// Emit semantic classes (`charton-mark`, `charton-tick-label`, …).
+    /// Write role classes such as `charton-mark` and `charton-tick-label`.
     ///
-    /// On by default: classes do not change the rendered look, they only let a
-    /// page stylesheet address parts of the chart by role. Turn them off for a
-    /// byte-minimal asset.
+    /// They do not change how the chart looks; they let page CSS target parts
+    /// of the chart. Turn them off to make the file smaller.
     pub classes: bool,
     /// How much accessibility metadata to emit. Defaults to [`A11y::Image`].
     pub a11y: A11y,
-    /// Namespace for every generated `id`.
+    /// Prefix for every generated `id`.
     ///
-    /// Defaults to a hash of the drawing itself, so inlining several charts in
-    /// one page cannot let their `url(#…)` references collide. Set it explicitly
-    /// when you want readable, stable ids (e.g. for CSS or JavaScript that
-    /// references a gradient by name), or when two *identical* charts share a
-    /// page and the duplicate ids must still be avoided.
+    /// By default it comes from a hash of the drawing, so several charts in one
+    /// page do not clash. Set it yourself when CSS or JavaScript needs to know
+    /// the id, or when two identical charts share a page.
     pub id_prefix: Option<String>,
-    /// Raw SVG fragments to append to the document's `<defs>` block.
+    /// Extra SVG fragments to add to the `<defs>` block, such as a pattern or
+    /// gradient your stylesheet refers to.
     ///
-    /// Use it for patterns, filters, markers or your own gradients that a
-    /// stylesheet references with `url(#id)`. The fragments are inserted
-    /// verbatim: their well-formedness and id uniqueness are the caller's
-    /// responsibility. Remember to namespace the ids you define here with
-    /// [`SvgOptions::id_prefix`] if several charts share a page.
+    /// The text is inserted as given. When several charts share a page, give
+    /// these ids your own prefix so they do not clash.
     pub custom_defs: Vec<String>,
 }
 
@@ -111,7 +96,7 @@ impl SvgOptions {
     }
 }
 
-/// Everything the SVG document needs that the backend does not know about.
+/// The page-level information for one SVG file.
 pub(crate) struct SvgDocument<'a> {
     pub width: u32,
     pub height: u32,
@@ -123,19 +108,16 @@ pub(crate) struct SvgDocument<'a> {
 }
 
 impl SvgDocument<'_> {
-    /// Renders the document, with `draw` producing the body.
+    /// Draws the body with `draw`, then wraps it in the outer SVG element.
     ///
-    /// The body is written first, into its own buffer, for two reasons: every
-    /// definition the backend collected can then be emitted in a single
-    /// `<defs>` block ahead of it, and the default id namespace can be derived
-    /// from the finished drawing. `primitives` is how many elements the drawing
-    /// is expected to contain; it only sizes the buffer.
+    /// The body is written first so the collected `<defs>` can go before it and
+    /// the default id prefix can be computed from the finished drawing.
+    /// `primitives` is only a size hint for the body buffer.
     pub(crate) fn render<F>(self, primitives: usize, draw: F) -> Result<String, ChartonError>
     where
         F: FnOnce(&mut SvgBackend<'_>) -> Result<(), ChartonError>,
     {
-        // Until the namespace is known, ids are written with a placeholder that
-        // cannot occur in real content.
+        // Ids use a temporary marker until the final prefix is known.
         let generated = self.options.id_prefix.is_none();
         let prefix = match self.options.id_prefix.as_deref() {
             Some(prefix) => sanitize_id(prefix),
@@ -150,10 +132,8 @@ impl SvgDocument<'_> {
             backend.into_defs()
         };
 
-        // The namespace is a hash of the drawing: two identical drawings produce
-        // identical documents (so output is reproducible and cacheable), and two
-        // different drawings can never share an id (so several charts inlined
-        // into one page cannot steal each other's clip paths or gradients).
+        // Identical drawings get the same prefix, and different drawings get
+        // different prefixes, so ids are stable and do not clash on one page.
         let prefix = if generated {
             format!(
                 "charton-{:08x}",
@@ -163,10 +143,8 @@ impl SvgDocument<'_> {
             prefix
         };
 
-        // The placeholder is substituted while the body is copied into the
-        // document, so the drawing is never rewritten in place: one buffer, one
-        // pass, instead of two full-size copies of a document that reaches tens
-        // of megabytes.
+        // Replace the marker while copying the body into the final document,
+        // so the body is never rewritten in place.
         let substitute = generated.then_some(prefix.as_str());
         self.assemble(&prefix, substitute, &defs, &body)
     }
@@ -280,10 +258,7 @@ impl SvgDocument<'_> {
 /// rewrite real content by accident.
 const ID_PLACEHOLDER: &str = "charton-\u{1}-id-";
 
-/// Trims a string down to characters that are legal inside an XML `Name`.
-///
-/// A user-supplied prefix ends up in `id="…"` and `url(#…)`, so a stray space
-/// or `#` would silently produce a broken document.
+/// Makes a caller-supplied id prefix safe to use in `id="…"` and `url(#…)`.
 fn sanitize_id(prefix: &str) -> String {
     let mut out = String::with_capacity(prefix.len());
     for ch in prefix.chars() {
@@ -304,13 +279,11 @@ fn sanitize_id(prefix: &str) -> String {
     out
 }
 
-/// A deterministic hash of the drawing, used to namespace its ids.
+/// A stable hash of the drawing, used to make its id prefix.
 ///
-/// Determinism matters here: the id prefix must be identical for identical
-/// charts across processes, or HTTP caching and golden-file tests would see a
-/// different document on every run. It is an FNV-1a core that consumes eight
-/// bytes at a time — a document is tens of megabytes, and a byte-at-a-time loop
-/// would cost more than writing it.
+/// The same drawing must always produce the same hash, or cached output and
+/// saved test files would change on every run. It reads eight bytes at a time
+/// because a large drawing has many bytes.
 fn drawing_hash(bytes: &[u8]) -> u64 {
     const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
     const PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -323,18 +296,16 @@ fn drawing_hash(bytes: &[u8]) -> u64 {
     for byte in rest {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(PRIME);
     }
-    // A final avalanche: the low bits of the loop above are the ones that
-    // differ most between similar drawings, and the id uses them first.
+    // Mix the bits so similar drawings still get different low bits.
     hash ^= hash >> 33;
     hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
     hash ^ (hash >> 33)
 }
 
-/// The bytes to reserve for a body of `primitives` elements.
+/// How many bytes to reserve for a body of `primitives` elements.
 ///
-/// A filled marker is 45-90 bytes of markup. Reserving a little over that
-/// replaces the repeated doubling of a bare `String` with one allocation; at a
-/// million points the growth alone would copy the whole document once.
+/// One filled marker takes about 45 to 90 bytes. Reserving up front avoids
+/// growing and copying a large string while writing a big chart.
 pub(crate) const fn body_capacity(primitives: usize) -> usize {
     primitives.saturating_mul(96).saturating_add(4096)
 }

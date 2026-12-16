@@ -1,27 +1,17 @@
-//! Regression tests for the raster text pipeline.
+//! Tests for drawing text to pixels.
 //!
-//! These mirror the four silent-failure reports in the font issue, plus the
-//! cross-backend text-size contract:
+//! They check that:
 //!
-//! 1. the default theme's CSS family stack must not collapse to `.notdef`;
-//! 2. a family that matches nothing must be an error, not a silent fallback;
-//! 3. a missing glyph must be served by a later face in the chain (per-glyph
-//!    fallback), including symbols a CJK face happens to lack (`²`);
-//! 4. a glyph outline must never be drawn wider than the advance that positions
-//!    it, which is what made `2.5` read as `25`;
-//! 5. `font_size` is an em size, so PNG text must be the same size as SVG/PDF.
+//! 1. the default font list finds a real font instead of empty boxes;
+//! 2. an unknown font family reports an error instead of silently falling back;
+//! 3. a missing character is taken from a later font in the list, including
+//!    symbols a Chinese font may not have, such as `²`;
+//! 4. a glyph is never wider than the space measured for it;
+//! 5. `font_size` means the same size in PNG, SVG and PDF.
 //!
-//! They live inside the crate so they can render straight to a `Pixmap` and
-//! inspect pixels, and so they reuse the optional `ab_glyph` / `fontdb` deps
-//! that the `png` feature already enables — no extra test dependencies.
-//!
-//! No macOS is required. Fonts are picked by *coverage*, not by name: a face
-//! that has `销` plays the role of PingFang SC / Hiragino Sans GB, one that has
-//! `销` but lacks `²` plays Hiragino Sans GB in report 3b, one that has `A` but
-//! no CJK plays Helvetica in report 3a, and a face whose ascent/descent does not
-//! match its `units_per_em` plays PingFang SC in reports 4 and 5. Cases whose
-//! required fonts are not installed are skipped with a message. On macOS the
-//! exact faces from the report are used as well (see `reported_macos_cases`).
+//! The tests render straight into a pixel buffer and inspect the result. They
+//! pick installed fonts by which characters they contain, so they run on any
+//! system and skip cases whose fonts are missing.
 //!
 //! Run with:
 //!
@@ -683,17 +673,11 @@ fn reported_macos_cases() {
     }
 }
 
-/// Report 4: the outline must be drawn at the scale its advances assume.
+/// A decimal point must stay visible even when the font's line height and em
+/// size differ.
 ///
-/// Before the fix glyphs were scaled by `units_per_em` instead of ab_glyph's
-/// `scale_factor`, so on faces whose `height_unscaled` differs (PingFang SC,
-/// Microsoft YaHei, Hiragino) they were drawn wider than their advances; the
-/// oversized `2` covered the `.` and `2.5` was read as `25`.
-///
-/// The period must add its own ink component. An absolute "three blobs" count
-/// would be font-specific: some text faces (Songti SC on macOS) draw a digit
-/// with more than one disconnected stroke. Comparing against the same string
-/// without the period isolates the property under test.
+/// The test compares "2.5" with "2" so it does not assume how many separate
+/// ink blobs a digit has in a particular font.
 #[test]
 fn decimal_point_is_not_swallowed() {
     let Some(family) = pick_mismatched_metrics_family() else {
@@ -702,9 +686,7 @@ fn decimal_point_is_not_swallowed() {
 
     assert_period_survives(&family, Some("decimal-mismatched-metrics"));
 
-    // The bundled face has height == units_per_em, so it is a control: its
-    // digits are connected and the period must survive in both the old and the
-    // new code.
+    // The bundled face also keeps the period visible.
     let (y0, y1) = title_band(None);
     let png = must_render("2.5", None);
     let blobs = Ink::from_pixmap(&png).blobs_in(y0, y1);
@@ -715,15 +697,10 @@ fn decimal_point_is_not_swallowed() {
     );
 }
 
-/// Text is drawn at the requested **em** size, for the primary face and for a
-/// face whose line box is much taller than its em.
+/// Text is drawn at the requested em size, both with the bundled font and with
+/// an installed font whose line height is much taller than its em.
 ///
-/// `font_size` used to be fed to `ab_glyph` as its `PxScale`, which is a line-box
-/// height, not an em size. Inter's line box is ~1.21x its em and Microsoft YaHei
-/// / PingFang SC are ~1.32-1.4x, so PNG text was 17-30% smaller than the same
-/// `font_size` in SVG and PDF. A tolerance of 3px absorbs antialiasing, pixel
-/// rounding and the difference between a family's regular and bold faces (the
-/// title is bold); the old error was 8-12px at this size.
+/// A tolerance of 3 px covers soft edges and pixel rounding.
 #[test]
 fn text_is_drawn_at_the_requested_em_size() {
     let font_size = 64.0;

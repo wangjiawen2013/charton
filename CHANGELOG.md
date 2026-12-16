@@ -88,18 +88,6 @@ predate this file.
   are unchanged. A one-item run is byte-identical to the primitive it replaces
   (`render/backend/svg.rs` tests pin both the circle and the path case).
 
-- **Point geometry is one pass, with one placement table.** The mark used to
-  build a per-point config (88 B) and then copy it into a second table keyed by
-  row (~80 B), and a polygon shape allocated three vertex vectors per point;
-  it now resolves one row's paint into a template plus a placement. 1M points:
-  geometry 91 ms → 30 ms.
-
-- **Only a discrete aesthetic starts a series scope.** A continuous colour
-  scale gave every row its own value, so the point mark produced one group —
-  and one `Vec`, one `String` and one SVG `<g data-series="…">` — per point,
-  named after the float's bits. A continuous value is not a series; the mark is
-  now one scope in drawing order.
-
 - **One implementation per repeated shape.** Several pieces of the internals
   were near-copies of each other, each added by the feature that needed it and
   never folded back afterwards:

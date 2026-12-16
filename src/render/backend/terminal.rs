@@ -1,46 +1,24 @@
-//! The text backend: draws a chart on the terminal's character grid.
+//! Draws a chart directly on a terminal's character grid.
 //!
-//! It is a peer of the SVG, raster, PDF and GPU backends: it consumes the same
-//! semantic primitives ([`RectConfig`], [`LineConfig`], [`PathConfig`],
-//! [`CircleConfig`], [`TextConfig`]) and turns them into characters. A tick label
-//! is therefore drawn as its own characters at its own position, and stays text
-//! at any terminal size.
+//! It receives the same shapes, lines and text as the other backends and turns
+//! them into characters. Text stays real text, so labels remain readable at any
+//! terminal size.
 //!
-//! A character cell carries one glyph, and three layers decide which glyph it
-//! is:
+//! Each cell shows one of three kinds of mark: a block or a letter for fills and
+//! labels, box-drawing characters for straight lines, and braille dots for
+//! curves, points and circles. A more important mark wins the cell: a label
+//! beats a mark, and a mark beats a plain line. Axis lines and ticks are drawn
+//! last so they stay visible.
 //!
-//! | Layer | Characters | Drawn for |
-//! |---|---|---|
-//! | glyphs | `█` and the label's own characters | rect fills, text |
-//! | rules | `─ │ ┌ ┬ ┼ ┐ └ ┴ ┘` | horizontal and vertical lines (axes, tick marks, frames) |
-//! | dots | U+2800–28FF (braille) | everything else: curves, diagonals, points, circles |
+//! Braille gives each cell a 2 by 4 grid of dot positions. Colour is sent as
+//! 24-bit foreground and only when it changes. Labels, axes and the default mark
+//! colour use the terminal's own text colour, so the chart works on both light
+//! and dark backgrounds.
 //!
-//! A cell shows the highest layer that wrote to it: a label wins over a mark, and
-//! a mark wins over a rule. Grid lines are one exception; they belong to the dot
-//! layer, so a data point sharing their cell stays visible. Axis spines and tick
-//! marks are the other: they are drawn after the marks in every backend, so they
-//! take a cell back from a fill that rounded into it.
-//!
-//! Resolution: the dot layer is a `2 × 4` grid inside each cell, so a chart on
-//! an 80×24 terminal resolves 160×96 positions for line art while its labels
-//! remain printable text. Colour is 24-bit ANSI foreground
-//! (`ESC[38;2;r;g;bm`), emitted only when it changes, so a whole chart costs a
-//! few kilobytes. Ink that must follow the screen — labels, axes and the default
-//! mark colour — is the terminal's own default foreground instead, so a chart
-//! reads on both a light and a dark background.
-//!
-//! Enabled by the `terminal` feature.
-//!
-//! # Prior art
-//!
-//! The layering and its conventions — one glyph per cell, block fills and the
-//! labels' own characters above box-drawing rules above braille dots, and
-//! therefore no need for the terminal to implement any image protocol — are
-//! [kuva](https://github.com/Psy-Fer/kuva)'s terminal backend, a plotting crate
-//! by James M. Ferguson released under the MIT licence. This implementation is
-//! charton's own, written against its [`RenderBackend`], and extends that
-//! arrangement with clip scopes, dash patterns, double-width characters, grid
-//! lines routed by role, and fills sampled per cell.
+//! The layer order and character choices follow the terminal backend of
+//! [kuva](https://github.com/Psy-Fer/kuva) by James M. Ferguson (MIT licence).
+//! This implementation is written for Charton's backend interface and adds
+//! clipping, dashes, wide characters, grid-line handling and per-cell fills.
 
 use crate::Precision;
 use crate::coordinate::Rect;
@@ -56,17 +34,14 @@ use crate::visual::color::SingleColor;
 /// A 24-bit colour, already composited over the backdrop.
 type Rgb = (u8, u8, u8);
 
-// ── Box-drawing bits ─────────────────────────────────────────────────────────
+// Box-drawing edge bits.
 
 const TOP: u8 = 1;
 const RIGHT: u8 = 2;
 const BOTTOM: u8 = 4;
 const LEFT: u8 = 8;
 
-/// The box-drawing glyph for a set of connected edges.
-///
-/// Every combination of the four edges has a character, so two lines crossing in
-/// one cell become `┼` instead of the last one drawn overwriting the first.
+/// The box character whose edges match `bits`, so crossing lines join up.
 const fn box_glyph(bits: u8) -> char {
     match bits {
         1 => '╵',
@@ -88,25 +63,22 @@ const fn box_glyph(bits: u8) -> char {
     }
 }
 
-// ── Canvas ───────────────────────────────────────────────────────────────────
+// Cell storage.
 
-/// A cell of the glyph layer.
+/// A character cell.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Glyph {
-    /// The character to emit. `'\0'` means the cell is covered by the double-width
-    /// character to its left: the terminal has already advanced over it, so
-    /// nothing is emitted.
+    /// The character to write. `'\0'` means the previous wide character
+    /// already covers this cell.
     ch: char,
     rgb: Rgb,
     bold: bool,
 }
 
-/// A cell of the dot layer.
+/// Braille dots in a cell.
 ///
-/// A cell carries one colour, and a chart with several series can put dots of
-/// more than one colour in the same cell. The cell then belongs to the colour
-/// that filled most of it: dots of the current colour add one, dots of another
-/// colour take one away, and the cell changes hands when the count runs out.
+/// A cell can only show one colour. When several series put dots in the same
+/// cell, the colour with the most dots wins.
 #[derive(Clone, Copy)]
 struct Dot {
     bits: u8,
@@ -114,23 +86,18 @@ struct Dot {
     weight: u8,
 }
 
-/// One open scope: its clip rectangle, whether it is a decorative grid, and
-/// whether the text inside it belongs to an axis.
+/// One open group: its clip and what kind of drawing it contains.
 #[derive(Clone, Copy)]
 struct Scope {
     clip: Option<Rect>,
     grid: bool,
     axis_text: bool,
-    /// Axis spines and tick marks own their cells: the vector backends draw
-    /// them after the marks, so a bar that rounds into the spine's cell must
-    /// not hide it. Other rules (a mark outline) stay below the glyph layer.
+    /// Axis lines and ticks stay visible over marks, matching the order used
+    /// by the other backends.
     axis_rule: bool,
 }
 
-/// The terminal's character grid, one cell at a time.
-///
-/// Everything is stored in flat `cols × rows` vectors; `row * cols + col` is the
-/// index and `None` means "nothing drawn here".
+/// The terminal grid used to draw one chart.
 pub struct TerminalBackend {
     cols: usize,
     rows: usize,
@@ -142,19 +109,14 @@ pub struct TerminalBackend {
     rules: Vec<Option<(u8, Rgb)>>,
     dots: Vec<Option<Dot>>,
 
-    /// Colour that alpha is composited over: the chart's own background, so a
-    /// translucent mark keeps the appearance it has in the vector output.
+    /// The chart background, used when blending see-through colours.
     backdrop: Rgb,
 
-    /// Colours drawn with the terminal's own foreground instead of an explicit
-    /// RGB value.
+    /// Colours that use the terminal's own text colour instead of a fixed RGB.
     ///
-    /// The chart's ink — labels, axes and a mark left at the default colour —
-    /// must contrast with the terminal's background, and the terminal already
-    /// guarantees that its foreground does. Painting those cells with the
-    /// terminal's default foreground is therefore the one way to be readable on
-    /// both a light and a dark screen without asking which one it is. Series
-    /// colours, grids and fills keep their own RGB.
+    /// Labels, axes and the default mark colour use this, so they stay readable
+    /// on both light and dark terminals. Series colours and fills keep their own
+    /// colour.
     terminal_ink: Vec<Rgb>,
 
     /// Open scopes, innermost last.
@@ -162,13 +124,11 @@ pub struct TerminalBackend {
 }
 
 impl TerminalBackend {
-    /// Create a backend for a `cols × rows` grid describing a `width × height`
-    /// pixel canvas.
+    /// Creates a backend for a `cols × rows` grid that represents a
+    /// `width × height` chart.
     ///
-    /// `backdrop` is the chart's background colour. It is only ever composited
-    /// over, never painted: the terminal already has a background, and a cell
-    /// the chart does not use must stay empty rather than become a coloured
-    /// space.
+    /// `backdrop` is the chart background. It is used only to blend see-through
+    /// colours and is never painted, so empty cells stay empty.
     #[must_use]
     pub fn new(cols: usize, rows: usize, width: f64, height: f64, backdrop: Rgb) -> Self {
         let cols = cols.max(1);
@@ -283,7 +243,7 @@ impl TerminalBackend {
         out
     }
 
-    // ── Coordinate mapping ───────────────────────────────────────────────────
+    // Position conversion.
 
     fn to_col(&self, px: f64) -> isize {
         (px * self.cols as f64 / self.width).floor() as isize
@@ -310,7 +270,7 @@ impl TerminalBackend {
         (self.rows * 4) as isize
     }
 
-    // ── Scopes and clipping ──────────────────────────────────────────────────
+    // Groups and clipping.
 
     fn scope(&self) -> Scope {
         *self.scopes.last().unwrap_or(&Scope {
@@ -344,7 +304,7 @@ impl TerminalBackend {
         self.visible(x, y)
     }
 
-    // ── Painting ─────────────────────────────────────────────────────────────
+    // Storing colours.
 
     /// Composite `color` (and the primitive's own `opacity`) over the backdrop.
     ///
@@ -481,7 +441,7 @@ impl TerminalBackend {
         }
     }
 
-    // ── Lines ────────────────────────────────────────────────────────────────
+    // Lines.
 
     /// Draw a solid horizontal run of box-drawing characters.
     fn rule_hline(&mut self, col0: isize, col1: isize, row: isize, rgb: Rgb) {
@@ -643,7 +603,7 @@ impl TerminalBackend {
         }
     }
 
-    // ── Fills ────────────────────────────────────────────────────────────────
+    // Fills.
 
     /// Fill the area enclosed by `rings`, one cell per sample.
     ///
@@ -760,7 +720,7 @@ impl TerminalBackend {
         (c0, c1, r0, r1)
     }
 
-    // ── Text ─────────────────────────────────────────────────────────────────
+    // Text.
 
     /// The row a text line is written on.
     ///
@@ -956,9 +916,8 @@ impl RenderBackend for TerminalBackend {
             ShapeTemplate::Path {
                 subpaths, topology, ..
             } => {
-                // The terminal draws into a character grid, where the per-cell
-                // work dwarfs one small Vec per copy; the shared implementation
-                // of `draw_path` is worth more here than an allocation.
+                // Draw each copy through the normal path code; the terminal
+                // work is much larger than one small allocation per copy.
                 for item in run.items {
                     let placed = subpaths
                         .iter()
@@ -1160,7 +1119,7 @@ impl RenderBackend for TerminalBackend {
     }
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers.
 
 const RESET: &str = "\x1b[0m";
 const BOLD: &str = "\x1b[1m";

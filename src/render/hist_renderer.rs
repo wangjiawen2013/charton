@@ -26,7 +26,6 @@ impl MarkRenderer for Chart<MarkHist> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkHist configuration is missing".into()))?;
 
-        // --- STEP 1: RESOLVE SCALES & NORMALIZATION ---
         let x_enc = self
             .encoding
             .x
@@ -55,16 +54,13 @@ impl MarkRenderer for Chart<MarkHist> {
             Some(s.scale_type().normalize_column(s, col))
         });
 
-        // --- STEP 2: GROUPING ---
         // Consistent with MarkLine: group by color field to handle overlaps and Z-indexing
         let group_field = context.spec.aesthetics.color.as_ref().map(|c| &c.field);
         let grouped_indices = ds.group_by(group_field.map(|s| s.as_str()));
 
-        // --- STEP 3: GEOMETRY CALCULATION ---
         let bar_thickness = self.calculate_hist_bar_size(context)?;
         let y_baseline_norm = 0.0;
 
-        // --- STEP 4: RECTS PER GROUP ---
         // Every group's rects are built together, keeping the group structure
         let groups_render_data: Vec<(Option<String>, Vec<RectConfig>)> = (grouped_indices.groups)
             .iter()
@@ -119,7 +115,6 @@ impl MarkRenderer for Chart<MarkHist> {
             })
             .collect();
 
-        // --- STEP 5: SEQUENTIAL EMISSION ---
         // Iterate through groups in their original order to ensure correct Z-order layering
         for (group_key, rects) in groups_render_data {
             // One scope per series: all bins of a series can be addressed together.

@@ -1,13 +1,9 @@
-//! Composite marks: the four that draw through a primitive renderer.
+//! The four marks that reuse a simpler mark to draw.
 //!
-//! `mark_density`, `mark_violin`, `mark_contour` and `mark_density_2d` are
-//! recipes: a statistic has already rewritten the table into the `(x, y,
-//! path_group)` (or `(x, y, density)`) columns that an ordinary mark draws. All
-//! the mark itself contributes is its style, so each one copies that style onto
-//! the primitive and hands over the same rows — an area, a polygon, an open path
-//! and a rectangle respectively. That is why these marks have no drawing code:
-//! a composite that drew its own vertices would be a second implementation of a
-//! primitive that already exists.
+//! `density`, `violin`, `contour` and `density_2d` first turn the data into
+//! rows for an ordinary mark, then copy their style onto that mark: an area, a
+//! polygon, an open path or a rectangle. They have no drawing code of their own,
+//! so each shape is drawn in only one place.
 
 use crate::chart::Chart;
 use crate::core::context::PanelContext;

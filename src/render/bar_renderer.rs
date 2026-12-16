@@ -38,7 +38,6 @@ impl MarkRenderer for Chart<MarkBar> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkBar configuration is missing".into()))?;
 
-        // --- STEP 1: Encoding & Scales ---
         let x_enc = self
             .encoding
             .x
@@ -60,7 +59,6 @@ impl MarkRenderer for Chart<MarkBar> {
         let is_polar = hints.needs_interpolation;
         let needs_nightingale_sqrt = is_polar && !is_pie_mode;
 
-        // --- STEP 2: Layout Context ---
         // Access helper columns injected by transform_bar_data
         let sub_indices = ds.column(&format!("{}_sub_idx", TEMP_SUFFIX))?.to_f64_vec();
         let group_counts = ds
@@ -121,7 +119,6 @@ impl MarkRenderer for Chart<MarkBar> {
             1.0
         };
 
-        // --- STEP 3: Linear Rendering Loop ---
         // No more group_by! We process rows as a flat stream.
         for idx in 0..row_count {
             let y_val = y_values[idx];

@@ -8,7 +8,6 @@ use std::collections::HashMap;
 impl<T: Mark> Chart<T> {
     #[allow(clippy::type_complexity)]
     pub(crate) fn transform_errorbar_data(mut self) -> Result<Self, ChartonError> {
-        // --- STEP 1: Extract Encoding Context ---
         let x_field = &self.encoding.x.as_ref().unwrap().field;
         let y_field = &self.encoding.y.as_ref().unwrap().field;
         let color_enc_opt = self.encoding.color.as_ref();
@@ -25,7 +24,6 @@ impl<T: Mark> Chart<T> {
         };
         let color_field = color_enc_opt.map(|ce| &ce.field);
 
-        // --- STEP 2: Unified Grouping ---
         let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let x_col = self.data.column(x_field)?;
         let y_col = self.data.column(y_field)?;
@@ -50,7 +48,6 @@ impl<T: Mark> Chart<T> {
             group_map.entry((x_val, c_val)).or_default().push(i);
         }
 
-        // --- STEP 3: Aggregation ---
         let groups: Vec<((String, Option<String>), Vec<usize>)> = group_map.into_iter().collect();
 
         let aggregated_results: Vec<((String, Option<String>), (f64, f64, f64))> = (groups)
@@ -87,7 +84,6 @@ impl<T: Mark> Chart<T> {
             })
             .collect();
 
-        // --- STEP 4: Cartesian Product & Gap Filling ---
         let lookup: HashMap<(String, Option<String>), (f64, f64, f64)> =
             aggregated_results.into_iter().collect();
 
@@ -143,7 +139,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 5: Rebuild Dataset ---
         let mut new_ds = Dataset::new();
 
         // 1. Add primary axis (X) as String (or preserve Categorical if necessary)

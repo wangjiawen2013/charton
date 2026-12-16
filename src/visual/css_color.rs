@@ -608,8 +608,8 @@ mod tests {
 
     #[test]
     fn everything_outside_the_grammar_is_refused() {
-        // A bare hex value used to parse: `facade` was a pink. It is the reason
-        // this module exists, so it leads the list.
+        // A bare six-letter word such as "facade" must not be read as a hex
+        // colour.
         for text in [
             "",
             "   ",

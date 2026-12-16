@@ -20,7 +20,6 @@ impl<T: Mark> Chart<T> {
     ///     * `swarm_local_idx`: A sequential counter for points sharing the same logic-space,
     ///       serving as the processing order for Quadtree-based collision resolution.
     pub(crate) fn transform_point_data(mut self) -> Result<Self, ChartonError> {
-        // --- STEP 1: Pre-flight Validation ---
         let x_enc = self.encoding.x.as_ref().ok_or_else(|| {
             ChartonError::Encoding("X encoding is required for transformation".into())
         })?;
@@ -39,7 +38,6 @@ impl<T: Mark> Chart<T> {
             return Ok(self);
         }
 
-        // --- STEP 2: Grouping Context Identification ---
         // Grouping/Dodging is typically triggered by a secondary aesthetic (usually Color).
         let color_field = match &self.encoding.color {
             Some(c) => &c.field,
@@ -51,7 +49,6 @@ impl<T: Mark> Chart<T> {
             return Ok(self);
         }
 
-        // --- STEP 3: Categorical Indexing ---
         let x_col = self.data.column(x_field)?;
         let color_col = self.data.column(color_field)?;
 
@@ -76,7 +73,6 @@ impl<T: Mark> Chart<T> {
         // Counter to track point density within a specific (Category, Color) intersection.
         let mut group_counters: HashMap<(String, String), usize> = HashMap::new();
 
-        // --- STEP 4: Iterative Metadata Generation ---
         for i in 0..row_count {
             let x_val = x_col
                 .get(i)
@@ -97,7 +93,6 @@ impl<T: Mark> Chart<T> {
             *b_idx += 1;
         }
 
-        // --- STEP 5: Dataset Augmentation ---
         // Updated to use ColumnVector::Float64 with validity: None.
         // Helper metadata is always valid (non-null) for all points.
         self.data.add_column(

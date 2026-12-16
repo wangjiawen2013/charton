@@ -27,35 +27,30 @@ const KAPPA: f32 = 0.552_284_8;
 /// and an `ab_glyph` font for measuring it. The first pair is the primary face.
 type FontChain = Arc<Vec<(Font, FontArc)>>;
 
-/// PDF rendering backend built on top of `krilla`.
+/// Draws a chart directly into a PDF page.
 ///
-/// The chart is drawn directly into the PDF page using the same coordinates as
-/// the other backends: the origin is the top-left corner and y grows downwards.
-/// krilla maps that onto the PDF page when the document is written.
+/// Coordinates match the other backends: `(0, 0)` is the top-left corner and y
+/// grows down. The PDF library converts them to the page's own system.
 pub struct PdfBackend<'a, 'p> {
     /// The page surface all drawing operations are sent to.
     surface: &'a mut Surface<'p>,
     /// Fonts already resolved for this document, keyed by family name and then
     /// face request. Each entry is the ordered fallback chain for that stack.
     fonts: HashMap<String, HashMap<FontRequest, FontChain>>,
-    /// One entry per open scope: what it owes the surface when it closes.
+    /// State for each open group.
     group_stack: Vec<GroupState>,
-    /// Accessibility: when set, tag-worthy scopes become marked content and are
-    /// collected into one `/Figure`.
+    /// When set, groups become tagged content collected into one figure for
+    /// screen readers.
     tag: Option<TagBuilder>,
 }
 
-/// Turns on tagging for a document.
-///
-/// The backend reads only the alternative text; the structure mapping itself
-/// comes from [`Role::structure`](crate::core::semantic::Role::structure), so
-/// this type carries document-level data rather than layout knowledge.
+/// Settings that turn on accessibility tagging for a document.
 pub struct PdfTagging {
     /// The figure's `/Alt` text: the chart title, then its description.
     pub alt_text: Option<String>,
 }
 
-/// What one open scope has to undo on close.
+/// What must be undone when a group closes.
 #[derive(Clone, Copy)]
 struct GroupState {
     /// The scope pushed a clip region (`surface.pop()`).
@@ -246,12 +241,10 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
         builder.finish()
     }
 
-    /// Whether a run may be drawn as one compound path.
+    /// Whether all copies can be drawn as one combined path.
     ///
-    /// A compound path is one paint operation, so it can only stand in for the
-    /// per-copy draws when painting the copies once equals painting them one by
-    /// one: an opaque, unstroked fill, and a template whose rings are all part
-    /// of one outline.
+    /// This is only the same picture for a solid fill with no outline and a
+    /// shape that has no holes.
     fn can_merge(run: &ShapeRun<'_>) -> bool {
         if run.items.len() < 2 || !run.stroke.is_none() || run.fill.is_none() {
             return false;
@@ -261,20 +254,14 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
         }
         match run.template {
             ShapeTemplate::Circle => true,
-            // `Convex` promises one simple ring. A `Complex` ring may
-            // self-intersect, where the parity rule and the non-zero rule
-            // disagree, so it keeps the per-copy draw that uses even-odd.
+            // A shape with holes or self-crossings stays on the per-copy path.
             ShapeTemplate::Path {
                 subpaths, topology, ..
             } => subpaths.len() == 1 && matches!(topology, PathTopology::Convex),
         }
     }
 
-    /// Appends every copy in a run to one path.
-    ///
-    /// The pieces stay separate contours of a single path, so the non-zero rule
-    /// fills each copy and lets their union fill once — which is what the
-    /// per-copy draws would look like for an opaque colour.
+    /// Adds every copy in a run to one combined path.
     fn compound_path(run: &ShapeRun<'_>) -> Option<Path> {
         let mut builder = PathBuilder::new();
         match run.template {
@@ -295,15 +282,14 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
         builder.finish()
     }
 
-    /// Builds a circle from four cubic curves, which is how most vector
-    /// formats approximate one.
+    /// Builds a circle from four curves.
     fn circle_path(cx: f32, cy: f32, radius: f32) -> Option<Path> {
         let mut builder = PathBuilder::new();
         Self::append_circle(&mut builder, cx, cy, radius)?;
         builder.finish()
     }
 
-    /// Appends one circle to a builder as four cubic curves.
+    /// Adds one circle to a path as four curves.
     fn append_circle(builder: &mut PathBuilder, cx: f32, cy: f32, radius: f32) -> Option<()> {
         if radius <= 0.0 {
             return None;
@@ -318,8 +304,7 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
         Some(())
     }
 
-    /// Returns the resolved font chain for a family and face request, resolving
-    /// and caching on first use. The chain's first entry is the primary face.
+    /// Returns the fonts for a family and style, loading them on first use.
     fn font(&mut self, family: &str, request: FontRequest) -> Result<FontChain, ChartonError> {
         if let Some(by_request) = self.fonts.get(family)
             && let Some(entry) = by_request.get(&request)
@@ -423,13 +408,10 @@ impl RenderBackend for PdfBackend<'_, '_> {
             return;
         }
 
-        // A run can be one path instead of one draw per copy. That is only the
-        // same picture when the copies cannot overlap in a way that matters:
-        // an opaque fill stacks identically whether it is painted once or a
-        // hundred times, while a translucent one gets darker where copies
-        // overlap. A template with several rings is left alone too — filling
-        // it once would need one rule for rings that are meant as holes and
-        // another for the copies.
+        // All copies can share one path when they look the same drawn together:
+        // the fill must be solid, with no outline, and the shape must have no
+        // holes. See-through copies get darker where they overlap, so they stay
+        // separate.
         if Self::can_merge(run)
             && let Some(path) = Self::compound_path(run)
         {
@@ -442,8 +424,7 @@ impl RenderBackend for PdfBackend<'_, '_> {
         }
 
         match run.template {
-            // Circles keep the cubic-arc spelling every vector format uses;
-            // the placement's scale is the radius.
+            // Circles use four curves; the placement scale is the radius.
             ShapeTemplate::Circle => {
                 let fill = Self::fill(&run.fill, run.opacity);
                 let stroke = Self::stroke(
@@ -467,9 +448,7 @@ impl RenderBackend for PdfBackend<'_, '_> {
             ShapeTemplate::Path {
                 subpaths, topology, ..
             } => {
-                // A convex template is a single ring, so the non-zero rule and
-                // the even-odd rule agree; a `Complex` template may hold rings
-                // that are meant as holes, so it keeps even-odd.
+                // A shape with holes needs the fill rule that keeps holes open.
                 let fill = Self::fill_with_rule(
                     &run.fill,
                     run.opacity,
@@ -499,7 +478,7 @@ impl RenderBackend for PdfBackend<'_, '_> {
 
     fn draw_rect(&mut self, config: RectConfig) {
         let fill = Self::fill(&config.fill, config.opacity);
-        // Rect strokes are drawn fully opaque, matching the other backends.
+        // Rectangle outlines stay solid, matching the other backends.
         let stroke = Self::stroke(
             &config.stroke,
             config.stroke_width,

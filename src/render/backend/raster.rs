@@ -13,38 +13,31 @@ use tiny_skia::{
     Stroke, Transform,
 };
 
-/// A high-performance raster rendering backend powered by tiny-skia.
+/// Draws a chart into a pixel buffer.
 ///
-/// This backend uses `crate::Precision` (f32) for all coordinate and
-/// color opacity values to ensure maximum compatibility with GPU-native
-/// types and memory efficiency.
+/// Shapes are rasterised by tiny-skia. Repeated markers reuse a pre-drawn
+/// version of the same shape at the same size, which makes large scatters and
+/// bar charts much faster.
 pub struct RasterBackend<'a> {
     /// The target pixel buffer to draw upon.
     pub pixmap: &'a mut Pixmap,
-    /// Global transformation matrix, typically used for DPI scaling.
+    /// Scales logical coordinates to output pixels.
     pub transform: Transform,
-    /// The active clip, in device pixels, or `None` when nothing is clipped.
+    /// The current clip rectangle in output pixels, or `None` when unclipped.
     ///
-    /// A scope only has to carry the rectangle: the anti-aliased mask it stands
-    /// for is built on demand, and only for the primitives that cross its edge.
+    /// The soft-edged mask for it is only built when a shape crosses the edge.
     clip: Option<ClipRect>,
-    /// The mask for `clip`, built the first time a primitive needs it.
-    ///
-    /// Keyed by the rectangle it was built for, so a nested scope does not have
-    /// to unwind it; a different rectangle simply rebuilds it.
+    /// The mask for `clip`, built when a shape first crosses the edge.
+    /// It is rebuilt when the clip rectangle changes.
     mask: Option<(ClipRect, Mask)>,
-    /// The clips of the enclosing scopes, so closing one restores its parent.
+    /// Outer clip rectangles, restored when a group closes.
     clip_stack: Vec<Option<ClipRect>>,
-    /// Outlines and coverage stamps reused across the markers of this render.
+    /// Shapes and pre-drawn copies reused during this drawing.
     shapes: ShapeCache,
 }
 
 impl<'a> RasterBackend<'a> {
-    /// Creates a new RasterBackend.
-    ///
-    /// # Arguments
-    /// * `pixmap` - The pixel buffer to render into.
-    /// * `scale` - The DPI scale factor (e.g., 2.0 for high-res screens).
+    /// Creates a backend that draws into `pixmap` at `scale` pixels per unit.
     pub fn new(pixmap: &'a mut Pixmap, scale: Precision) -> Self {
         Self {
             pixmap,
@@ -56,7 +49,7 @@ impl<'a> RasterBackend<'a> {
         }
     }
 
-    /// The device-space rectangle a scope's logical clip covers.
+    /// Converts a clip rectangle to output pixels.
     fn device_clip(rect: &crate::coordinate::Rect, transform: &Transform) -> ClipRect {
         ClipRect {
             left: (rect.x as f32) * transform.sx,
@@ -66,7 +59,7 @@ impl<'a> RasterBackend<'a> {
         }
     }
 
-    /// Builds the anti-aliased mask for a device-space clip rectangle.
+    /// Builds the soft-edged mask for a clip rectangle.
     fn build_clip_mask(width: u32, height: u32, clip: ClipRect) -> Option<Mask> {
         let mut mask = Mask::new(width, height)?;
         let mut builder = PathBuilder::new();
@@ -81,7 +74,7 @@ impl<'a> RasterBackend<'a> {
         Some(mask)
     }
 
-    /// How the active clip affects a primitive with these device-space bounds.
+    /// Decides whether a shape is outside, inside or across the clip.
     fn clip_decision(&mut self, bounds: Bounds) -> Clip {
         let Some(clip) = self.clip else {
             return Clip::Inside;
@@ -92,9 +85,8 @@ impl<'a> RasterBackend<'a> {
         if bounds.inside(clip) {
             return Clip::Inside;
         }
-        // The primitive crosses the clip edge, where only the mask can keep the
-        // anti-aliased edge the picture has always had. It is built once per
-        // clip rectangle, not once per primitive.
+        // The shape crosses the edge, so use the soft mask. It is built once
+        // for the whole clip rectangle, not for every shape.
         if self.mask.as_ref().map(|(rect, _)| *rect) != Some(clip) {
             self.mask = Self::build_clip_mask(self.pixmap.width(), self.pixmap.height(), clip)
                 .map(|mask| (clip, mask));
@@ -102,14 +94,12 @@ impl<'a> RasterBackend<'a> {
         if self.mask.is_some() {
             Clip::Masked
         } else {
-            // A mask could not be allocated; drawing unclipped matches what a
-            // failed mask did before.
+            // If the mask cannot be allocated, draw unclipped.
             Clip::Inside
         }
     }
 
-    /// The mask tiny-skia needs for a clip decision, or `None` for its fast
-    /// path.
+    /// The mask to use, or `None` for tiny-skia's faster unclipped path.
     fn clip_ref(decision: Clip, mask: &Option<(ClipRect, Mask)>) -> Option<&Mask> {
         if decision == Clip::Masked {
             mask.as_ref().map(|(_, mask)| mask)
@@ -118,7 +108,7 @@ impl<'a> RasterBackend<'a> {
         }
     }
 
-    /// Ensures the unit-space outline for `key` is cached, and returns its slot.
+    /// Returns the cached outline for `key`, building it on first use.
     fn outline_index(
         &mut self,
         key: ShapeKey,
@@ -148,7 +138,7 @@ impl<'a> RasterBackend<'a> {
         Some(self.shapes.outlines.len() - 1)
     }
 
-    /// The device-space bounds of one copy of an outline.
+    /// The pixel bounds of one copy of a shape.
     fn placement_bounds(&self, outline: &Outline, item: ShapePlacement) -> Bounds {
         let transform = &self.transform;
         Bounds {
@@ -159,11 +149,10 @@ impl<'a> RasterBackend<'a> {
         }
     }
 
-    /// Draws one copy of a template, through the coverage cache when it can.
+    /// Draws one copy of a shape.
     ///
-    /// The order is deliberate: cull, then try the stamp, then fall back to
-    /// tiny-skia. A stamp is only used for a plain fill that sits entirely
-    /// inside the clip — exactly the repeated-marker case it exists for.
+    /// A shape outside the clip is skipped, a frequent shape fully inside is
+    /// blitted from the cache, and everything else is drawn directly.
     #[allow(clippy::too_many_arguments)]
     fn paint_item(
         &mut self,
@@ -212,10 +201,8 @@ impl<'a> RasterBackend<'a> {
             fill_path(pixmap, &outline.path, outline.rule, color, placed, clip);
         }
         if let Some(color) = stroke {
-            // A stroke width is measured in the template's own units, so a
-            // stroked copy has to be built at the placement's scale: stroking
-            // the unit outline and scaling afterwards would scale the width
-            // too.
+            // Scale the shape before stroking so the outline width stays the
+            // requested size.
             let Some(path) = outline
                 .path
                 .clone()
@@ -238,7 +225,7 @@ impl<'a> RasterBackend<'a> {
         }
     }
 
-    /// Draws one copy through its coverage stamp, when one is ready.
+    /// Draws one copy from the cached shape when one is ready.
     fn try_stamp(
         &mut self,
         key: ShapeKey,
@@ -249,8 +236,8 @@ impl<'a> RasterBackend<'a> {
     ) -> bool {
         let sx = self.transform.sx;
         let sy = self.transform.sy;
-        // The stamp is keyed by the shape's device size, which is what decides
-        // its coverage; the position only chooses a phase inside the stamp.
+        // The cached copy depends on the shape size in pixels; the position
+        // only picks which small offset inside it to use.
         let size = item.scale * sx;
         let Some(index) = self.shapes.stamp_index(key, size, size, outline) else {
             return false;
@@ -268,11 +255,7 @@ impl<'a> RasterBackend<'a> {
         true
     }
 
-    /// Fills and strokes one device-space path.
-    ///
-    /// The one place this backend sets up paint for a path, so the fill rule,
-    /// anti-aliasing and clip handling cannot drift between `draw_path` and the
-    /// fallback of `draw_shape_run`.
+    /// Fills and strokes one path, shared by all path drawing.
     #[allow(clippy::too_many_arguments)]
     fn paint_path(
         &mut self,
@@ -338,7 +321,7 @@ impl<'a> RasterBackend<'a> {
     }
 }
 
-/// A bounding box in device pixels.
+/// A box in output pixels.
 #[derive(Copy, Clone, Debug)]
 struct Bounds {
     left: f32,
@@ -348,7 +331,7 @@ struct Bounds {
 }
 
 impl Bounds {
-    /// Whether the box shares any area with the clip rectangle.
+    /// Whether the box touches the clip rectangle.
     fn intersects(self, clip: ClipRect) -> bool {
         self.right > clip.left
             && self.left < clip.right
@@ -356,7 +339,7 @@ impl Bounds {
             && self.top < clip.bottom
     }
 
-    /// Whether the box lies entirely inside the clip rectangle.
+    /// Whether the box is fully inside the clip rectangle.
     fn inside(self, clip: ClipRect) -> bool {
         self.left >= clip.left
             && self.right <= clip.right
@@ -365,7 +348,7 @@ impl Bounds {
     }
 }
 
-/// A clip rectangle in device pixels, after the density transform.
+/// A clip rectangle in output pixels.
 #[derive(Copy, Clone, Debug, PartialEq)]
 struct ClipRect {
     left: f32,
@@ -375,7 +358,7 @@ struct ClipRect {
 }
 
 impl ClipRect {
-    /// The intersection of two clips: nesting constrains, it never relaxes.
+    /// The overlap of two clips: nesting can only make it smaller.
     const fn intersect(self, other: Self) -> Self {
         Self {
             left: self.left.max(other.left),
@@ -386,23 +369,22 @@ impl ClipRect {
     }
 }
 
-/// What the active clip does to one primitive.
+/// What the clip means for one shape.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Clip {
-    /// Entirely outside: draw nothing.
+    /// Outside the clip: draw nothing.
     Cull,
-    /// Entirely inside: no mask, so tiny-skia takes its fast path.
+    /// Fully inside: no mask needed.
     Inside,
-    /// Crosses the clip edge: use the anti-aliased mask.
+    /// Crosses the edge: use the soft mask.
     Masked,
 }
 
-/// What a cached outline is.
+/// Which shape an outline belongs to.
 ///
-/// A circle is a template whose per-copy scale is the radius, so one outline
-/// serves every radius; a path template is identified by the [`ShapeId`] its
-/// producer derived from the geometry. `Rect` is the backend's own: an
-/// axis-aligned cell has no shape id, but its coverage is just as reusable.
+/// A circle uses the same outline for every radius, because the copy is scaled
+/// when drawn. Other shapes are keyed by their [`ShapeId`], and rectangles have
+/// their own entry.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum ShapeKey {
     Circle,
@@ -410,7 +392,7 @@ enum ShapeKey {
     Rect,
 }
 
-/// The unit-space outline of a template, and the rule it fills with.
+/// A reusable shape at unit size and how its inside is decided.
 struct Outline {
     key: ShapeKey,
     path: Path,
@@ -419,73 +401,62 @@ struct Outline {
     bounds: Bounds,
 }
 
-/// The antialiased coverage of one shape at one device size, pre-rendered for
-/// every subpixel phase.
+/// A pre-drawn copy of one shape at one pixel size, stored at each small
+/// position offset.
 ///
-/// A stamp is coverage only — never colour — so one stamp serves every run that
-/// draws the same shape at the same size.
+/// It stores only how much each pixel is covered, not the colour, so it can be
+/// reused with any paint.
 struct Stamp {
-    /// Offset from the placement origin to the stamp's top-left pixel.
+    /// Offset from the shape position to the cached copy's top-left pixel.
     left: i32,
     top: i32,
-    /// Per phase, the covered pixels packed as `dy << 16 | dx << 8 | coverage`.
-    ///
-    /// Storing the covered pixels rather than a dense plane means the blit
-    /// never visits the (many) empty pixels around a marker.
+    /// Covered pixels for each offset, packed as `dy << 16 | dx << 8 | coverage`.
+    /// Only covered pixels are stored, so copying skips the empty area around
+    /// a marker.
     pixels: Vec<Vec<u32>>,
 }
 
-/// One device size a render is drawing, plus what is cached for it.
+/// One pixel size and the cached copy for it.
 struct StampEntry {
     key: ShapeKey,
-    /// Device width and height, quantised to `SIZE_STEP` per pixel. They are
-    /// equal for a uniformly scaled template, and differ only for a rectangle.
+    /// Pixel width and height, rounded to `SIZE_STEP` steps.
     width: u32,
     height: u32,
-    /// How many copies have asked for this entry.
+    /// How often this size has been requested.
     hits: u32,
     stamp: Option<Stamp>,
 }
 
-/// Everything the backend reuses across the markers of one drawing.
+/// All shapes and cached copies kept during one drawing.
 struct ShapeCache {
     outlines: Vec<Outline>,
     stamps: Vec<StampEntry>,
-    /// Slot to overwrite when the stamp ring is full.
+    /// Next slot to reuse when the cache is full.
     next: usize,
 }
 
-/// Subpixel phases per axis.
+/// Position steps per axis for cached shapes.
 ///
-/// A marker's coverage can only be reused if its position is quantised, and
-/// this is the resolution of that quantisation: 4 phases snap to a quarter
-/// pixel. Measured on a 3 px radius marker, that changes the coverage of the
-/// edge pixels by ~4% of the marker's ink in total — well under one structural
-/// step, and it buys a 20x cheaper marker.
+/// Cached copies snap the marker position to a quarter pixel. The tiny shift
+/// is barely visible and makes repeated markers much faster.
 const PHASES: usize = 4;
 
-/// Shapes whose bounding box is larger than this many device pixels are drawn
-/// directly.
+/// Shapes larger than this many square pixels are drawn directly.
 ///
-/// A stamp's memory and build time grow with the shape's area while the number
-/// of copies a chart draws of a large shape is small, so a large stamp is pure
-/// cost. At 1024 px² a stamp is at most 64 KB and its 16 phases take ~50 us to
-/// build.
+/// A cached copy costs memory and time in proportion to its area, and large
+/// shapes are rare, so caching them does not pay off.
 const STAMP_MAX_AREA: f32 = 1024.0;
 
-/// How many distinct sizes a render keeps stamps for.
+/// How many different sizes keep a cached copy.
 const STAMP_CACHE_LIMIT: usize = 16;
 
-/// A stamp size is stored in this many steps per device pixel.
+/// Size cache granularity per pixel.
 const SIZE_STEP: f32 = 8.0;
 
-/// A size seen this many times is worth a stamp.
+/// A shape size must be drawn this many times before it is cached.
 ///
-/// Building one means `PHASES * PHASES` tiny-skia fills (measured at ~50 us for
-/// a 10x10 stamp) against ~2 us for one direct fill, so drawing a handful of
-/// markers directly is cheaper than stamping them. The counter makes that
-/// trade-off automatically: a scatter crosses it immediately, a legend symbol
-/// never does.
+/// Building the cached copy is about as costly as a few dozen direct draws, so
+/// a legend key or a single bubble is drawn directly while a scatter is cached.
 const STAMP_BUILD_HITS: u32 = 32;
 
 impl ShapeCache {
@@ -497,10 +468,8 @@ impl ShapeCache {
         }
     }
 
-    /// The stamp for `key` at this device size, if one is ready.
-    ///
-    /// `None` means "draw this copy directly": either the shape is too large
-    /// for a stamp to pay off, or it has not been drawn often enough yet.
+    /// The cached copy for `key` at this size, if it is ready.
+    /// `None` means draw directly this time.
     fn stamp_index(
         &mut self,
         key: ShapeKey,
@@ -565,14 +534,13 @@ impl ShapeCache {
     }
 }
 
-/// Pre-renders one shape's coverage at one device size for every phase.
+/// Pre-draws one shape at one pixel size for every position offset.
 ///
-/// The coverage comes from tiny-skia itself — the outline is filled into a
-/// small pixmap and its alpha channel is kept — so the antialiasing is exactly
-/// the one a direct fill produces, not an approximation of it.
+/// The shape is filled with tiny-skia into a small pixmap and only the alpha
+/// is kept, so the edges match a normal fill.
 fn build_stamp(outline: &Outline, width: f32, height: f32) -> Option<Stamp> {
-    // One spare pixel on each side leaves room for the antialiased edge and
-    // for the largest phase shift.
+    // One extra pixel on each side leaves room for soft edges and the largest
+    // position shift.
     let left = (outline.bounds.left * width).floor() as i32 - 2;
     let top = (outline.bounds.top * height).floor() as i32 - 2;
     let right = (outline.bounds.right * width).ceil() as i32 + 2;
@@ -619,19 +587,16 @@ fn build_stamp(outline: &Outline, width: f32, height: f32) -> Option<Stamp> {
     })
 }
 
-/// One solid colour, ready for direct pixel composition.
+/// One colour ready to blend onto pixels.
 ///
-/// This is the single statement of "what colour is a pixel at this coverage":
-/// the stamp blit asks it per pixel, a run tabulates it once for its thousands
-/// of copies, and a single rectangle asks it per pixel. There is no second
-/// blend rule to drift away from this one.
+/// Every path that blends a colour uses this, so cached copies, runs and
+/// single shapes mix colours the same way.
 struct Solid {
-    /// The colour channels, not yet scaled by a pixel's coverage.
+    /// Colour channels before coverage is applied.
     color: [u32; 3],
-    /// The paint's total alpha, `0..=255`.
+    /// The paint's overall alpha, 0 to 255.
     alpha: u32,
-    /// The colour already premultiplied by the total alpha, and the inverse of
-    /// that alpha: what a fully covered pixel needs, without recomputing it.
+    /// Colour already multiplied by the overall alpha, and the inverse alpha.
     full: [u32; 3],
 }
 
@@ -647,8 +612,7 @@ impl Solid {
         }
     }
 
-    /// The premultiplied source bytes for one coverage value, the inverse of
-    /// their alpha, and that inverse alone: `(colour, alpha, 255 - alpha)`.
+    /// Source bytes for one coverage value and the inverse alpha.
     #[inline]
     fn source(&self, coverage: usize) -> ([u32; 3], u32, u32) {
         if coverage == 255 {
@@ -662,11 +626,7 @@ impl Solid {
     }
 }
 
-/// A run's paint, tabulated by coverage.
-///
-/// Every copy of a run shares the colour, so the source bytes `Solid::source`
-/// computes per pixel can be computed once per coverage value instead. The
-/// table is built from that same function, so it cannot disagree with it.
+/// One run's colour, precomputed for every coverage value.
 struct StampPaint {
     /// The effective alpha, indexed by coverage.
     alpha: [u8; 256],
@@ -714,10 +674,7 @@ impl StampPaint {
     }
 }
 
-/// The paint a stamp blit composites with.
-///
-/// A run tabulates (`StampPaint`); a single rectangle computes (`Solid`). Both
-/// answer the same question, which is why there is only one blit.
+/// The colour data a cached-copy blit needs.
 trait CoveragePaint {
     fn source(&self, coverage: usize) -> ([u32; 3], u32, u32);
 }
@@ -736,7 +693,7 @@ impl CoveragePaint for StampPaint {
     }
 }
 
-/// Splits a device coordinate into an integer pixel and a phase index.
+/// Splits a pixel coordinate into a whole pixel and a position step.
 fn phase_of(value: f32) -> (i32, usize) {
     let base = value.floor();
     let mut phase = ((value - base) * PHASES as f32).round() as usize;
@@ -748,10 +705,7 @@ fn phase_of(value: f32) -> (i32, usize) {
     (origin, phase)
 }
 
-/// Composites one stamp onto the pixmap in source-over order.
-///
-/// The stamp carries coverage and the paint carries colour; keeping them apart
-/// is what lets one coverage mask serve every colour.
+/// Draws a cached shape copy onto the pixmap.
 fn blit<P: CoveragePaint>(
     pixmap: &mut Pixmap,
     stamp: &Stamp,
@@ -785,14 +739,14 @@ fn blit<P: CoveragePaint>(
     }
 }
 
-/// The one analytic outline: a circle of radius 1.
+/// A circle of radius 1.
 fn unit_circle() -> Option<(Path, FillRule)> {
     let mut builder = PathBuilder::new();
     builder.push_circle(0.0, 0.0, 1.0);
     Some((builder.finish()?, FillRule::Winding))
 }
 
-/// The unit square a rectangle is a scaled copy of.
+/// A square from (0, 0) to (1, 1).
 fn unit_square() -> Option<(Path, FillRule)> {
     let rect = SkiaRect::from_ltrb(-0.5, -0.5, 0.5, 0.5)?;
     let mut builder = PathBuilder::new();
@@ -800,7 +754,7 @@ fn unit_square() -> Option<(Path, FillRule)> {
     Some((builder.finish()?, FillRule::Winding))
 }
 
-/// The unit-space outline of a closed path template and the rule it fills with.
+/// A closed path at unit size and how its inside is decided.
 fn unit_path(
     subpaths: &[Vec<(Precision, Precision)>],
     topology: PathTopology,
@@ -816,7 +770,7 @@ fn unit_path(
     Some((path, rule))
 }
 
-/// Builds a path from subpaths, placing a template copy when `placement` is set.
+/// Builds a path from parts, moved and scaled when `placement` is set.
 fn build_path(
     subpaths: &[Vec<(Precision, Precision)>],
     placement: Option<ShapePlacement>,
@@ -844,7 +798,7 @@ fn build_path(
     has_points.then(|| builder.finish()).flatten()
 }
 
-/// Fills one path with one colour.
+/// Fills a path.
 fn fill_path(
     pixmap: &mut Pixmap,
     path: &Path,
@@ -859,7 +813,7 @@ fn fill_path(
     pixmap.fill_path(path, &paint, rule, transform, clip);
 }
 
-/// Strokes one path with one colour.
+/// Draws a path's outline.
 fn stroke_path(
     pixmap: &mut Pixmap,
     path: &Path,
@@ -875,9 +829,7 @@ fn stroke_path(
 }
 
 impl<'a> RenderBackend for RasterBackend<'a> {
-    // =========================================================================
-    // STATE MACHINE SCOPE IMPLEMENTATION
-    // =========================================================================
+    // Groups.
 
     fn begin_group(&mut self, group: &Group<'_>) {
         // Remember the enclosing clip, then narrow it if the scope carries one.
@@ -896,9 +848,7 @@ impl<'a> RenderBackend for RasterBackend<'a> {
         self.clip = self.clip_stack.pop().flatten();
     }
 
-    // =========================================================================
-    // SHAPE DRAWING METHODS
-    // =========================================================================
+    // Shapes and text.
 
     fn draw_line(&mut self, config: LineConfig) {
         // 1. Early exit: if color is None or line is invisible, do nothing.
@@ -1346,14 +1296,11 @@ impl<'a> RenderBackend for RasterBackend<'a> {
     }
 }
 
-/// Builds the tiny-skia path for one glyph outline, relative to the glyph's pen
-/// position (baseline at `(0, 0)`, y growing downwards).
+/// Builds the path for one glyph at `(0, 0)` on its baseline, with y growing
+/// downwards.
 ///
-/// `scale` must be the em scale of the face that supplies the glyph, i.e.
-/// [`crate::core::font::em_scale`]. The run's advances were measured with the
-/// same scale, so outline and advance always agree; using any other scale draws
-/// glyphs wider than the space reserved for them, which is how `2.0` once read
-/// as `20`.
+/// `scale` must come from [`crate::core::font::em_scale`] for the face that
+/// provides the glyph, so the outline matches the measured width.
 fn build_glyph_path(
     font: &FontArc,
     glyph_id: ab_glyph::GlyphId,
@@ -1363,7 +1310,7 @@ fn build_glyph_path(
     let factor = font.as_scaled(scale).scale_factor();
 
     let mut pb = tiny_skia::PathBuilder::new();
-    // ab_glyph's coordinate system grows upwards, tiny-skia's grows downwards.
+    // ab_glyph points up; tiny-skia points down.
     let map_p = |p: ab_glyph::Point| (p.x * factor.horizontal, -p.y * factor.vertical);
 
     let mut current_pen: Option<ab_glyph::Point> = None;
@@ -1404,19 +1351,17 @@ fn build_glyph_path(
     pb.finish()
 }
 
-/// The pixel geometry a bitmap export draws into.
+/// The pixel size one bitmap export draws into.
 ///
-/// A plan is the logical canvas multiplied by the requested density, so the
-/// buffer a backend rasterises is exactly the image the caller asked for. Edge
-/// quality comes from the rasteriser's coverage-based anti-aliasing, which
-/// resolves a shape to the same sub-pixel accuracy at any density.
+/// The logical chart size is multiplied by the requested density, so the output
+/// buffer has exactly the dimensions the caller asked for.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RasterPlan {
-    /// Buffer width in pixels (`logical width * density`).
+    /// Buffer width in pixels.
     pub(crate) width: u32,
     /// Buffer height in pixels.
     pub(crate) height: u32,
-    /// Density the backend must draw at.
+    /// Pixels per logical unit.
     pub(crate) density: f32,
 }
 
@@ -1434,10 +1379,10 @@ impl RasterPlan {
     }
 }
 
-/// Renders a whole document into a pixel buffer: background, then the drawing.
+/// Draws a background and then a chart into a new pixel buffer.
 ///
-/// This is the single implementation behind every bitmapped export, so a chart
-/// and a composition produce their pixels the very same way.
+/// Charts and compositions both use this, so they produce pixels in the same
+/// way.
 pub(crate) fn render_document<F>(
     plan: &RasterPlan,
     background: SingleColor,
@@ -1449,8 +1394,7 @@ where
     let mut pixmap = Pixmap::new(plan.width, plan.height)
         .ok_or_else(|| ChartonError::Render("Failed to allocate the pixel buffer".to_string()))?;
 
-    // Fill the whole buffer directly so no transparent sliver can survive the
-    // sub-pixel rounding of a non-integer density at the edges.
+    // Fill the entire buffer so rounding at the edges cannot leave a gap.
     let [r, g, b, a] = background.rgba();
     if let Some(color) = Color::from_rgba(r, g, b, a) {
         pixmap.fill(color);
@@ -1486,8 +1430,7 @@ mod circle_tests {
         [data[i], data[i + 1], data[i + 2], data[i + 3]]
     }
 
-    /// A circle lands on the pixel its centre names, whatever the density leaves
-    /// around it, and reaches no further than its radius.
+    /// A circle is centred on its position and stays within its radius.
     #[test]
     fn circle_is_placed_on_its_centre() {
         let mut pixmap = Pixmap::new(40, 40).unwrap();
@@ -1501,9 +1444,8 @@ mod circle_tests {
         assert_eq!(pixel(&pixmap, 0, 0)[3], 0);
     }
 
-    /// Every circle shares one unit outline. A size drawn often enough gains
-    /// one stamp; a size drawn once stays direct, because building a stamp
-    /// costs more than the handful of fills it would save.
+    /// Circles share one outline. A size drawn many times gets a cached copy;
+    /// a size drawn once is drawn directly.
     #[test]
     fn repeated_sizes_share_one_outline_and_gain_a_stamp() {
         let mut pixmap = Pixmap::new(40, 40).unwrap();
@@ -1531,14 +1473,12 @@ mod circle_tests {
         );
     }
 
-    /// A stamp replaces tiny-skia's fill with a pre-rendered coverage mask. The
-    /// two are the same picture up to the quarter-pixel phase quantisation:
-    /// the marker's total ink barely moves and the per-channel average
-    /// difference stays under one level.
+    /// A cached copy looks the same as a direct fill, apart from a tiny shift
+    /// from snapping the position to a quarter pixel.
     #[test]
     fn a_stamp_matches_a_direct_fill() {
-        // Warm the cache with copies that land outside the canvas, so only the
-        // marker under test leaves pixels.
+        // Fill the cache with copies outside the canvas, so only the test
+        // marker leaves pixels.
         let mut stamped = Pixmap::new(60, 60).unwrap();
         {
             let mut backend = RasterBackend::new(&mut stamped, 1.0);
@@ -1582,8 +1522,7 @@ mod circle_tests {
         );
     }
 
-    /// A run's table is the same rule as the per-pixel source: tabulating may
-    /// not change what a coverage value means.
+    /// The precomputed colour table matches blending one pixel at a time.
     #[test]
     fn a_tabulated_paint_answers_what_the_solid_does() {
         let solid = Solid::new([0.2, 0.4, 0.8, 0.6], 0.5);
@@ -1597,9 +1536,8 @@ mod circle_tests {
         }
     }
 
-    /// A rectangle is stamped through the same coverage cache as a marker, and
-    /// the result is tiny-skia's own rectangle fill up to the phase and size
-    /// quantisation.
+    /// A cached rectangle matches tiny-skia's direct fill apart from the small
+    /// position and size rounding.
     #[test]
     fn a_stamped_rect_matches_tiny_skia() {
         let (x, y, width, height) = (5.25f32, 6.75f32, 12.5f32, 9.5f32);
@@ -1614,7 +1552,7 @@ mod circle_tests {
             opacity: 0.5,
         };
 
-        // Warm the cache off-canvas, then draw the rectangle under test.
+        // Fill the cache outside the canvas, then draw the test rectangle.
         let mut stamped = Pixmap::new(40, 40).unwrap();
         {
             let mut backend = RasterBackend::new(&mut stamped, 1.0);
@@ -1655,8 +1593,7 @@ mod circle_tests {
         );
     }
 
-    /// A primitive entirely outside the clip is dropped before it reaches the
-    /// rasteriser, and dropping it must not allocate a mask.
+    /// A shape outside the clip is skipped without building a clip mask.
     #[test]
     fn a_marker_outside_the_clip_is_culled() {
         let mut pixmap = Pixmap::new(60, 60).unwrap();
@@ -1676,8 +1613,7 @@ mod circle_tests {
         assert_eq!(pixel(&pixmap, 50, 30)[3], 0);
     }
 
-    /// A marker that crosses the clip edge is still clipped by the
-    /// anti-aliased mask, exactly as before.
+    /// A marker across the clip edge is clipped with a soft edge.
     #[test]
     fn a_marker_crossing_the_clip_uses_the_mask() {
         let mut pixmap = Pixmap::new(60, 60).unwrap();
@@ -1706,19 +1642,14 @@ mod glyph_path_tests {
     use super::*;
     use crate::core::font::{FontRequest, em_scale, get_raster_fonts};
 
-    /// The bundled Inter face, resolved through the same chain the renderer
-    /// uses, so the tests do not depend on the fonts installed on the machine.
+    /// The bundled Inter face, so tests do not depend on installed fonts.
     fn inter() -> FontArc {
         let stack = get_raster_fonts("sans-serif", FontRequest::NORMAL).unwrap();
         stack.faces()[0].clone()
     }
 
-    /// `font_size` is an em size, so one em must be exactly `font_size` pixels
-    /// regardless of how tall the face's line box is.
-    ///
-    /// Inter's line box is ~1.21x its em, so treating `PxScale::from(font_size)`
-    /// as the em size used to draw text ~17% too small; a face such as PingFang
-    /// SC was off by ~30%.
+    /// One em must be exactly `font_size` pixels, whatever the font's normal
+    /// line height is.
     #[test]
     fn em_scale_makes_one_em_equal_font_size() {
         let font = inter();
@@ -1732,8 +1663,8 @@ mod glyph_path_tests {
             "one em should be {font_size}px, got {em_pixels}px"
         );
 
-        // The conversion must not be the identity: ab_glyph's scale is the line
-        // box height, which differs from the em size for this face.
+        // The conversion must change the value, because a font's line height is
+        // not its em size.
         assert!(
             (scale.y - font_size).abs() > 1.0,
             "Inter's line box ({}) should not equal its em size ({font_size})",
@@ -1741,12 +1672,8 @@ mod glyph_path_tests {
         );
     }
 
-    /// The path handed to tiny-skia must match the outline ab_glyph produces for
-    /// the same em scale, and the ink must stay inside the advance that positions
-    /// it.
-    ///
-    /// Regression guard for glyphs being rendered larger than their advances,
-    /// which made `2.0` read as `20` (the `2` covered the dot).
+    /// The drawn glyph path must match the font outline at the same scale and
+    /// stay inside the measured width.
     #[test]
     fn path_matches_ab_glyph_scaled_outline() {
         let font = inter();

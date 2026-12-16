@@ -1,29 +1,25 @@
-//! Charton is a powerful plotting library for Rust that provides first-class, native support
-//! for Rust [Polars](https://github.com/pola-rs/polars), and offers an API similar to
-//! Python's [Altair](https://altair-viz.github.io/), making it easy for users familiar with
-//! declarative, instruction-based plotting to migrate. By seamlessly integrating with
-//! [evcxr_jupyter](https://github.com/evcxr/evcxr), Charton facilitates the creation of
-//! informative and aesthetically pleasing visualizations interactively, making it especially
-//! well-suited for exploratory data analysis.
+//! Charton draws charts in Rust, from Rust [Polars](https://github.com/pola-rs/polars)
+//! data, CSV files, or a small JSON chart description. The API is similar to
+//! Python's [Altair](https://altair-viz.github.io/). Charts can be shown in a
+//! notebook with [evcxr_jupyter](https://github.com/evcxr/evcxr), saved as SVG,
+//! PNG or PDF, drawn in a terminal, or rendered on the GPU.
 //!
 //! # How a chart is built
 //!
-//! Every chart is a small pipeline of independent steps:
+//! A chart is a short chain of independent steps:
 //!
-//! * a **transform** summarises the data — `transform_density` estimates a
-//!   smooth curve, `transform_contour` extracts iso-lines, `transform_band`
-//!   turns a curve into a placed polygon;
+//! * a **transform** summarises the data; for example `transform_density` makes
+//!   a smooth curve, `transform_contour` finds contour lines, and
+//!   `transform_band` turns a curve into a filled band;
 //! * a **position** decides where marks sit when several share a category
 //!   (`Position::dodge`);
 //! * a **mark** draws a shape (`mark_polygon`, `mark_line`, `mark_point`, ...).
 //!
-//! Because the steps are independent they can be recombined. A violin is a
-//! density transform plus a band plus a polygon; a contour plot is a density
-//! grid plus an iso-line transform plus an open path. The convenience marks
-//! (`mark_violin`, `mark_density`, `mark_contour`, `mark_density_2d`) are just
-//! names for those recipes: each expands back into these same steps, so the
-//! composition is always available. See `docs/src/concepts/grammar_pipeline.md`
-//! for the full model.
+//! The steps can be combined freely. A violin is a density transform plus a band
+//! plus a polygon; a contour plot is a density grid plus a contour transform
+//! plus an open path. The convenience marks (`mark_violin`, `mark_density`,
+//! `mark_contour`, `mark_density_2d`) are shortcuts for those same steps. See
+//! `docs/src/concepts/grammar_pipeline.md` for more detail.
 
 #![warn(clippy::missing_const_for_fn)]
 

@@ -78,7 +78,6 @@ impl MarkRenderer for Chart<MarkLine> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkLine configuration is missing".into()))?;
 
-        // --- STEP 1: SPECIFICATION VALIDATION & SCALING ---
         let x_enc = self
             .encoding
             .x
@@ -108,12 +107,10 @@ impl MarkRenderer for Chart<MarkLine> {
             Some(s.scale_type().normalize_column(s, col))
         });
 
-        // --- STEP 2: GROUPING (Determining Path Separation) ---
         // Groups are sorted by "First Appearance" to ensure deterministic Z-indexing.
         let group_field = context.spec.aesthetics.color.as_ref().map(|c| &c.field);
         let grouped_indices = ds.group_by(group_field.map(|s| s.as_str()));
 
-        // --- STEP 3: PATH CALCULATION ---
         let line_render_data: Vec<_> = (grouped_indices.groups)
             .iter()
             .filter_map(|(group_key, row_indices)| {
@@ -193,7 +190,6 @@ impl MarkRenderer for Chart<MarkLine> {
             })
             .collect();
 
-        // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Lines are drawn in sequence to respect the Z-order established by grouping.
         // Each data gap is its own path, so the line is visibly interrupted.
         for (group_key, segments, color) in line_render_data {

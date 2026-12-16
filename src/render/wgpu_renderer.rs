@@ -8,27 +8,18 @@ use crate::render::backend::raster::RasterBackend;
 use crate::render::backend::wgpu::WgpuBackend;
 use std::sync::mpsc;
 
-/// A standalone GPU renderer that internally manages its own WGPU instance.
+/// Draws a chart into pixels with the GPU and returns them as bytes.
 ///
-/// This module provides a high-level API designed to simplify user operations.
-/// It encapsulates the entire WGPU lifecycle (device/queue creation) and performs
-/// offscreen rendering, returning a simple pixel buffer (`Vec<u8>`).
+/// This renderer sets up its own GPU device, so it is simple to call for a
+/// one-off image or an export. Each call reads the whole image back from the
+/// GPU and waits for it to finish, so it is not meant for an interactive loop
+/// that redraws every frame.
 ///
-/// # Performance Considerations (Important!)
-/// `WgpuRenderer` is optimized for **ease of use and one-shot generation**
-/// (e.g., CLI tools, exporting images, server-side rendering).
-///
-/// **Do not use this in a high-FPS interactive game loop** (like `RedrawRequested` in winit/Bevy).
-/// Calling `.render()` performs full GPU-to-CPU memory readbacks, allocates new textures,
-/// and blocks the thread on every call.
-///
-/// For interactive GUI applications, inject your app's existing WGPU context directly
-/// into the chart using `chart.render_to_surface(&mut app_backend, &app_view)`.
-/// This keeps all rendering strictly on the GPU (zero-copy).
+/// For a GUI or game, pass your own GPU texture to
+/// `chart.render_to_surface(...)` instead, so the image stays on the GPU.
 ///
 /// # Example
 /// ```ignore
-/// // Ideal for exporting static images
 /// let mut renderer = WgpuRenderer::new();
 /// let pixels = renderer.render(&chart, 512, 512, 1.0)?;
 /// std::fs::write("output.rgba", pixels);
@@ -39,7 +30,7 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
-    /// Creates a new renderer, automatically initializing the WGPU instance, adapter, and device.
+    /// Creates a renderer with its own GPU device.
     pub fn new() -> Self {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
@@ -49,7 +40,7 @@ impl WgpuRenderer {
             display: None,
         });
 
-        // Request a high-performance GPU adapter synchronously
+        // Pick a GPU adapter.
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: None,
@@ -57,7 +48,7 @@ impl WgpuRenderer {
         }))
         .expect("charton: no suitable GPU adapter found");
 
-        // Request the logical device and command queue
+        // Open the GPU device and command queue.
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("charton WgpuRenderer"),
             required_features: wgpu::Features::empty(),

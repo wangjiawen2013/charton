@@ -110,7 +110,6 @@ fn render_path_marks<T: PathStyle>(
         )
     })?;
 
-    // --- STEP 1: Required encodings ---
     let x_enc = chart
         .encoding
         .x
@@ -125,7 +124,6 @@ fn render_path_marks<T: PathStyle>(
     let x_scale = context.coord.get_x_scale();
     let y_scale = context.coord.get_y_scale();
 
-    // --- STEP 2: Grouping ---
     let group_field = chart
         .encoding
         .path_group
@@ -137,7 +135,6 @@ fn render_path_marks<T: PathStyle>(
         .as_ref()
         .and_then(|pg| pg.subpath_field());
 
-    // --- STEP 3: Normalize coordinates ---
     let x_norms = x_scale
         .scale_type()
         .normalize_column(x_scale, ds.column(&x_enc.field)?);
@@ -145,7 +142,6 @@ fn render_path_marks<T: PathStyle>(
         .scale_type()
         .normalize_column(y_scale, ds.column(&y_enc.field)?);
 
-    // --- STEP 4: Resolve the colour channel ---
     // Only follow the shared colour scale when *this* layer actually mapped a
     // colour. Without this check a layer that did not ask for colour (for
     // example the inner box of a violin) would be painted with whatever field
@@ -176,7 +172,6 @@ fn render_path_marks<T: PathStyle>(
         stroke
     };
 
-    // --- STEP 5: One shape per path group, one ring per subpath ---
     let grouped_data = ds.group_by(group_field);
     let render_data: Vec<_> = (grouped_data.groups)
         .iter()
@@ -234,7 +229,6 @@ fn render_path_marks<T: PathStyle>(
         })
         .collect();
 
-    // --- STEP 6: Dispatch to the backend ---
     for (group_key, subpaths, group_color) in render_data {
         // One scope per path group, so a shape (an island, a region, a
         // trajectory) can be addressed by name.

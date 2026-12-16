@@ -1,77 +1,12 @@
-//! Drawing a finished chart at a different position: a backend that only shifts
-//! coordinates.
+//! Moves a finished chart to another position on the page.
 //!
-//! # The problem it solves
+//! A chart is always laid out starting at `(0, 0)` of its own canvas. A
+//! composition needs each cell somewhere else, so this wrapper shifts every
+//! coordinate on the way to the real backend. Sizes, colours, text and group
+//! names are passed through unchanged; only positions and clip rectangles move.
 //!
-//! Every chart is laid out in **its own canvas**, starting at `(0, 0)`:
-//!
-//! ```text
-//!        the chart's own canvas (500 x 400)          the page (500 x 400)
-//!        +------------------------------+            +------------------------------+
-//!        | title                        |            |                              |
-//!        |   +----------------------+   |            |                              |
-//!        |   |      panel           |   |            |  <- a composition wants the  |
-//!        |   |                      |   |            |     chart *here*, not at 0,0 |
-//!        |   +----------------------+   |            |                              |
-//!        +------------------------------+            +------------------------------+
-//!```
-//!
-//! A chart knows nothing about the page it will be placed on, and none of its
-//! renderers (marks, axes, legend, title) take an origin argument. Teaching all of
-//! them about page offsets would mean touching every renderer and every future
-//! one, for a question none of them can answer ("where on the page am I?").
-//!
-//! # What this file does instead
-//!
-//! It wraps the drawing target. The chart still believes it is drawing at
-//! `(0, 0)`; every coordinate it emits is shifted by `(dx, dy)` on the way out:
-//!
-//! ```text
-//!   chart.render(&mut OffsetBackend::new(page_backend, 320.0, 60.0))
-//!
-//!   chart emits:  circle at (12, 30)   ->  page receives:  circle at (332, 90)
-//!   chart emits:  clip   at (0, 0, w, h) -> page receives: clip   at (320, 60, w, h)
-//! ```
-//!
-//! The result is the very same picture, moved. Nothing is scaled, clipped,
-//! rotated or re-laid out: sizes, fonts, colours, group roles and the order of the
-//! drawing all pass through untouched.
-//!
-//! # What has to be shifted
-//!
-//! Exactly two things:
-//!
-//! * the **origin** of every primitive — circle centre, rect corner, path points,
-//!   text anchor, line ends, gradient corner;
-//! * the **clip rectangle** carried by a [`Group`], because a clip lives in the
-//!   same coordinate space as the drawing it protects. Its width and height do not
-//!   change: the panel still clips the marks, just somewhere else on the page.
-//!
-//! A group's role and identity are *not* shifted — a mark is a mark wherever it is
-//! drawn, and semantic output (SVG classes, PDF tags) must not depend on position.
-//!
-//! # Where it is used
-//!
-//! [`Composition`](crate::composition::Composition) draws every cell through one of
-//! these, once per cell:
-//!
-//! ```text
-//!   for cell in cells {
-//!       cell.chart.render(&mut OffsetBackend::new(backend, cell.x, cell.y))
-//!   }
-//! ```
-//!
-//! without it, every cell would have to be pasted into the page by hand.
-//!
-//! # A note on the inner backend
-//!
-//! The wrapped backend is a `&mut dyn RenderBackend` (a trait object) rather than a
-//! generic type parameter. A generic wrapper would itself be a `RenderBackend`, so
-//! the compiler would have to consider `OffsetBackend<OffsetBackend<…>>` chains of
-//! unbounded depth and give up (the error is "overflow evaluating the trait
-//! bound"). Composition never wraps one offset backend in another — a nested
-//! composition is solved in its own coordinates and offset as a whole — so one
-//! level of dynamic dispatch is enough, and cheaper to compile.
+//! The wrapped backend is used through a trait object so one wrapper can sit
+//! around any format without the compiler trying to nest wrapper types.
 
 use crate::Precision;
 use crate::coordinate::Rect;

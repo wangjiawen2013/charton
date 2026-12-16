@@ -1,15 +1,10 @@
-//! The PDF document: page setup, optional tagging, and serialisation.
+//! Builds the complete PDF file around the drawing.
 //!
-//! `PdfBackend` only knows how to draw. This module owns the *document*
-//! concerns, mirroring [`render::svg`](crate::render::svg): the page, the
-//! accessibility mode and the structure tree that makes the result a tagged
-//! PDF.
-//!
-//! PDF tagging is the counterpart of the SVG's `role`/`aria-*` metadata:
-//! decorative scopes (background, grid, frame) become `/Artifact`s, the chart
-//! body becomes a `/Figure` with an `/Alt` text, and the axes and legend become
-//! paragraphs, so assistive technology announces a chart instead of a pile of
-//! unlabelled vector paths.
+//! The drawing backend only writes shapes and text. This module sets up the
+//! page, decides whether to tag the document for screen readers, and writes the
+//! final bytes. When tagging is on, decoration is marked as such and the chart
+//! gets one figure with a title and description, so it is read as a chart
+//! instead of a pile of unnamed lines.
 
 use crate::core::semantic::A11y;
 use crate::error::ChartonError;
@@ -19,25 +14,18 @@ use krilla::SerializeSettings;
 use krilla::geom::Size;
 use krilla::page::PageSettings;
 
-/// Options for the PDF backend.
-///
-/// The struct is `#[non_exhaustive]` with builder methods, so new options can be
-/// added without breaking callers.
+/// Options for writing a PDF file.
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct PdfOptions {
-    /// How much accessibility metadata to emit.
+    /// How much accessibility information to write.
     ///
-    /// * [`A11y::Off`] writes a plain PDF: tagging is disabled, so the document
-    ///   claims nothing it cannot back up.
-    /// * [`A11y::Image`] and [`A11y::Document`] write a tagged PDF with one
-    ///   `/Figure` carrying the chart's title and description. PDF has no
-    ///   equivalent of "navigable graphics", so both modes produce the same
-    ///   structure; keeping one enum makes the export API uniform across
-    ///   formats.
+    /// `Off` writes a plain PDF. The other two modes write a tagged PDF with
+    /// one figure carrying the chart's title and description; PDF has no
+    /// separate "navigable" form, so both produce the same result.
     pub a11y: A11y,
-    /// Write the PDF in a human-inspectable form (larger file, uncompressed
-    /// content). Intended for debugging tests and tooling, not for delivery.
+    /// Leave the content uncompressed so it can be read in a text editor.
+    /// Meant for tests and debugging, not for normal files.
     pub pretty: bool,
 }
 
@@ -63,10 +51,7 @@ impl PdfOptions {
     }
 }
 
-/// Combines the chart's title and description into one `/Alt` text.
-///
-/// PDF has a single alternative text per figure, so both are joined; the
-/// description alone is better than nothing when there is no title.
+/// Joins the title and description into the figure's one alt text.
 fn alt_text(title: Option<&str>, description: Option<&str>) -> Option<String> {
     match (title, description) {
         (Some(title), Some(description)) => Some(format!(
@@ -80,7 +65,7 @@ fn alt_text(title: Option<&str>, description: Option<&str>) -> Option<String> {
     }
 }
 
-/// Everything the PDF document needs that the backend does not know about.
+/// The page-level information for one PDF file.
 pub(crate) struct PdfDocument<'a> {
     pub width: u32,
     pub height: u32,
@@ -103,9 +88,7 @@ impl PdfDocument<'_> {
         let settings = SerializeSettings {
             enable_tagging: self.options.a11y.is_enabled(),
             pretty: self.options.pretty,
-            // An inspectable document should be inspectable all the way down:
-            // the marked-content operators (/Artifact, /P, …) live in the page
-            // stream.
+            // Uncompressed mode leaves the page stream readable too.
             compress_content_streams: !self.options.pretty,
             ..SerializeSettings::default()
         };

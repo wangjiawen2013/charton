@@ -8,8 +8,7 @@ pub use crate::visual::css_color::{ColorErrorKind, ColorParseError};
 // The color was got from https://hauselin.github.io/colorpalettejs/ and
 // https://docs.rs/colorous/latest/colorous/index.html
 
-/// Continuous color mapping schemes (colormaps) for numerical data visualization.
-/// Optimized for direct SingleColor (f64) output to support high-performance rendering.
+/// Colour ramps that map a number between 0 and 1 to a colour.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ColorMap {
     // Perceptually Uniform (Best for accurate data representation)

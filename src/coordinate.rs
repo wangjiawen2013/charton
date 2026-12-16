@@ -65,7 +65,7 @@ pub struct CoordLayout {
 
 /// The core interface for all coordinate systems in Charton.
 ///
-/// Following the ggplot2 philosophy, a Coordinate System is responsible for:
+/// A coordinate system turns positions inside a chart panel into screen positions.
 /// 1. Mapping normalized data [0, 1] into screen pixels.
 /// 2. Defining the shape of the plotting area (Cartesian, Polar, etc.).
 /// 3. Providing metadata for rendering axes and grids.

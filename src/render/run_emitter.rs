@@ -1,18 +1,11 @@
-//! Turning a row stream into [`ShapeRun`]s.
+//! Groups repeated copies of a shape into runs.
 //!
-//! Geometry code that draws the same shape again and again — a scatter, a strip
-//! of ticks, a row of legend symbols — should not rebuild the shape's vertices
-//! for every copy, and a backend should be able to see that the copies belong
-//! together. [`RunEmitter`] is the single place that does both:
+//! Use this when drawing the same shape many times, such as points, ticks or
+//! legend keys. Each shape is built once, and neighbouring copies with the same
+//! shape and colour are sent to the backend together as one [`ShapeRun`].
 //!
-//! * a template is built the first time a shape is used and then reused, so the
-//!   per-copy cost is one [`ShapePlacement`] (three numbers);
-//! * neighbouring copies with the same template and paint are collected into
-//!   one run, and a run is flushed as soon as either changes.
-//!
-//! It deliberately does **not** regroup: items are emitted in the order the
-//! caller pushes them. Reordering would change z-order and how translucent
-//! marks stack (see the [`ShapeRun`] contract).
+//! Copies are kept in the order they were added. Reordering them would change
+//! which mark is on top and how see-through marks overlap.
 
 use crate::Precision;
 use crate::core::layer::{
@@ -20,9 +13,7 @@ use crate::core::layer::{
 };
 use crate::visual::color::SingleColor;
 
-/// The paint every item of a run shares.
-///
-/// Equality is what decides where one run ends and the next begins.
+/// The colour and outline shared by every copy in a run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ShapeStyle {
     pub fill: SingleColor,
@@ -47,12 +38,10 @@ impl ShapeStyle {
     }
 }
 
-/// A template the emitter has built, kept alive for the rest of the drawing.
+/// A shape built by the emitter, kept for the rest of the drawing.
 ///
-/// `key` is the producer's cheap name for the shape (a shape discriminant, not
-/// a geometry hash); `id` is derived from the vertices the first time the shape
-/// is built, so the identity a backend caches under always describes the
-/// geometry it was given.
+/// `key` is a cheap name used by the mark; `id` is computed from the points so
+/// a backend cache always matches the real shape.
 struct StoredTemplate {
     key: u32,
     id: ShapeId,
@@ -60,7 +49,7 @@ struct StoredTemplate {
     topology: PathTopology,
 }
 
-/// What the pending run is drawing. Circles need no stored template.
+/// The shape of the run being collected. Circles need no stored points.
 #[derive(Copy, Clone, PartialEq)]
 enum TemplateKey {
     Circle,
@@ -73,7 +62,7 @@ struct Pending {
     style: ShapeStyle,
 }
 
-/// Collects consecutive same-template, same-paint items and emits them as runs.
+/// Collects neighbouring copies of the same shape and paint into runs.
 pub(crate) struct RunEmitter {
     templates: Vec<StoredTemplate>,
     pending: Option<Pending>,
@@ -89,11 +78,7 @@ impl RunEmitter {
         }
     }
 
-    /// Adds one circle.
-    ///
-    /// Circles carry their size in the placement, so they share one template
-    /// and the backend can cache one unit outline (or one coverage mask per
-    /// device radius).
+    /// Adds one circle of the given radius.
     pub(crate) fn circle(
         &mut self,
         backend: &mut dyn RenderBackend,
@@ -114,13 +99,10 @@ impl RunEmitter {
         );
     }
 
-    /// Adds one copy of the shape named by `key`, building it on first use.
+    /// Adds one copy of a shape, building it the first time `key` is seen.
     ///
-    /// `key` is a cheap, stable name for the shape (a discriminant is enough);
-    /// `build` runs at most once per key for the lifetime of the emitter, so a
-    /// producer can describe a shape inline without paying for it per point.
-    /// The [`ShapeId`] a backend caches under is derived from the built
-    /// vertices, never from the key, so identity always matches geometry.
+    /// `build` runs once per key, so a mark can describe its shape inline
+    /// without rebuilding it for every point.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn path(
         &mut self,
@@ -150,10 +132,10 @@ impl RunEmitter {
         );
     }
 
-    /// Emits the pending run, if any.
+    /// Sends the collected run to the backend, if any.
     ///
-    /// Call this before drawing anything that is not part of the run (a
-    /// rectangle, a text, another group) and once at the end of a group.
+    /// Call this before drawing something else and at the end of every group,
+    /// so copies are never reordered.
     pub(crate) fn flush(&mut self, backend: &mut dyn RenderBackend) {
         let Some(pending) = self.pending.take() else {
             return;
@@ -187,7 +169,7 @@ impl RunEmitter {
             items: &items,
         });
 
-        // Keep the allocation for the next run.
+        // Reuse the buffer for the next run.
         self.items = items;
         self.items.clear();
     }
@@ -277,9 +259,8 @@ mod tests {
         assert_eq!(backend.runs, vec![(true, 3), (true, 2)]);
     }
 
-    /// The template is built once per key, and the copies after the first pay
-    /// three numbers each — this is what removed the per-point vertex
-    /// allocation from the geometry path.
+    /// The shape is built once, and every later copy only adds its position,
+    /// size and rotation.
     #[test]
     fn a_template_is_built_once_per_key() {
         let builds = Cell::new(0);

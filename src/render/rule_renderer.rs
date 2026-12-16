@@ -28,7 +28,6 @@ impl MarkRenderer for Chart<MarkRule> {
             return Ok(());
         }
 
-        // --- STEP 1: SPECIFICATION VALIDATION ---
         let x_enc = self
             .encoding
             .x
@@ -44,7 +43,6 @@ impl MarkRenderer for Chart<MarkRule> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkRule configuration is missing".into()))?;
 
-        // --- STEP 2: POSITION & AESTHETIC NORMALIZATION ---
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
 
@@ -72,7 +70,6 @@ impl MarkRenderer for Chart<MarkRule> {
 
         let is_flipped = context.coord.is_flipped();
 
-        // --- STEP 3: GEOMETRY PROJECTION ---
         let render_configs: Vec<LineConfig> = (0..row_count)
             .filter_map(|i| {
                 let x_n = x_norms[i]?;
@@ -112,7 +109,6 @@ impl MarkRenderer for Chart<MarkRule> {
             })
             .collect();
 
-        // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Lines are drawn in original data order to maintain deterministic Z-indexing.
         for config in render_configs {
             backend.draw_line(config);

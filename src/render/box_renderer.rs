@@ -20,7 +20,6 @@ impl MarkRenderer for Chart<MarkBoxplot> {
             return Ok(());
         }
 
-        // --- STEP 1: INITIALIZATION & VALIDATION ---
         let mark_config = self
             .mark
             .as_ref()
@@ -34,7 +33,6 @@ impl MarkRenderer for Chart<MarkBoxplot> {
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
 
-        // --- STEP 2: DATA NORMALIZATION ---
         // Normalize primary axes and all statistical summary columns
         let x_norms = x_scale
             .scale_type()
@@ -71,7 +69,6 @@ impl MarkRenderer for Chart<MarkBoxplot> {
         // Constant used for calculating horizontal pixel widths relative to the X-axis scale
         let unit_step_norm = (x_scale.normalize(1.0) - x_scale.normalize(0.0)).abs();
 
-        // --- STEP 3: GEOMETRY COMPUTATION ---
         let x_col = df_source.column(&x_enc.field)?;
         let boundary_tag = format!("{}_boundary", TEMP_SUFFIX);
 
@@ -194,7 +191,6 @@ impl MarkRenderer for Chart<MarkBoxplot> {
             })
             .collect();
 
-        // --- STEP 4: SEQUENTIAL RENDERING ---
         // Backend draw calls are executed on the main thread.
         for el in box_elements {
             // Draw main box

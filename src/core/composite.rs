@@ -54,13 +54,10 @@ fn reversed_domain(domain: ScaleDomain) -> Result<ScaleDomain, ChartonError> {
     }
 }
 
-/// Where a view's parts land inside its own canvas.
+/// Where every part of a chart lands inside its own canvas.
 ///
-/// The top of the chain: [`LayeredChart::resolve_scene`] produces it, and
-/// [`crate::composition`](crate::composition) reads it through the `View`
-/// abstraction instead of knowing what a chart is. Every field is part of that
-/// contract — a page is placed by `panel`, keeps clear of `title_rect`, and may
-/// draw `guides` itself.
+/// [`LayeredChart::resolve_scene`] produces this, and the composition code
+/// reads it to place the chart without knowing how a chart works.
 pub(crate) struct ResolvedScene {
     pub(crate) coord: Arc<dyn CoordinateTrait>,
     pub(crate) panel: Rect,
@@ -739,24 +736,13 @@ impl LayeredChart {
         self
     }
 
-    /// Consolidates all metadata, data domains, and physical constraints into a final rendering Scene.
+    /// Works out where every part of the chart goes and what it shows.
     ///
-    /// This implementation follows the "Industrial Defense" pipeline:
-    /// 1. **Aesthetic Resolution**: Consolidates Color, Shape, and Size scales using unified specs.
-    /// 2. **Coordinate Resolution**: Resolves X and Y scales and constructs the Coordinate system.
-    /// 3. **Guide Generation**: Collects legend specifications based on merged fields.
-    /// 4. **Layout Measurement**: Calculates the physical pixel Rect for the plot panel.
-    ///
-    /// The output is the "Final Blueprint" required to begin the actual drawing phase.
-    /// Resolves this view's scene: where its parts land, and what they say.
-    ///
-    /// The one place a chart decides its own geometry, shared by the renderer and
-    /// by the composition layer (which reads it through
-    /// [`ViewMetrics`](crate::composition::view::ViewMetrics)). Measuring and
-    /// drawing therefore cannot disagree.
+    /// Besides rendering, the composition layer reads this result through
+    /// [`ViewMetrics`](crate::composition::view::ViewMetrics), so measuring and
+    /// drawing always use the same layout.
     pub(crate) fn resolve_scene(&self) -> Result<ResolvedScene, ChartonError> {
-        // --- STEP 1: RESOLVE GLOBAL AESTHETIC MAPPINGS ---
-        // We resolve non-positional encodings (Color, Shape, Size) across all layers.
+        // Resolve the shared colour, shape and size scales across all layers.
 
         // Legends read from the aesthetic scales (color/shape/size), so the legend
         // format is attached here. Only `Tick::label` is rewritten; normalisation
@@ -826,13 +812,12 @@ impl LayeredChart {
 
         let aesthetics = GlobalAesthetics::new(color_mapping, shape_mapping, size_mapping);
 
-        // Create the global ChartSpec (Blueprint) early so it can be used for measurement.
+        // The shared spec is needed before layout measurement.
         let chart_spec = ChartSpec {
             aesthetics: &aesthetics,
             theme: &self.theme,
         };
 
-        // --- STEP 2: RESOLVE COORDINATE SCALES (X & Y) ---
         let x_spec = self.resolve_scale_spec(Channel::X)?.unwrap();
         let y_spec = self.resolve_scale_spec(Channel::Y)?.unwrap();
 
@@ -860,10 +845,8 @@ impl LayeredChart {
 
         let final_coord = self.build_coord(x_scale, y_scale, x_title.clone(), y_title.clone());
 
-        // --- STEP 3: GUIDE GENERATION ---
         let guide_specs = crate::core::guide::GuideManager::collect_guides(&aesthetics);
 
-        // --- STEP 4: PHYSICAL MEASUREMENT (LAYOUT ENGINE) ---
         //
         // Three quantities depend on one another:
         //   * the plot panel is whatever is left after the title, the legend and
@@ -1002,7 +985,6 @@ impl LayeredChart {
             }
         }
 
-        // --- STEP 5: FINAL PANEL RESOLUTION ---
         //
         // The band sizes have settled, so now they are turned into rectangles.
         // The panel is whatever the bands leave in the middle. For a faceted
@@ -1122,7 +1104,6 @@ impl LayeredChart {
             return Ok(());
         }
 
-        // --- STEP 1: SCENE RESOLUTION ---
         let scene = self.resolve_scene()?;
         let coord = scene.coord;
         let panel = scene.panel;
@@ -1143,18 +1124,15 @@ impl LayeredChart {
             }
         }
 
-        // --- STEP 2: GLOBAL SPECIFICATION SETUP ---
         let spec = ChartSpec {
             aesthetics: &aesthetics,
             theme: &self.theme,
         };
 
-        // --- STEP 3: LAYER SYNCHRONIZATION (The "Back-fill") ---
         for layer in self.layers.iter() {
             layer.inject_resolved_scales(coord.clone(), &aesthetics);
         }
 
-        // --- STEP 4: FACET PARTITIONS ---
         // Split every layer by the facet fields once, then reuse the result for
         // all panels: each panel looks its own rows up in the partition. A layer
         // that cannot be partitioned (e.g. an annotation) yields `None` and is
@@ -1173,7 +1151,6 @@ impl LayeredChart {
                 .collect::<Result<Vec<_>, _>>()?
         };
 
-        // --- STEP 5: RESOLVE PANELS ---
         //
         // Free scales (Free / FreeX / FreeY) train a positional scale inside each
         // panel, and their axis tracks are sized per column/row. The layout needs
@@ -1256,10 +1233,8 @@ impl LayeredChart {
             .show_grid
             .unwrap_or(self.theme.show_grid || panels.len() > 1);
 
-        // --- STEP 6: RENDER TITLE (once, centered over the entire chart) ---
         self.render_title(backend, title_rect)?;
 
-        // --- STEP 7: RENDER ALL PANELS ---
         for (index, p) in panels.iter().enumerate() {
             let (effective_layers, panel_coord) = match &panel_cache {
                 Some(cache) => cache[index].clone(),
@@ -1289,7 +1264,6 @@ impl LayeredChart {
             )?;
         }
 
-        // --- STEP 8: RENDER UNIFIED LEGENDS (once, after all panels) ---
         if self.theme.show_legend
             && let Some(legend_rect) = legend_rect
         {
@@ -1913,8 +1887,8 @@ impl LayeredChart {
         )
     }
 
-    /// Shared core rendering path: render only GPU primitives, return text ledger for external compositing.
-    /// Architecture: WGPU = geometry only, text = deferred to caller
+    /// Draws only the shapes with the GPU and returns the text for the caller
+    /// to draw, because the GPU backend does not render glyphs.
     #[cfg(feature = "wgpu")]
     async fn render_primitive_only(
         &self,
@@ -2167,7 +2141,7 @@ impl LayeredChart {
                 #[allow(dead_code)]
                 queue: wgpu::Queue,
                 text_canvas: HtmlCanvasElement,
-                /// Persistent rendering backend pipeline cache to handle dynamic hot-reloads seamlessly
+                /// Keeps the GPU pipelines alive across redraws.
                 backend: RefCell<WgpuBackend>,
             }
 
@@ -2406,7 +2380,7 @@ impl LayeredChart {
             ctx.save();
             let _ = ctx.scale(dpr, dpr);
 
-            // Execute the native high-performance Canvas2D HTML text rendering pass
+            // Draw the text collected from the GPU pass with the browser canvas.
             for config in text_ledger {
                 let font = format!(
                     "{} {}px {}",
@@ -2484,10 +2458,8 @@ mod legend_layout_tests {
             .with_size(720, 480)
     }
 
-    /// Regression test: a legend with many entries used to be packed against the
-    /// panel size measured *before* the axes claimed their space, so the last one
-    /// or two entries spilled over the x-axis. The strip must never be longer than
-    /// the panel it is packed against.
+    /// A long legend must stay inside the panel it is packed against, even
+    /// after the axes have taken their space.
     #[test]
     fn a_long_legend_never_grows_past_the_panel() {
         for position in [
@@ -2539,9 +2511,8 @@ mod legend_layout_tests {
             .with_size(width, height)
     }
 
-    /// Regression test: the gradient bar used to be drawn at a fixed 150px length
-    /// whatever the panel size, so on a short canvas it ran past the x-axis. Its
-    /// length now comes from the same measurement that reserves the space for it.
+    /// A colour bar must fit in the space measured for it, whatever the panel
+    /// size.
     #[test]
     fn a_colorbar_never_grows_past_the_panel() {
         for (width, height) in [(720, 260), (720, 480), (720, 1000), (400, 300)] {

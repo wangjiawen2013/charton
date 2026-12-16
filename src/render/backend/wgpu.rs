@@ -1,9 +1,8 @@
-//! WGPU rendering backend implementation for 2D primitive rendering
-//! Provides GPU-optimized data structures and render pipelines aligned with WGSL shaders
+//! Draws chart shapes with the GPU and collects text for the caller to draw.
 //!
-//! Architecture: Two-Tier Bind Group Design
-//! - @group(0): Global Environment (Uniforms shared across all pipelines)
-//! - @group(1): Isolated Instance Data (Exclusive storage buffers per pipeline)
+//! Shapes are stored in flat arrays that match the shader's layout and drawn as
+//! batches. Two bind groups are used: one holds the shared screen settings, and
+//! one holds the data for each kind of shape.
 
 use crate::Precision;
 use crate::core::layer::{
@@ -15,7 +14,7 @@ use crate::error::ChartonError;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
-/// Stencil state for a pass that does not read or write the stencil buffer.
+/// Stencil state for drawing that does not use the stencil buffer.
 const NO_STENCIL: wgpu::StencilState = wgpu::StencilState {
     front: wgpu::StencilFaceState::IGNORE,
     back: wgpu::StencilFaceState::IGNORE,
@@ -23,12 +22,11 @@ const NO_STENCIL: wgpu::StencilState = wgpu::StencilState {
     write_mask: 0,
 };
 
-/// The depth/stencil attachment every pipeline declares.
+/// The depth and stencil setup shared by every pipeline.
 ///
-/// Depth testing is off (`Always`, no writes): the painter's algorithm works by
-/// draw order, not by a depth buffer. The attachment is still declared so the
-/// pipeline matches the render pass. Only the stencil state differs between the
-/// plain passes and the two complex-path passes.
+/// Drawing order decides what is on top, so depth testing is off. The buffer is
+/// still declared because the render pass has one; only shapes with holes need
+/// the stencil part.
 fn depth_stencil(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: wgpu::TextureFormat::Depth24PlusStencil8,
@@ -39,11 +37,9 @@ fn depth_stencil(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
     }
 }
 
-// ============================================================================
-// GPU Data Structures (Strict 1:1 WGSL Alignment - std140 layout)
-// ============================================================================
+// Data layouts that match the shader.
 
-/// Base data for instanced SDF primitives (matches PointData in WGSL)
+/// One circle's data, matching `PointData` in the shader.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct GpuPoint {
@@ -61,7 +57,7 @@ pub struct GpuPoint {
     pub stroke_width: f32,
 }
 
-/// GPU data structure for rectangle primitives (matches RectData in WGSL)
+/// One rectangle's data, matching `RectData` in the shader.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct GpuRect {
@@ -81,7 +77,7 @@ pub struct GpuRect {
     pub corner_radius: f32,
 }
 
-/// GPU data structure for line primitives (matches LineData in WGSL)
+/// One line's data, matching `LineData` in the shader.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct GpuLine {
@@ -99,7 +95,7 @@ pub struct GpuLine {
     pub _pad3: f32,
 }
 
-/// GPU data structure for gradient-filled rectangles (matches GradientRectData in WGSL)
+/// One gradient rectangle's data, matching `GradientRectData` in the shader.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct GpuGradientRect {
@@ -119,9 +115,7 @@ pub struct GpuGradientRect {
     pub opacity: f32,
 }
 
-// ----------------------------------------------------------------------------
-// Pure GPU Polyline Extrusion Layouts (Path Stream)
-// ----------------------------------------------------------------------------
+// Path data. Points are stored once and referenced by styles and arguments.
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -157,7 +151,7 @@ pub struct GpuPathArgs {
     pub _pad1: u32,
 }
 
-/// Vertex data for polygon primitives (matches CPU-generated stream)
+/// One polygon vertex.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct PathVertex {
@@ -224,10 +218,6 @@ pub enum BatchType {
     PathComplexCover,
 }
 
-// ============================================================================
-// WGPU Backend Core Implementation
-// ============================================================================
-
 pub struct WgpuBackend {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -235,7 +225,7 @@ pub struct WgpuBackend {
     // Global uniform buffer
     uniform_buffer: wgpu::Buffer,
 
-    // Two-Tier Architecture Bind Group Definitions
+    // Shared screen settings and per-shape data bind groups.
     global_bind_group: wgpu::BindGroup,
     global_bind_group_layout: wgpu::BindGroupLayout,
     instance_bind_group_layout: wgpu::BindGroupLayout,
@@ -260,14 +250,13 @@ pub struct WgpuBackend {
 
     // Polygon primitive resources
     polygon_pipeline: wgpu::RenderPipeline,
-    complex_stencil_pipeline: wgpu::RenderPipeline, // For irregular polygons using stencil buffering
-    complex_cover_pipeline: wgpu::RenderPipeline, // For irregular polygons using cover pass after stencil masking
+    complex_stencil_pipeline: wgpu::RenderPipeline, // Marks which pixels are inside a shape with holes.
+    complex_cover_pipeline: wgpu::RenderPipeline, // Fills the marked pixels with the shape's colour.
     polygon_vertex_buffer: wgpu::Buffer,
     polygon_index_buffer: wgpu::Buffer,
     pending_polygon_vertices: Vec<PathVertex>,
-    /// 32-bit indices: dense polygon layers (for example a per-pixel fractal)
-    /// can exceed the 65,535 vertices a `u16` index can address. Wrapping there
-    /// silently corrupts the geometry and leaves seams or wrong-coloured runs.
+    /// Polygon indices. Large layers can have more than 65,535 vertices, which
+    /// a `u16` cannot address, so 32 bits are stored.
     pending_polygon_indices: Vec<u32>,
     uploaded_polygon_index_count: u32,
 
@@ -287,19 +276,18 @@ pub struct WgpuBackend {
     /// references a slice via `GpuPathStyle::dash_start` / `dash_len`.
     pending_path_dash: Vec<f32>,
 
+    /// Text calls collected for the caller to draw, since the shader has no text.
     pub(crate) collected_texts: Vec<TextConfig>,
-    // A tuple containing the batch and its associated scissor state.
+    // Each batch and the clip rectangle active when it was recorded.
     #[allow(clippy::type_complexity)]
     batches: Vec<(DrawBatch, Option<(u32, u32, u32, u32)>)>,
-    // Add state tracking for physical dimensions and current clipping rect.
+    /// The current clip rectangle in pixels.
     current_scissor: Option<(u32, u32, u32, u32)>,
-    /// Scissors saved by enclosing semantic scopes.
+    /// Clip rectangles saved by enclosing groups.
     scissor_stack: Vec<Option<(u32, u32, u32, u32)>>,
-    // Physical width of the rendering surface in device pixels (logical_width * scale_factor).
-    // Used for scissor rect clamping and full-screen restore operations.
+    /// Target size in device pixels.
     physical_width: u32,
-    // Physical height of the rendering surface in device pixels (logical_height * scale_factor).
-    // Used for scissor rect clamping and full-screen restore operations.
+    /// Target size in device pixels.
     physical_height: u32,
     scale_factor: f32,
 
@@ -309,7 +297,7 @@ pub struct WgpuBackend {
     current_polygon_index_count: u32,
     current_grad_rect_count: u32,
 
-    // Invisible mask canvas used by the GPU to calculate complex polygon fills.
+    // Off-screen buffer used to fill shapes with holes.
     depth_stencil_view: wgpu::TextureView,
 }
 
@@ -335,11 +323,8 @@ impl WgpuBackend {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
-        // ====================================================================
-        // RESOURCE BIND GROUP LAYOUT DECLARATIONS (Scientific Architecture)
-        // ====================================================================
+        // Bind group 0 holds screen settings; group 1 holds shape data.
 
-        // Group 0: Global Environment (Uniforms)
         let global_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Global Environment Bind Group Layout 0"),
@@ -355,7 +340,7 @@ impl WgpuBackend {
                 }],
             });
 
-        // Group 1: Universal Instance Data (Circles, Rects, Lines, Gradients)
+        // Shape data for circles, rectangles, lines and gradients.
         let instance_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Universal Instance Bind Group Layout 1"),
@@ -371,7 +356,7 @@ impl WgpuBackend {
                 }],
             });
 
-        // Path stream layout (Group 1 with 3 decoupled slots)
+        // Path drawing needs points, styles, arguments and dash data.
         let path_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Path Storage Bind Group Layout 1"),
@@ -421,7 +406,7 @@ impl WgpuBackend {
                 ],
             });
 
-        // Create the initial global bind group state
+        // Bind group for the screen settings.
         let global_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Global Environment Bind Group 0"),
             layout: &global_bind_group_layout,
@@ -431,9 +416,7 @@ impl WgpuBackend {
             }],
         });
 
-        // ====================================================================
-        // RENDER PIPELINES COMPILATION
-        // ====================================================================
+        // Create one pipeline for each kind of shape.
         let instance_groups = [&global_bind_group_layout, &instance_bind_group_layout];
         let circle_pipeline = Self::create_pipeline(
             &device,
@@ -692,7 +675,8 @@ impl WgpuBackend {
         }
     }
 
-    /// Pushes a new draw command or merges it into the active batch to optimize GPU draw calls.
+    /// Adds a draw command, merging it into the previous batch when possible,
+    /// so many shapes become one GPU draw call.
     fn push_batch(&mut self, batch_type: BatchType, count: u32) {
         // BATCH MERGING: Only merge if the primitive type AND the scissor clipping state are identical.
         let can_merge = self
@@ -803,21 +787,16 @@ impl WgpuBackend {
         self.collected_texts.clear();
     }
 
-    // ============================================================================
-    // Pipeline Creation Helpers
-    // ============================================================================
-
-    // ============================================================================
-    // Pipeline Creation Helpers
-    // ============================================================================
+    // Pipeline creation.
 
     /// Builds one render pipeline.
     ///
-    /// The primitive pipelines differ only in the arguments below — name, shader
-    /// entry points, bind groups, vertex layout and topology — so blending, the
-    /// depth/stencil attachment and the multisample state are written once here.
-    /// The two complex-path passes keep their own descriptors: they differ in
-    /// stencil operations, not in name.
+    /// Builds one render pipeline.
+    ///
+    /// All pipelines share the same blend, depth and stencil setup. Only the
+    /// name, shader entry points, bind groups, vertex layout and topology are
+    /// given here. The two passes for shapes with holes are built separately
+    /// because they use different stencil settings.
     fn create_pipeline(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
@@ -989,9 +968,7 @@ impl WgpuBackend {
             return;
         }
 
-        // ====================================================================
-        // PASS 1: STENCIL (Triangle Fan with Odd-Even Winding)
-        // ====================================================================
+        // First pass: mark which pixels are inside the shape.
         let mut stencil_index_count: u32 = 0;
         let mut min_x = f32::MAX;
         let mut max_x = f32::MIN;
@@ -1026,9 +1003,7 @@ impl WgpuBackend {
         self.current_polygon_index_count += stencil_index_count;
         self.push_batch(BatchType::PathComplexStencil, stencil_index_count);
 
-        // ====================================================================
-        // PASS 2: COVER (Bounding Box Fill)
-        // ====================================================================
+        // Second pass: paint the marked pixels.
         let fill = config.fill.rgba();
         let fill_color = [fill[0], fill[1], fill[2], fill[3] * config.opacity];
         let cover_base = self.pending_polygon_vertices.len() as u32;
@@ -1097,17 +1072,14 @@ impl WgpuBackend {
         self.push_batch(BatchType::Polygon, index_count);
     }
 
-    // ============================================================================
-    // Render & Flush
-    // ============================================================================
+    // Send the frame to the GPU.
+
     pub fn flush_and_render(
         &mut self,
         view: &wgpu::TextureView, // Required to bind the hardware stencil attachment
         output_ledger: &mut Vec<TextConfig>,
     ) {
-        // --------------------------------------------------------------------
-        // PHASE 1: GPU DATA UPLOAD (Host-to-Device Memory Transfer)
-        // --------------------------------------------------------------------
+        // Upload the collected shape data to the GPU.
         if !self.pending_circles.is_empty() {
             let circles = std::mem::take(&mut self.pending_circles);
             self.circle_buffer = self.create_buffer(&circles);
@@ -1393,10 +1365,6 @@ impl WgpuBackend {
         self.reset();
     }
 }
-
-// ============================================================================
-// RenderBackend Trait Implementation
-// ============================================================================
 
 impl RenderBackend for WgpuBackend {
     fn begin_group(&mut self, group: &Group<'_>) {

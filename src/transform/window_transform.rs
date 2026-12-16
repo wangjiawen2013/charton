@@ -422,7 +422,6 @@ impl WindowTransform {
         let output_name = &self.window.as_;
         let target_col = data.column(field_name)?;
 
-        // --- STEP 1: CALCULATE GLOBAL BOUNDARIES ---
         let mut global_min = f64::MAX;
         let mut global_max = f64::MIN;
         let mut found_any = false;
@@ -443,7 +442,6 @@ impl WindowTransform {
             return Ok(Dataset::new());
         }
 
-        // --- STEP 2: EXPAND ROWS ---
         let mut expanded_x = Vec::new();
         let mut expanded_y = Vec::new();
         // One output column per groupby field.
@@ -508,7 +506,6 @@ impl WindowTransform {
             }
         }
 
-        // --- STEP 3: CONSTRUCT RESULT DATASET ---
         let mut new_ds = Dataset::new();
         // Updated to Float64 variant with validity: None
         new_ds.add_column(

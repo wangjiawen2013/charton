@@ -1,16 +1,7 @@
-/// This module provides an implementation of LOESS (Locally Estimated Scatterplot Smoothing).
-/// It is designed for high-performance rendering pipelines by minimizing allocations
-/// and using efficient partial-sorting algorithms.
-/// Apply LOESS smoothing to a set of data points.
+/// Smooths a set of points with LOESS (locally estimated scatterplot smoothing).
 ///
-/// # Arguments
-/// * `x` - The horizontal coordinates (independent variable).
-/// * `y` - The vertical coordinates (dependent variable).
-/// * `bandwidth` - A value between 0.0 and 1.0 representing the fraction of
-///   points used for local regression.
-///
-/// # Returns
-/// A tuple containing (original_x, smoothed_y).
+/// `bandwidth` is the fraction of nearby points used for each local fit, from
+/// 0 to 1. Returns the original x values and the smoothed y values.
 pub(crate) fn loess(x: &[f64], y: &[f64], bandwidth: f64) -> (Vec<f64>, Vec<f64>) {
     let n = x.len();
     // LOESS requires at least 2 points for a linear fit.

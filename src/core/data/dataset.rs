@@ -44,7 +44,7 @@ impl FacetPartition {
     }
 }
 
-/// Represents the result of a grouping operation, preserving the order of appearance.
+/// Rows grouped by value, in the order the groups first appear.
 pub struct GroupedIndices {
     /// - `Option<String>`: The group label (formatted string representation).
     /// - `Vec<usize>`: Original row indices.
@@ -65,7 +65,7 @@ enum InternalKey {
 pub struct Dataset {
     /// Maps column names to their index in the `columns` vector.
     pub(crate) schema: HashMap<String, usize>,
-    /// Arc-wrapped columns for zero-copy sharing and threading safety.
+    /// Shared columns, so copies of a dataset cost only a few pointers.
     pub(crate) columns: Vec<Arc<ColumnVector>>,
     /// Total row count. Must be consistent across all columns.
     pub(crate) row_count: usize,
@@ -221,7 +221,7 @@ impl Dataset {
         Ok(self.columns[*index].clone())
     }
 
-    /// High-performance: Returns a reference to the underlying physical data slice.
+    /// Returns a view of the column's raw values.
     ///
     /// ### Warning:
     /// For temporal types (Datetime, Time, Duration), this returns the raw i64 values.
@@ -244,9 +244,9 @@ impl Dataset {
             .unwrap_or(AnyValue::Null)
     }
 
-    /// [WASM PREPARATION]: Zero-Allocation Data Streaming.
-    /// Modifies a Float64 column in place, bypassing the standard Arc clone
-    /// penalty by utilizing `Arc::get_mut` during single-threaded WASM loops.
+    /// Replaces a float column's values in place when nothing else shares it.
+    ///
+    /// This is meant for charts that redraw often and only change their data.
     pub fn update_column_f64(&mut self, name: &str, new_data: &[f64]) -> Result<(), ChartonError> {
         self.validate_len(name, new_data.len())?;
 
@@ -255,8 +255,7 @@ impl Dataset {
             if let Some(col) = Arc::get_mut(&mut self.columns[index]) {
                 col.update_f64_data(new_data)?;
             } else {
-                // Fallback: If the column is deeply shared (e.g., heavily borrowed in multi-threading),
-                // we gracefully degrade to a fresh allocation.
+                // Another owner still holds this column, so make a new one.
                 self.columns[index] = Arc::new(ColumnVector::Float64 {
                     data: new_data.to_vec(),
                     validity: None,
@@ -284,9 +283,9 @@ impl Dataset {
 
     /// Generates a combined bitmask for multiple columns.
     ///
-    /// This is a high-performance "AND" operation across multiple validity maps.
-    /// It ensures that a row is only marked as valid (1) if it is valid in ALL
-    /// specified columns, including implicit NaN checks for floating-point data.
+    /// Marks a row as present only when it is present in every named column.
+    ///
+    /// Floating-point NaN values count as missing.
     pub fn get_combined_mask(&self, column_names: &[&str]) -> Result<Vec<u8>, ChartonError> {
         if self.row_count == 0 {
             return Ok(Vec::new());
@@ -306,8 +305,7 @@ impl Dataset {
                 }
             }
 
-            // 2. Implicit Nulls: Floating-point NaNs.
-            // We scan data in chunks of 8 to minimize mask memory writes.
+            // A NaN value counts as missing too.
             match col {
                 ColumnVector::Float64 { data, .. } => {
                     self.apply_nan_mask_f64(data, &mut final_mask);
@@ -359,14 +357,12 @@ impl Dataset {
         });
     }
 
-    /// Performs a high-performance row selection and reordering across the entire dataset.
-    /// Preserves the original column ordering and schema integrity.
+    /// Builds a new dataset from the selected rows, keeping the column order.
     pub fn take_rows(&self, indices: &[usize]) -> Result<Self, ChartonError> {
         let h = self.height();
         let new_len = indices.len();
 
-        // 1. Pre-validation: Ensure all indices are within bounds.
-        // We do this upfront to guarantee an Atomic-like failure (all or nothing).
+        // Check every index first so a bad row never leaves a half-built table.
         for &idx in indices {
             if idx >= h {
                 return Err(ChartonError::Data(format!(
@@ -382,11 +378,10 @@ impl Dataset {
             return Ok(self.clone());
         }
 
-        // 2. Prepare the new containers with pre-allocated capacity.
+        // Prepare the new columns.
         let mut new_columns = Vec::with_capacity(self.columns.len());
 
-        // 3. Iterate by index to preserve the original column order.
-        // We rebuild the names list to reconstruct the schema efficiently.
+        // Rebuild the columns in their original order.
         let names = self.get_column_names();
 
         for name in names {
@@ -398,7 +393,7 @@ impl Dataset {
             new_columns.push(Arc::new(new_col));
         }
 
-        // 4. Construct the new Dataset directly to bypass redundant validations
+        // Build the result directly; the lengths are already known to match.
         let mut new_schema = HashMap::with_capacity(self.columns.len());
         for (i, name) in self.get_column_names().into_iter().enumerate() {
             new_schema.insert(name, i);
@@ -493,7 +488,7 @@ impl Dataset {
 
     /// Helper to extract an InternalKey without allocating a String.
     fn get_internal_key(&self, vector: &ColumnVector, i: usize) -> InternalKey {
-        // High-performance check for both explicit Nulls and implicit NaNs
+        // Check both explicit nulls and NaN values.
         if vector.is_null(i) {
             return InternalKey::Null;
         }
@@ -717,16 +712,14 @@ impl Dataset {
         }
     }
 
-    /// Internal rendering engine that formats a specific range of rows as a table.
-    /// This implementation includes a Polars-style type row (e.g., (str), (f64))
-    /// below each column header for better data inspection.
+    /// Prints a range of rows as a table, with a type label under each header.
     fn render_to_format(
         &self,
         f: &mut fmt::Formatter<'_>,
         offset: usize,
         len: usize,
     ) -> fmt::Result {
-        // 1. Boundary Check: Ensure we don't scan past the end of the dataset
+        // Clamp the range to the rows that exist.
         let actual_len = len.min(self.row_count.saturating_sub(offset));
         let end_index = offset + actual_len;
 
@@ -740,7 +733,7 @@ impl Dataset {
             return writeln!(f, "Empty view (offset out of bounds)");
         }
 
-        // 2. Sort column names based on their insertion order (index in schema)
+        // Show columns in the order they were added.
         let mut names: Vec<_> = self.schema.keys().collect();
         names.sort_by_key(|name| self.schema.get(*name).expect("Schema integrity error"));
 
@@ -748,7 +741,7 @@ impl Dataset {
             return Ok(());
         }
 
-        // ======================== Core Fix: Calculate per-column width (Polars-style) ========================
+        // Each column is as wide as its header, type label and widest cell.
         let mut column_widths = Vec::new();
         for name in &names {
             // Length of the column header name
@@ -777,7 +770,7 @@ impl Dataset {
             column_widths.push(width);
         }
 
-        // ======================== Print Header Row ========================
+        // Header row.
         for (i, (name, &width)) in names.iter().zip(&column_widths).enumerate() {
             if i > 0 {
                 write!(f, "| ")?;
@@ -786,7 +779,7 @@ impl Dataset {
         }
         writeln!(f)?;
 
-        // ======================== Print Data Type Row ========================
+        // Type row.
         for (i, (name, &width)) in names.iter().zip(&column_widths).enumerate() {
             if i > 0 {
                 write!(f, "| ")?;
@@ -800,11 +793,11 @@ impl Dataset {
         }
         writeln!(f)?;
 
-        // ======================== Print Separator Line ========================
+        // Separator.
         let total_sep: usize = column_widths.iter().sum::<usize>() + 2 * (names.len() - 1);
         writeln!(f, "{}", "-".repeat(total_sep))?;
 
-        // ======================== Print Data Rows ========================
+        // Data rows.
         for row in offset..end_index {
             for (i, (name, &width)) in names.iter().zip(&column_widths).enumerate() {
                 if i > 0 {

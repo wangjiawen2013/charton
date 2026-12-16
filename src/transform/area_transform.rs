@@ -15,7 +15,6 @@ impl<T: Mark> Chart<T> {
     /// This implementation supports the latest physical ColumnVector types, ensuring
     /// temporal metadata (TimeUnit, Timezone) is preserved through the transformation.
     pub(crate) fn transform_area_data(mut self) -> Result<Self, ChartonError> {
-        // --- STEP 1: Extract Encoding & Scale Metadata ---
         let x_enc = self
             .encoding
             .x
@@ -39,7 +38,6 @@ impl<T: Mark> Chart<T> {
         // Check if X is a continuous axis (including Temporal)
         let is_continuous = matches!(x_scale_type, Scale::Linear | Scale::Log | Scale::Temporal);
 
-        // --- STEP 2: Establish Order & Capture Column Metadata ---
         let x_col = self.data.column(x_field)?;
 
         // We clone the column header/metadata to restore physical types in Step 5
@@ -57,7 +55,6 @@ impl<T: Mark> Chart<T> {
             vec![format!("{}_default", TEMP_SUFFIX)]
         };
 
-        // --- STEP 3: Build the Alignment Grid ---
         let mut x_ticks_num: Vec<f64> = Vec::new();
         let mut x_set = HashSet::new();
         let mut grid: HashMap<u64, HashMap<String, f64>> = HashMap::new();
@@ -111,7 +108,6 @@ impl<T: Mark> Chart<T> {
             x_ticks_num.sort_unstable_by(|a, b| a.total_cmp(b));
         }
 
-        // --- STEP 4: Stacking & Imputation ---
         let tick_count = if is_continuous {
             x_ticks_num.len()
         } else {
@@ -181,7 +177,6 @@ impl<T: Mark> Chart<T> {
             })
             .collect();
 
-        // --- STEP 5: Reconstruction & Physical Type Restoration ---
         let mut final_x_f = Vec::new();
         let mut final_x_s = Vec::new();
         let mut final_y0 = Vec::new();
@@ -263,7 +258,6 @@ impl<T: Mark> Chart<T> {
             new_ds.add_column(x_field, restored_x)?;
         }
 
-        // --- STEP 6: Add Computed Y Bounds & Color ---
         // Y-axis results of stacking are always Float64 coordinates
         new_ds.add_column(
             format!("{}_{}_min", TEMP_SUFFIX, y_field),

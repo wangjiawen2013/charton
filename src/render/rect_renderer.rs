@@ -29,7 +29,6 @@ impl MarkRenderer for Chart<MarkRect> {
             return Ok(());
         }
 
-        // --- STEP 1: SPECIFICATION VALIDATION ---
         // Ensure required encodings and mark configurations exist
         let x_enc = self
             .encoding
@@ -46,7 +45,6 @@ impl MarkRenderer for Chart<MarkRect> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkRect configuration is missing".into()))?;
 
-        // --- STEP 2: POSITION & AESTHETIC NORMALIZATION ---
         // Vectorized normalization: maps raw data values to a [0, 1] logical space
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
@@ -65,11 +63,9 @@ impl MarkRenderer for Chart<MarkRect> {
             Some(s.scale_type().normalize_column(s, col))
         });
 
-        // --- STEP 3: SIZE CALCULATION ---
         // Determine the fixed pixel dimensions of a single tile based on bin configuration
         let (rect_width, rect_height) = self.calculate_rect_size(context);
 
-        // --- STEP 4: GEOMETRY GENERATION ---
         // Map normalized data to screen-space RectConfig objects
         let render_configs: Vec<RectConfig> = (0..row_count)
             .filter_map(|i| {
@@ -103,7 +99,6 @@ impl MarkRenderer for Chart<MarkRect> {
             })
             .collect();
 
-        // --- STEP 5: SEQUENTIAL DRAW DISPATCH ---
         // Final rendering pass to the backend. Sequential execution ensures
         // that the drawing order matches the data order (stable Z-indexing).
         for config in render_configs {

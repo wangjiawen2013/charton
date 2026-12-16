@@ -16,7 +16,6 @@ impl<T: Mark> Chart<T> {
     ///    categorical axes respect the data's natural order.
     /// 3. **Type Safety**: Binned continuous data is cast back to Float64 for proper scaling.
     pub(crate) fn transform_rect_data(mut self) -> Result<Self, ChartonError> {
-        // --- STEP 1: Extract Encodings ---
         let x_enc = self
             .encoding
             .x
@@ -33,7 +32,6 @@ impl<T: Mark> Chart<T> {
             .as_ref()
             .ok_or_else(|| ChartonError::Encoding("Color encoding missing".into()))?;
 
-        // --- STEP 2: Access Source Columns ---
         let x_col = self.data.column(&x_enc.field)?;
         let y_col = self.data.column(&y_enc.field)?;
         let color_col = self.data.column(&color_enc.field)?;
@@ -42,7 +40,6 @@ impl<T: Mark> Chart<T> {
         let x_is_discrete = matches!(x_enc.scale_type.as_ref().unwrap(), Scale::Discrete);
         let y_is_discrete = matches!(y_enc.scale_type.as_ref().unwrap(), Scale::Discrete);
 
-        // --- STEP 3: Calculate Binning Parameters (Only for Continuous axes) ---
         // One binning convention for the whole engine; see `BinEdges`.
         let x_edges = if x_is_discrete {
             None
@@ -55,7 +52,6 @@ impl<T: Mark> Chart<T> {
             BinEdges::new(y_col, y_enc.bins.unwrap_or(10))
         };
 
-        // --- STEP 4: Grouping Pass ---
         let row_count = self.data.height();
         let mut groups: HashMap<(String, String), Vec<usize>> = HashMap::new();
         let mut appearance_order = Vec::new();
@@ -102,7 +98,6 @@ impl<T: Mark> Chart<T> {
             groups.entry(coord).or_default().push(i);
         }
 
-        // --- STEP 5: Aggregation Pass ---
         let mut final_x = Vec::with_capacity(appearance_order.len());
         let mut final_y = Vec::with_capacity(appearance_order.len());
         let mut final_color = Vec::with_capacity(appearance_order.len());
@@ -119,7 +114,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 6: Reconstruct the Dataset ---
         let mut new_ds = Dataset::new();
 
         // Internal helper to cast string keys back to Float64 for numeric/binned scales

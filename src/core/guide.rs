@@ -468,7 +468,7 @@ impl GuideSpec {
                 return ticks;
             }
 
-            // Apply the precision alignment we discussed earlier
+            // Give all tick labels the same number of decimals.
             let mut max_p = 0;
             let has_fractions = ticks
                 .iter()

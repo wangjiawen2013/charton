@@ -24,7 +24,6 @@ impl MarkRenderer for Chart<MarkTick> {
             return Ok(());
         }
 
-        // --- STEP 1: SPECIFICATION VALIDATION ---
         let x_enc = self
             .encoding
             .x
@@ -40,7 +39,6 @@ impl MarkRenderer for Chart<MarkTick> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkTick configuration is missing".into()))?;
 
-        // --- STEP 2: POSITION & AESTHETIC NORMALIZATION ---
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
 
@@ -61,7 +59,6 @@ impl MarkRenderer for Chart<MarkTick> {
 
         let is_flipped = context.coord.is_flipped();
 
-        // --- STEP 3: GEOMETRY PROJECTION ---
         // Ticks are independent rectangles; each one's bounds stand on their own.
         let render_configs: Vec<RectConfig> = (0..row_count)
             .filter_map(|i| {
@@ -114,7 +111,6 @@ impl MarkRenderer for Chart<MarkTick> {
             })
             .collect();
 
-        // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Ticks are dispatched to the backend in deterministic data order.
         for config in render_configs {
             backend.draw_rect(config);

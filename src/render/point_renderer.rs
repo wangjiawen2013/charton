@@ -14,11 +14,10 @@ use crate::stats::kde::{BandwidthType, density_profile};
 use crate::visual::color::SingleColor;
 use crate::visual::shape::PointShape;
 
-/// The lane adjustment for a grouped point.
+/// How a grouped point moves sideways inside its category.
 ///
-/// Dodge is a *category* concept: it only applies when the x axis is discrete.
-/// On a continuous axis the point stays on its own x (so it lines up with a
-/// rule, line or area through the same value), whatever the mark asks for.
+/// This only applies to category axes. On a continuous axis the point stays on
+/// its own value so it lines up with lines and rules through the same value.
 const fn lane_position(mark: &MarkPoint, categorical_x: bool) -> Position {
     if categorical_x {
         mark.dodge_position()
@@ -27,14 +26,8 @@ const fn lane_position(mark: &MarkPoint, categorical_x: bool) -> Position {
     }
 }
 
-/// Small extra gap kept between two markers in a swarm, expressed as a
-/// multiplier on their combined radius. It stops markers from looking glued
-/// together when they are almost touching.
+/// A small gap between two markers in a swarm, relative to their radius.
 const BEESWARM_COLLISION_BUFFER: f64 = 1.02;
-
-// ============================================================================
-// MARK RENDERING
-// ============================================================================
 
 impl MarkRenderer for Chart<MarkPoint> {
     fn render_marks(
@@ -48,7 +41,7 @@ impl MarkRenderer for Chart<MarkPoint> {
             return Ok(());
         }
 
-        // --- STEP 1: SPECIFICATION & ENCODINGS ---
+        // Read the encodings and mark settings.
         let x_enc = self
             .encoding
             .x
@@ -64,19 +57,16 @@ impl MarkRenderer for Chart<MarkPoint> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkPoint config missing".into()))?;
 
-        // --- STEP 2: SCALES & NORMALIZATION ---
+        // Convert the data to scale positions.
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
         let is_flipped = context.coord.is_flipped();
 
         let unit_step_norm = (x_scale.normalize(1.0) - x_scale.normalize(0.0)).abs();
 
-        // A dodge is a *category* lane, so it only applies on a discrete x axis.
-        // On a continuous axis `unit_step_norm` is just "one data unit", not a
-        // category step, so offsetting by it would be arbitrary (and could be a
-        // large share of the panel for a narrow range); the points stay on
-        // their own x instead, so a rule, line or area drawn through them lines
-        // up. `with_dodge(false)` also turns the lane off on a discrete axis.
+        // Side-by-side lanes only make sense on a category axis. On a
+        // continuous axis one data unit is not a category width, so the points
+        // stay on their own x.
         let categorical_x = matches!(x_scale.scale_type(), Scale::Discrete);
 
         let x_norms = x_scale
@@ -107,16 +97,13 @@ impl MarkRenderer for Chart<MarkPoint> {
             Some(s.scale_type().normalize_column(s, col))
         });
 
-        // --- STEP 3: LAYOUT ---
-        // Every layout writes one row-indexed placement table: device-pixel
-        // `(x, y)`, with a NaN pair for a row that has no position (a missing
-        // value). That table is the only per-row intermediate: the old code
-        // materialised a full config per point and then copied it into a second
-        // table keyed by row.
+        // Work out where every point goes. Each layout fills one table of
+        // screen positions; a missing value gets a NaN position and is skipped
+        // when drawing.
         let mut placed = vec![(f64::NAN, f64::NAN); row_count];
         match mark_config.layout {
             PointLayout::Beeswarm => {
-                // BEESWARM: Stateful collision resolution
+                // Spread overlapping points sideways.
                 self.place_beeswarm(
                     row_count,
                     &x_norms,
@@ -132,7 +119,7 @@ impl MarkRenderer for Chart<MarkPoint> {
                 );
             }
             PointLayout::Quasirandom => {
-                // QUASIRANDOM: Density aware spread in data space
+                // Spread points according to how crowded their value is.
                 self.place_quasirandom(
                     row_count,
                     &x_norms,
@@ -147,7 +134,7 @@ impl MarkRenderer for Chart<MarkPoint> {
                 );
             }
             _ => {
-                // STANDARD / JITTER
+                // Fixed positions, with optional random jitter.
                 for i in 0..row_count {
                     let (Some(x_n), Some(y_n)) = (x_norms[i], y_norms[i]) else {
                         continue;
@@ -156,7 +143,7 @@ impl MarkRenderer for Chart<MarkPoint> {
                     let mut x_final_n = x_n;
                     let mut lane_width_norm = 0.0;
 
-                    // Apply BoxPlot-style Dodge Logic to calculate categorical center
+                    // Move the point into its category lane.
                     if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
                         let total_groups = cnt_col.get(i).to_f64().unwrap_or(1.0);
                         let sub_idx = sub_col.get(i).to_f64().unwrap_or(0.0);
@@ -171,15 +158,15 @@ impl MarkRenderer for Chart<MarkPoint> {
                         lane_width_norm = box_width_norm;
                     }
 
-                    // Project logic coordinates to screen pixels
+                    // Convert the position to screen pixels.
                     let (mut px, mut py) = context.coord.transform(x_final_n, y_n, &context.panel);
 
-                    // Pixel-based Jitter: Offset applied to categorical dimension
+                    // Nudge the point within its lane.
                     if matches!(mark_config.layout, PointLayout::Jitter) {
                         let seed = (i as u64).wrapping_mul(1103515245).wrapping_add(12345);
                         let noise = ((seed & 0x7FFFFFFF) as f64 / 2147483647.0) - 0.5;
 
-                        // Adjust horizontal (px) or vertical (py) based on orientation
+                        // Jitter across the category axis.
                         if is_flipped {
                             let lane_px_limit = lane_width_norm * context.panel.height;
                             py += noise * lane_px_limit;
@@ -194,12 +181,9 @@ impl MarkRenderer for Chart<MarkPoint> {
             }
         }
 
-        // --- STEP 4: EMISSION ---
-        // Only a *discrete* aesthetic names a series: each level is one scope,
-        // drawn in first-appearance order. A continuous colour or shape scale
-        // gives every row its own value, and "one group per value" is not a
-        // series at all — it used to allocate a Vec, a String and an SVG `<g>`
-        // per point, and to stop any backend from batching the marks.
+        // Draw the points group by group. Only a category colour or shape
+        // makes separate series; a continuous scale does not, so keep it as one
+        // group and let the backend batch the shapes.
         let grouped = df_source.group_by(series_field(context.spec.aesthetics));
 
         let mut emitter = RunEmitter::new();
@@ -223,8 +207,8 @@ impl MarkRenderer for Chart<MarkPoint> {
                     &shape_norms,
                 );
             }
-            // A group boundary is a run boundary: the next group may change the
-            // paint, and a backend must never see two scopes in one run.
+            // Finish the run before closing the group, since the next group
+            // may use another colour.
             emitter.flush(backend);
             backend.end_group();
         }
@@ -234,30 +218,17 @@ impl MarkRenderer for Chart<MarkPoint> {
 }
 
 impl Chart<MarkPoint> {
-    /// Arranges the points of a point mark into "beeswarm" clusters.
+    /// Places points in a beeswarm layout.
     ///
-    /// A beeswarm keeps every marker at its value but shifts it along the
-    /// categorical axis until it no longer covers another marker. A crowded
-    /// strip of dots therefore becomes a compact cluster whose outline shows
-    /// how the values are distributed.
+    /// Each point keeps its value and only moves sideways within its category
+    /// until it no longer covers another point. Points are placed from lowest
+    /// value to highest: each starts at the lane centre and steps outward,
+    /// alternating sides, until it finds free room. If the lane is full, the
+    /// point goes to the edge with more free space.
     ///
-    /// Points are arranged one lane at a time. A lane is the slot reserved for
-    /// one color (or shape) group inside a category, so groups that share a
-    /// category sit side by side and stay comparable, exactly like the dodged
-    /// bars, boxes and error bars.
-    ///
-    /// Within a lane the placement is deterministic:
-    ///
-    /// 1. Points are handled from the lowest to the highest value.
-    /// 2. A point starts at the lane center and is moved outward, alternating
-    ///    sides, until it finds a spot that does not touch an already placed
-    ///    marker.
-    /// 3. If the lane is too crowded to hold the point, it is pressed against
-    ///    the roomier lane edge. This keeps the few unavoidable overlaps at the
-    ///    edge of the lane instead of piling points up on the center line.
-    ///
-    /// Geometry is computed in device pixels because the collision test must
-    /// use the same size the markers are drawn with.
+    /// Each colour or shape group gets its own lane, so groups sit side by side
+    /// like dodged bars. Positions are in screen pixels so the overlap test uses
+    /// the real marker size.
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::type_complexity)]
     fn place_beeswarm(
@@ -279,8 +250,7 @@ impl Chart<MarkPoint> {
 
         let is_flipped = context.coord.is_flipped();
 
-        // Lane number of each point. Computing it up front lets the placement
-        // order below group points by lane without re-reading the data.
+        // Lane of each point, read once so sorting can group by lane.
         let lane_ids: Vec<usize> = (0..row_count)
             .map(|i| {
                 sub_idx_col
@@ -289,9 +259,8 @@ impl Chart<MarkPoint> {
             })
             .collect();
 
-        // Decide the order in which points are placed: lane by lane, and inside
-        // a lane from the lowest value upward. Neighbouring values then end up
-        // as neighbours in the swarm, which is what gives it a regular shape.
+        // Place lane by lane, and lowest value first inside a lane, so similar
+        // values end up next to each other.
         let mut order: Vec<usize> = (0..row_count)
             .filter(|&i| x_norms[i].is_some() && y_norms[i].is_some())
             .collect();
@@ -319,7 +288,7 @@ impl Chart<MarkPoint> {
             let mut x_final_n = x_n;
             let mut lane_id = 0;
 
-            // Step 1: Categorical axis screen width calculation
+            // Width of this category lane on screen.
             let mut lane_px_width = if is_flipped {
                 unit_step_norm * mark_config.span * context.panel.height
             } else {
@@ -346,7 +315,7 @@ impl Chart<MarkPoint> {
                 };
             }
 
-            // Get the base projection (the center point of the swarm lane)
+            // Centre of the lane.
             let (base_px, base_py) = context.coord.transform(x_final_n, y_n, &context.panel);
             let size = self.resolve_size_from_value(
                 size_norms.as_ref().and_then(|n| n[i]),
@@ -354,8 +323,7 @@ impl Chart<MarkPoint> {
                 mark_config.size,
             );
 
-            // Step 2: Place the marker on the first free spot, starting at the
-            // lane center and stepping outward to both sides.
+            // Step outward from the centre until a free spot is found.
             let cat_key = ((x_n * 1000.0) as usize, lane_id);
             let siblings = occupancy.entry(cat_key).or_default();
 
@@ -373,7 +341,7 @@ impl Chart<MarkPoint> {
 
                     let displacement = offset_step as f64 * step_px * sign;
 
-                    // Determine test coordinates by applying displacement to the categorical axis
+                    // Apply the sideways shift across the category axis.
                     let (test_x, test_y) = if is_flipped {
                         (base_px, base_py + displacement)
                     } else {
@@ -387,9 +355,7 @@ impl Chart<MarkPoint> {
                 }
             }
 
-            // Step 3: When a lane is full, press the point against the roomier
-            // edge, so the overlap it cannot avoid lands at the fringe of the
-            // lane rather than on the center line.
+            // If the lane is full, use the edge with less overlap.
             let displacement = match free_displacement {
                 Some(d) => d,
                 None => {
@@ -413,7 +379,7 @@ impl Chart<MarkPoint> {
                 }
             };
 
-            // Apply the final displacement to the categorical axis
+            // Apply the chosen shift.
             let (final_px, final_py) = if is_flipped {
                 (base_px, base_py + displacement)
             } else {
@@ -425,22 +391,13 @@ impl Chart<MarkPoint> {
         }
     }
 
-    /// Spreads the points of a point mark into a density aware cloud.
+    /// Spreads points sideways according to how crowded each value is.
     ///
-    /// Each point keeps its value but slides along the categorical axis. How
-    /// far it may slide is decided by how crowded the data is around that
-    /// value: a point inside a dense region is allowed to move to the full
-    /// width of its lane, while a lone point stays near the center. The union
-    /// of all points therefore traces the outline of the distribution instead
-    /// of a straight column, which is the look usually called a violin cloud.
-    ///
-    /// Points are handled one lane at a time. A lane is the slot reserved for
-    /// one color (or shape) group inside a category, so groups that share a
-    /// category sit side by side and stay comparable, exactly like the dodged
-    /// bars, boxes and error bars.
-    ///
-    /// The offset is computed in normalized coordinates, so the outline does
-    /// not depend on the size of the output canvas.
+    /// Each point keeps its value and moves across its category. A point in a
+    /// dense region may move across the whole lane, while a lone point stays
+    /// near the centre, so the points trace the shape of the distribution.
+    /// Each colour or shape group gets its own lane. The spread is measured in
+    /// relative units, so it looks the same at any canvas size.
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::type_complexity)]
     fn place_quasirandom(
@@ -589,9 +546,7 @@ impl Chart<MarkPoint> {
     }
 }
 
-// ============================================================================
-// HELPER METHODS & GEOMETRY DISPATCH
-// ============================================================================
+// Helpers.
 
 impl Chart<MarkPoint> {
     /// Maps a normalized value to a point size.

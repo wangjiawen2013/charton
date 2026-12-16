@@ -10,21 +10,12 @@ use crate::scale::{Expansion, Scale, ScaleDomain};
 use crate::visual::color::SingleColor;
 use std::sync::Arc;
 
-/// Geometry hint for a [`PathConfig`].
+/// Tells the backend what kind of shape a path describes.
 ///
-/// The hint lets a backend choose the cheapest correct pipeline without
-/// inspecting the vertex data. It is also the contract for how subpaths are
-/// interpreted:
-///
-/// * [`Simple`](PathTopology::Simple): open polylines. Every subpath is
-///   stroked independently and nothing is closed or filled.
-/// * [`Convex`](PathTopology::Convex): a single closed, convex ring. Backends
-///   may use a triangle fan or another convex fast path.
-/// * [`Complex`](PathTopology::Complex): one or more closed rings filled with
-///   the **even-odd** rule. This is the form that supports concave shapes,
-///   self-intersections and holes: an outer ring and its inner rings are just
-///   separate subpaths of the same path, and the parity of their cover turns
-///   the interior ring into a hole.
+/// * [`Simple`](PathTopology::Simple): open lines, only stroked.
+/// * [`Convex`](PathTopology::Convex): one closed shape with no holes.
+/// * [`Complex`](PathTopology::Complex): one or more closed shapes, possibly
+///   with holes. An inner ring becomes a hole in the ring around it.
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
 pub enum PathTopology {
     /// Open polylines, stroked only.
@@ -34,33 +25,20 @@ pub enum PathTopology {
     /// A single closed convex ring, filled.
     Convex,
 
-    /// One or more closed rings, filled with the even-odd rule.
+    /// One or more closed rings; an inner ring makes a hole.
     Complex,
 }
 
-/// Identity of a reusable [`ShapeTemplate`].
+/// An id for a reusable shape, so backends can cache work per shape.
 ///
-/// A backend caches per-shape work under this key — a coverage mask, a compound
-/// path, an instance buffer — so two templates that share an id must describe
-/// the same geometry. The producer therefore derives it once, from the template
-/// itself, and never from where a copy is placed.
-///
-/// The payload is opaque; [`ShapeId::of`] is the canonical derivation, and
-/// [`ShapeId::new`] exists for producers that already have a stable name (e.g.
-/// "the triangle template").
+/// Two templates with the same id must have the same shape. The id comes from
+/// the shape's own points, not from where it is placed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShapeId(u64);
 
 impl ShapeId {
-    /// A producer-chosen identity. The producer is responsible for the
-    /// "same id ⇒ same geometry" contract.
-    pub const fn new(id: u64) -> Self {
-        Self(id)
-    }
-
-    /// The identity derived from the template's own vertices and topology.
-    ///
-    /// Deterministic across runs, so a cache key built from it is stable.
+    /// Builds the id from the shape's points and kind. The result is the same
+    /// every run.
     pub fn of(subpaths: &[Vec<(Precision, Precision)>], topology: PathTopology) -> Self {
         const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
         const PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -87,21 +65,13 @@ impl ShapeId {
         Self(hash)
     }
 
-    /// The raw value, for a backend that uses it directly as a map key.
-    pub const fn get(self) -> u64 {
-        self.0
-    }
 }
 
-/// A reusable closed shape, defined in local space with radius 1 and centred on
-/// the origin.
+/// A reusable shape drawn around the origin at radius 1.
 ///
-/// [`Circle`](ShapeTemplate::Circle) is the one analytic variant: every backend
-/// has a native circle (SVG `<circle>`, PDF arcs, the rasteriser's own circle
-/// coverage), so approximating one with a polygon would be both larger and less
-/// accurate. Every other shape is a [`Path`](ShapeTemplate::Path) — which is
-/// what keeps a new marker shape out of every backend: it only needs a new
-/// template, not a new method.
+/// A circle has its own variant because every format can draw a real circle.
+/// All other shapes are stored as a path, so adding a new marker only needs a
+/// new path and no backend changes.
 #[derive(Copy, Clone, Debug)]
 pub enum ShapeTemplate<'a> {
     /// The unit circle, radius 1.
@@ -145,31 +115,23 @@ impl ShapePlacement {
     }
 }
 
-/// The same template drawn once per placement, under one paint.
+/// One shape drawn at many positions with the same paint.
 ///
-/// This is how a mark asks a backend for geometry that repeats — a scatter, a
-/// legend symbol and a tick all arrive as `(template, placements, paint)`, so a
-/// backend can reuse one coverage mask, one compound path or one instance
-/// buffer without knowing which mark emitted it.
+/// A scatter, a row of ticks and a legend key all use this to hand over a whole
+/// group of copies at once, so a backend can prepare the shape once instead of
+/// once per point.
 ///
-/// # Contract
+/// Rules that keep the result identical to drawing each copy separately:
 ///
-/// 1. A run is **closed and fillable**. Dashes are not part of it.
-/// 2. `scale` is uniform and positive; rotation is baked into the template.
-///    A caller that needs a rotation or a non-uniform transform emits one
-///    single-item run per copy, or falls back to [`PathConfig`].
-/// 3. Every item shares the run's paint. Changing paint starts a new run.
-/// 4. A run is **consecutive**: the producer collects neighbouring primitives
-///    with the same template and paint, in drawing order, and never reorders
-///    them. That is what keeps z-order and the stacking of translucent marks
-///    identical to a one-primitive-at-a-time stream.
-/// 5. A one-item run is equivalent to the template translated and scaled into
-///    absolute vertices and drawn with [`RenderBackend::draw_path`]. That
-///    equivalence is the default implementations' reference and the
-///    regression test for every backend.
-/// 6. A template with more than one ring must not be merged across items by a
-///    backend: even-odd filling would turn overlaps into holes. A single-ring
-///    template may be merged with the non-zero rule.
+/// 1. A run is always closed and filled, never dashed.
+/// 2. `scale` is the same in both directions and positive. Rotation is part of
+///    the shape, so a rotated copy uses its own template.
+/// 3. All items use the same paint. A new paint starts a new run.
+/// 4. Copies stay in drawing order and are never regrouped, so overlapping
+///    marks look the same as before.
+/// 5. One item must look exactly like the same shape drawn as a plain path.
+/// 6. A shape with holes must not be combined with other copies into one path,
+///    because the holes would change where the copies overlap.
 pub struct ShapeRun<'a> {
     pub template: ShapeTemplate<'a>,
     pub fill: SingleColor,
@@ -211,14 +173,12 @@ pub struct LineConfig {
     pub dash: Vec<Precision>,
 }
 
-/// A vector path made of one or more independent subpaths.
+/// One or more lines or closed outlines drawn with the same paint.
 ///
-/// A line has one open subpath; a polygon with holes has one closed subpath for
-/// the outer ring and one for each hole. All subpaths share the same paint and
-/// topology. Closed paths ([`PathTopology::Convex`] and
-/// [`PathTopology::Complex`]) are closed independently per subpath; when filled,
-/// they use the even-odd rule, so inner rings punch holes without relying on
-/// their winding direction.
+/// A line has one open part; a shape with holes has one closed part for the
+/// outside and one for each hole. For filled shapes, any area enclosed an odd
+/// number of times is filled, so an inner ring leaves a hole regardless of the
+/// direction its points are listed in.
 #[derive(Clone, Debug)]
 pub struct PathConfig {
     /// Independent vertex sequences. Empty subpaths are ignored by backends.
@@ -229,7 +189,7 @@ pub struct PathConfig {
     pub opacity: Precision,
     pub dash: Vec<Precision>,
 
-    /// Lightweight structural hint to steer the backend's geometry pipeline.
+    /// What kind of shape the points describe.
     pub topology: PathTopology,
 }
 
@@ -330,27 +290,18 @@ pub struct GradientRectConfig {
     pub field: String,
 }
 
-/// Abstract backend for rendering shapes.
-/// Implementations could be SvgBackend (String), RasterBackend or WgpuBackend (GPU Buffers).
+/// A drawing target that receives shapes, paths, text and groups.
+///
+/// SVG, PNG, PDF, terminal and GPU output each implement this interface.
 pub trait RenderBackend {
-    /// Draws one reusable closed shape once per placement.
+    /// Draws one shape at every position in a run.
     ///
-    /// This is the only per-shape entry point: there is deliberately no method
-    /// per marker shape, so adding a shape never touches a backend. A backend
-    /// that can see the repetition (this method receives *all* placements at
-    /// once) may reuse per-shape work; the [`ShapeRun`] contract says exactly
-    /// when that is safe.
-    ///
-    /// Implementations should treat a one-item run as the reference case: it
-    /// must produce the same picture as the equivalent [`PathConfig`] or
-    /// [`CircleConfig`].
+    /// This is the only marker entry point, so adding a new marker shape does
+    /// not change any backend. One item must look the same as the equivalent
+    /// circle or path.
     fn draw_shape_run(&mut self, run: &ShapeRun<'_>);
 
-    /// Draws a circle with optional fill and stroke.
-    ///
-    /// A convenience shape over [`RenderBackend::draw_shape_run`]: a circle is
-    /// a template whose scale is the radius, so a backend sees a single circle
-    /// and a scatter of them through the same method.
+    /// Draws one circle, as a one-item shape run.
     fn draw_circle(&mut self, config: CircleConfig) {
         let items = [ShapePlacement {
             x: config.x,
@@ -370,50 +321,31 @@ pub trait RenderBackend {
     /// Draws a rectangle with optional fill and stroke.
     fn draw_rect(&mut self, config: RectConfig);
 
-    /// Draws a vector path.
-    ///
-    /// A path has one or more subpaths. Open paths ([`PathTopology::Simple`])
-    /// are stroked; closed paths ([`PathTopology::Convex`] and
-    /// [`PathTopology::Complex`]) are filled with the even-odd rule, so inner
-    /// subpaths become holes.
+    /// Draws a path made of open lines or closed outlines.
     fn draw_path(&mut self, config: PathConfig);
 
-    /// Renders text with specific alignment and weight.
+    /// Draws text at a position.
     ///
-    /// Fallible because backends that rasterise glyphs themselves (PNG, PDF)
-    /// must resolve the font family and can fail on a stack that names no
-    /// available font. Markup/GPU backends defer font selection to the renderer
-    /// or host and normally return `Ok`.
+    /// Can fail when the backend has to find a real font and none of the
+    /// requested families is available.
     fn draw_text(&mut self, config: TextConfig) -> Result<(), ChartonError>;
 
-    /// Whether this backend can rotate a glyph around its anchor.
-    ///
-    /// Every image backend can. The terminal text backend cannot, because a
-    /// character cell holds one upright glyph, so a front-end that places a
-    /// rotated title can choose a horizontal position instead. The default is
-    /// `true`, which keeps the vector and raster backends on the same path.
+    /// Whether this backend can draw rotated text.
     fn supports_rotated_text(&self) -> bool {
         true
     }
 
-    /// Draws a simple straight line between two points.
-    ///
-    /// Commonly used for rendering axis ticks or custom markers within guides.
+    /// Draws a straight line between two points.
     fn draw_line(&mut self, config: LineConfig);
 
-    /// Draws a rectangle filled with a linear gradient.
+    /// Draws a rectangle filled with a smooth two-end colour ramp.
     fn draw_gradient_rect(&mut self, config: GradientRectConfig);
 
-    /// Opens a semantic scope around the primitives that follow.
+    /// Starts a named group of following drawing calls.
     ///
-    /// A backend turns the role and identity into whatever its output format can
-    /// express: the SVG backend writes `<g class="charton-…">` (plus `data-*`,
-    /// `aria-*` and `clip-path`), the raster and PDF backends apply the clip
-    /// rectangle and ignore the rest, and the GPU backend only narrows its
-    /// scissor rectangle. Every group must be closed by [`RenderBackend::end_group`].
-    ///
-    /// Groups nest; a group without a clip is a pure semantic scope and costs a
-    /// backend nothing.
+    /// The group carries what the part is (a mark, an axis, a legend entry) and
+    /// may carry a rectangle to clip it to. Each group must be closed with
+    /// [`RenderBackend::end_group`]; groups can be nested.
     fn begin_group(&mut self, group: &Group<'_>) {
         let _ = group;
     }
@@ -421,42 +353,24 @@ pub trait RenderBackend {
     /// Closes the innermost scope opened by [`RenderBackend::begin_group`].
     fn end_group(&mut self) {}
 
-    /// Marks the primitives that follow as representing one data value.
+    /// Says that the next shapes all belong to one data value.
     ///
-    /// This is the per-element counterpart of [`RenderBackend::begin_group`]:
-    /// the group says *which series* a run of primitives belongs to, this says
-    /// *which observation* a single primitive stands for. The SVG backend writes
-    /// it as `data-value` **on the primitive itself**, not on a wrapper, because
-    /// a class or attribute on a parent group cannot override the `fill` or
-    /// `font-size` presentation attributes the primitive already carries — a
-    /// stylesheet must match the element it wants to restyle.
-    ///
-    /// Element scopes never nest; the identity applies to every primitive drawn
-    /// until [`RenderBackend::end_element`].
+    /// The value is written on the shape itself so a page stylesheet can target
+    /// it. Call [`RenderBackend::end_element`] when the value is finished.
     fn begin_element(&mut self, element: Element<'_>) {
         let _ = element;
     }
 
-    /// Clears the value set by [`RenderBackend::begin_element`].
+    /// Stops attaching the value set by [`RenderBackend::begin_element`].
     fn end_element(&mut self) {}
 }
 
-/// `MarkRenderer` defines the contract for drawing geometric primitives.
-///
-/// Implementations of this trait (like PointRenderer or LineRenderer) focus
-/// purely on the visual output using the provided coordinate tools.
+/// Something that can draw a mark's shapes for one chart panel.
 pub trait MarkRenderer {
-    /// Executes the drawing logic for this layer's marks.
+    /// Draws this mark into `backend` for the panel described by `context`.
     ///
-    /// # Arguments
-    /// * `backend`: The drawing engine (e.g., SVG, Canvas) that provides low-level primitives.
-    /// * `context`: The localized `PanelContext` containing the coordinate system
-    ///   and the physical area for this specific rendering pass.
-    ///
-    /// # Faceting Logic:
-    /// In a faceted chart, this method may be called multiple times for a single layer,
-    /// each time receiving a different `PanelContext` with a new `Rect` and potentially
-    /// different `Scale` bounds.
+    /// A faceted chart calls this once per panel, with the panel's own area and
+    /// scales.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,

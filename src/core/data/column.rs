@@ -24,15 +24,14 @@ use time::{Date, Duration, OffsetDateTime, Time};
 /// aesthetic should show.
 pub const MISSING_CATEGORY: &str = "NA";
 
-/// Encapsulates a single column of data with a high-performance memory layout.
+/// One column of values, with a matching flag for each missing cell.
 ///
-/// Naming and structure are designed to be "Polars-friendly", allowing near
-/// zero-cost conversion from Polars DataFrames while maintaining a
-/// visualization-optimized architecture.
+/// Each variant holds a plain contiguous `Vec` of one type, so converting to
+/// and from Polars is cheap and large columns share their buffers instead of
+/// being copied.
 ///
-/// For temporal types, this enum leverages the Anchored Offset Mapping (ARTM)
-/// philosophy, storing high-precision integers that are later normalized
-/// against a reference anchor during rendering.
+/// Dates and times are stored as whole numbers (days or nanoseconds) and turned
+/// into readable labels only when rendered.
 #[derive(Clone, Debug)]
 pub enum ColumnVector {
     /// Boolean values (true/false). Nulls are tracked via a validity bitmask.
@@ -42,7 +41,8 @@ pub enum ColumnVector {
     },
 
     // --- Integer Types ---
-    // Retained for memory efficiency in Wasm and zero-copy Polars compatibility.
+    // The narrower integer types are kept so Arrow and Polars data can be
+    // stored without widening every column to 64 bits.
     /// 8-bit signed integers.
     Int8 {
         data: Vec<i8>,
@@ -439,7 +439,7 @@ impl ColumnVector {
             ColumnVector::String { .. } => "str", // Polars uses "str" for String/Utf8
             ColumnVector::Categorical { .. } => "cat", // Consistent with Polars' Categorical shorthand
 
-            // --- Temporal: Simplified Polars-style naming ---
+            // Dates and times use the same names as Polars.
             ColumnVector::Date { .. } => "date",
 
             // For Datetime, Time, and Duration, Polars usually clarifies the unit.
@@ -539,13 +539,12 @@ impl ColumnVector {
         }
     }
 
-    /// [WASM PREPARATION]: High-performance in-place capacity reuse.
-    /// Clears the existing f64 vector and copies new data without reallocating heap memory.
+    /// Replaces the values of a float column, reusing its memory when possible.
     pub fn update_f64_data(&mut self, new_data: &[f64]) -> Result<(), ChartonError> {
         match self {
             ColumnVector::Float64 { data, .. } => {
                 data.clear();
-                data.extend_from_slice(new_data); // Extremely fast memcpy under the hood
+                data.extend_from_slice(new_data);
                 Ok(())
             }
             _ => Err(ChartonError::Data(
@@ -587,7 +586,7 @@ impl ColumnVector {
 
             // --- 64-bit Integer & Temporal Types ---
             // Datetime, Duration, and Time are physically stored as i64.
-            // We project the raw integer values into f64 for numerical calculations.
+            // Convert the raw integers to float for arithmetic.
             ColumnVector::Int64 { data, validity }
             | ColumnVector::Datetime { data, validity, .. }
             | ColumnVector::Duration { data, validity, .. }
@@ -1866,8 +1865,7 @@ where
         validity.push(current_byte);
     }
 
-    // MEMORY OPTIMIZATION: If no nulls were encountered, we drop the bitmask
-    // to save memory and CPU cycles in downstream SIMD operations.
+    // No missing values means no mask is needed.
     let validity_mask = if has_nulls && !data.is_empty() {
         Some(validity)
     } else {
@@ -1900,10 +1898,10 @@ where
 impl<Item, const N: usize> From<[Item; N]> for ColumnVector
 where
     Vec<Item>: Into<ColumnVector>,
-    // Item doesn't need Clone here if we consume the array
+    // The array is consumed, so its items do not need to be cloned.
 {
     fn from(arr: [Item; N]) -> Self {
-        // Vec::from(arr) is efficient and consumes the array without unnecessary cloning
+        // Move the items out of the array without cloning.
         Vec::from(arr).into()
     }
 }
@@ -1915,7 +1913,7 @@ where
     Item: Clone,
 {
     fn from(arr: &[Item; N]) -> Self {
-        // Here we must clone, so to_vec() is appropriate
+        // A borrowed array has to be copied.
         arr.to_vec().into()
     }
 }

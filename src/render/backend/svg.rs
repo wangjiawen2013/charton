@@ -11,19 +11,15 @@ use std::fmt::Write;
 /// Hex digits, for the short spelling of an opaque colour.
 const HEX: &[u8; 16] = b"0123456789abcdef";
 
-/// Writes a coordinate with at most three decimals, without trailing zeros.
+/// Writes a number with at most three decimals and no trailing zeros.
 ///
-/// Three decimals is a thousandth of a pixel, which is far below anything a
-/// renderer can resolve, so a fixed budget of three digits is what the document
-/// needs. The cases that are actually common — a whole number, a radius of `3`,
-/// a label sitting on an integer — come out as integers through the digit path
-/// and never reach the float formatter, which is what makes writing a hundred
-/// thousand of them affordable.
+/// A thousandth of a pixel is smaller than anything can show, so three digits
+/// are enough. Whole numbers are written directly, which keeps big files quick
+/// to produce.
 fn write_num<F: Into<f64>>(out: &mut String, value: F) {
     let value = value.into();
     if !value.is_finite() {
-        // Not a legal SVG number. Write it as it is, so a reader sees the
-        // problem instead of a silently misplaced element.
+        // Keep invalid numbers visible instead of hiding the problem.
         let _ = write!(out, "{value}");
         return;
     }
@@ -85,11 +81,7 @@ fn write_num_attr(out: &mut String, name: &str, value: Precision) {
     out.push('"');
 }
 
-/// Writes an opacity attribute only when it changes what the element looks like.
-///
-/// `1` is the initial value of both `fill-opacity` and `stroke-opacity`, and a
-/// stylesheet overrides the attribute whether it is there or not, so restating
-/// the default is bytes spent for nothing.
+/// Writes an opacity attribute only when it is not the default `1`.
 fn write_opacity_attr(out: &mut String, name: &str, value: Precision) {
     if value != 1.0 {
         write_num_attr(out, name, value);
@@ -111,11 +103,7 @@ fn write_dash_attr(out: &mut String, dash: &[Precision]) {
     out.push('"');
 }
 
-/// Writes a colour: `#rrggbb` when it is opaque, `rgba()` when it is not.
-///
-/// The two spellings are the same CSS colour. The hex form is what a reader of
-/// the document expects to see and it is less than half the bytes, so it is
-/// used wherever the alpha channel has nothing to say.
+/// Writes a colour as `#rrggbb` when solid, or `rgba()` when see-through.
 fn write_color(out: &mut String, color: &SingleColor) {
     if color.is_none() {
         out.push_str("none");
@@ -140,15 +128,9 @@ fn write_color(out: &mut String, color: &SingleColor) {
     out.push(')');
 }
 
-/// Writes `input` into `out`, escaping the characters that are unsafe in XML.
-///
-/// This applies to *both* text nodes and attribute values, because either can
-/// carry user text: a title may contain `<`, and a theme's `font-family` may
-/// contain `&` or `"`. Only four characters ever need escaping there — `&`, `<`,
-/// `>` and `"` — and every attribute charton writes is quoted with `"`, so `'`
-/// and `/` can be written as they are.
+/// Copies text into an SVG document, escaping characters that would break XML.
 pub(crate) fn write_escaped(out: &mut String, input: &str) {
-    // Fast path: the vast majority of labels contain nothing to escape.
+    // Most labels contain nothing that needs escaping.
     if !input
         .bytes()
         .any(|b| matches!(b, b'&' | b'<' | b'>' | b'"'))
@@ -168,26 +150,16 @@ pub(crate) fn write_escaped(out: &mut String, input: &str) {
     }
 }
 
-/// `SvgBackend` implements the `RenderBackend` trait with a focus on performance.
+/// Draws a chart as SVG shapes and text.
 ///
-/// Traditional SVG generators often create many temporary `String` objects (e.g.,
-/// via `format!`). This implementation streams XML fragments and numbers straight
-/// into a pre-allocated `String`, which is what keeps a chart with tens of
-/// thousands of points off the allocator.
+/// Shapes are written straight into one output string instead of building a
+/// temporary object for each one, which keeps large charts fast and memory
+/// light. Clip paths and gradients are collected in a `<defs>` block that is
+/// placed before the drawing.
 ///
-/// Definitions (`<clipPath>`, `<linearGradient>`) are the exception: they must
-/// live in a single `<defs>` block that the document assembly emits *before* the
-/// body, so they are accumulated separately.
-///
-/// # Semantics
-///
-/// A scope ([`RenderBackend::begin_group`]) becomes `<g class="charton-…">` with
-/// its identity attributes and, when the accessibility mode asks for it, the
-/// `aria-*` attributes; a clip rectangle on the scope becomes a `clip-path`
-/// reference plus one `<clipPath>` in `defs`. A per-element annotation
-/// ([`RenderBackend::begin_element`]) writes its value **on the primitive**,
-/// because a rule that matches a parent container cannot override the
-/// presentation attributes the primitive already carries.
+/// Groups become `<g>` elements with role classes and optional `aria-*` text.
+/// A value attached to a shape is written on that shape, so page CSS can style
+/// it directly.
 pub struct SvgBackend<'a> {
     /// Target buffer where the SVG body is appended.
     body: &'a mut String,
@@ -208,25 +180,15 @@ pub struct SvgBackend<'a> {
     /// The series of the open element scope, for marks drawn as a flat stream.
     element_series: String,
     in_element: bool,
-    /// The paint written on the open `<g>`, when one is open.
-    ///
-    /// Consecutive primitives that share a paint are wrapped in one `<g>`; see
-    /// [`Paint`] for what "share a paint" means and why the attributes are
-    /// exactly the ones a group can carry.
+    /// The shared paint of the currently open `<g>`, if there is one.
     paint: Option<Paint>,
 }
 
-/// The paint a primitive carries, as a value.
+/// The colours, outline and dash shared by one or more shapes.
 ///
-/// Consecutive primitives with equal paint are written once on a `<g>` and then
-/// bare: for a scatter that is one attribute run instead of a hundred thousand.
-/// Every attribute here is inherited in SVG, so the group is exactly equivalent
-/// to repeating them on each child, and a stylesheet still wins — presentation
-/// attributes, on the element or inherited, are weaker than an author rule.
-///
-/// Fill and stroke carry separate opacities because SVG does: a rectangle's
-/// stroke is opaque in every backend of this crate, while a mark's outline
-/// fades with its fill.
+/// When many shapes in a row use the same paint, it is written once on a parent
+/// `<g>` instead of on every shape. SVG inherits these properties, so the result
+/// is the same, and a page stylesheet still overrides them.
 #[derive(Clone, Debug, PartialEq)]
 struct Paint {
     fill: SingleColor,
@@ -238,7 +200,7 @@ struct Paint {
 }
 
 impl Paint {
-    /// A fill and a stroke at one opacity: what a mark carries.
+    /// One fill and one stroke using the same opacity.
     const fn shape(
         fill: SingleColor,
         stroke: SingleColor,
@@ -255,7 +217,7 @@ impl Paint {
         }
     }
 
-    /// Explicit opacities, for the primitives whose fill and stroke differ.
+    /// Separate fill and stroke opacities.
     const fn of(
         fill: SingleColor,
         fill_opacity: Precision,
@@ -279,10 +241,9 @@ impl Paint {
     }
 }
 
-/// Writes the paint attributes for one element or for a group wrapping many.
+/// Writes paint attributes for one shape or for a group around several.
 ///
-/// `fill` is always spelled out: the initial value is black, which is not what
-/// a chart means by "no fill".
+/// `fill` is always written because SVG's default fill is black.
 fn write_paint_attrs(out: &mut String, paint: &Paint) {
     out.push_str(r#" fill=""#);
     write_color(out, &paint.fill);
@@ -329,13 +290,11 @@ impl<'a> SvgBackend<'a> {
         self.defs
     }
 
-    /// Opens a paint group when it will carry more than one primitive.
+    /// Opens a shared-paint group when it holds at least two shapes.
     ///
-    /// Returns whether the paint is on the group, so the caller knows whether
-    /// to leave it off the primitives. A single primitive keeps its attributes
-    /// inline: a `<g>` around one element is larger than the attributes it
-    /// would save, which is exactly the case for a legend symbol, an axis
-    /// circle, or a chart where every point has its own colour.
+    /// Returns true when the paint moved onto the group, so the caller leaves
+    /// it off the shapes. For a single shape the attributes stay inline, since
+    /// a wrapper would be larger.
     fn open_paint(&mut self, paint: &Paint, copies: usize) -> bool {
         self.close_paint();
         if copies < 2 {
@@ -375,9 +334,7 @@ impl<'a> SvgBackend<'a> {
         }
     }
 
-    /// Writes one `<circle>`.
-    ///
-    /// `grouped` says the paint is already on the enclosing `<g>`.
+    /// Writes one `<circle>`; `grouped` means the paint is on the parent `<g>`.
     fn write_circle(
         &mut self,
         x: Precision,
@@ -404,11 +361,7 @@ impl<'a> SvgBackend<'a> {
         let _ = self.body.write_str(" />\n");
     }
 
-    /// Writes one `<polygon>`, placing the template when `placement` is set.
-    ///
-    /// An unplaced polygon is a one-off path (a legend symbol, a composed
-    /// shape); a placed one is a copy of a run's template. Both share the
-    /// attribute spelling, so a one-item run is byte-identical to `draw_path`.
+    /// Writes one `<polygon>`, moved and scaled when `placement` is set.
     fn write_polygon_element(
         &mut self,
         points: &[(Precision, Precision)],
@@ -434,10 +387,7 @@ impl<'a> SvgBackend<'a> {
         let _ = self.body.write_str(" />\n");
     }
 
-    /// Writes one `<path>`, placing the template when `placement` is set.
-    ///
-    /// Each subpath is an independent `M…L…Z` run; even-odd filling turns an
-    /// inner ring into a hole.
+    /// Writes one `<path>`, moved and scaled when `placement` is set.
     fn write_path_element(
         &mut self,
         subpaths: &[Vec<(Precision, Precision)>],
@@ -467,11 +417,11 @@ impl<'a> SvgBackend<'a> {
         if !grouped {
             write_paint_attrs(self.body, paint);
         }
-        // The fill rule is a property of the path, not of its paint.
+        // A hole is made by the fill rule, not by the paint.
         if has_fill {
             let _ = self.body.write_str(r#" fill-rule="evenodd""#);
         }
-        // Round joins are how this document has always drawn a path outline.
+        // Use round ends and corners on the outline.
         if !paint.stroke.is_none() {
             let _ = self
                 .body
@@ -484,14 +434,12 @@ impl<'a> SvgBackend<'a> {
 }
 
 impl RenderBackend for SvgBackend<'_> {
-    // =========================================================================
-    // SEMANTIC SCOPES
-    // =========================================================================
+    // Groups and element values.
 
     fn begin_group(&mut self, group: &Group<'_>) {
-        // A scope is a new nesting level, so the paint run cannot cross it.
+        // A new group ends the current paint run.
         self.close_paint();
-        // A clip is a document-level definition plus a reference on the group.
+        // A clip needs a definition in `<defs>` and a reference on the group.
         let clip = group.clip.map(|rect| {
             let id = self.clip_id;
             self.clip_id += 1;
@@ -513,8 +461,7 @@ impl RenderBackend for SvgBackend<'_> {
 
         let _ = self.body.write_str("<g");
         if self.classes {
-            // The class list is built first and closed once, so every token
-            // ends up inside the attribute.
+            // Write all class names inside one attribute.
             let _ = self.body.write_str(r#" class=""#);
             self.body.push_str(group.role.class());
             if let Some(qualifier) = group.role.qualifier() {
@@ -577,7 +524,7 @@ impl RenderBackend for SvgBackend<'_> {
     }
 
     fn begin_element(&mut self, element: Element<'_>) {
-        // Reuse the buffers: a per-bar value must not allocate.
+        // Reuse the text buffers instead of allocating per mark.
         self.element_value.clear();
         self.element_value.push_str(element.value);
         self.element_series.clear();
@@ -591,9 +538,7 @@ impl RenderBackend for SvgBackend<'_> {
         self.in_element = false;
     }
 
-    // =========================================================================
-    // 🎨 SHAPE DRAWING METHODS
-    // =========================================================================
+    // Shapes and text.
 
     fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
         if run.items.is_empty() {
@@ -603,9 +548,8 @@ impl RenderBackend for SvgBackend<'_> {
         if paint.fill.is_none() && paint.stroke.is_none() {
             return;
         }
-        // The whole run shares one paint, so it is written once on a group and
-        // every copy stays its own element: a stylesheet can address a copy,
-        // and translucent copies keep stacking one by one.
+        // All copies share one paint, so write it once on a group and keep
+        // every copy as its own element for styling and overlap order.
         let grouped = self.open_paint(&paint, run.items.len());
 
         match run.template {
@@ -663,8 +607,8 @@ impl RenderBackend for SvgBackend<'_> {
         let _ = self.body.write_str(r#"" height=""#);
         write_num(self.body, height);
         self.body.push('"');
-        // The fill takes the opacity; the stroke stays opaque, as it does in the
-        // raster and PDF backends.
+        // The fill fades with the opacity; the outline stays solid, matching
+        // the other backends.
         write_paint_attrs(
             self.body,
             &Paint::of(fill, opacity, stroke, 1.0, stroke_width),
@@ -692,7 +636,7 @@ impl RenderBackend for SvgBackend<'_> {
 
         let paint = Paint::shape(fill, stroke, stroke_width, opacity).with_dash(&dash);
 
-        // A convex single ring has a smaller and more direct SVG spelling.
+        // A simple closed shape is shorter as a `<polygon>`.
         if matches!(topology, PathTopology::Convex) && subpaths.len() == 1 {
             if subpaths[0].is_empty() {
                 return;

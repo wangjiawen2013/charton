@@ -18,15 +18,15 @@ use crate::mark::Mark;
 use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
-    /// Performs high-performance statistical aggregation for Box Plots.
+    /// Groups the rows for a box plot and computes each group's five-number
+    /// summary.
     ///
-    /// This version ensures that gaps in categorical combinations are filled
-    /// to maintain visual alignment (Dodge) and injects boundary points for scaling.
+    /// Missing category combinations are filled in so side-by-side boxes stay
+    /// aligned, and boundary rows are added so the y scale covers all whiskers.
     pub(crate) fn transform_boxplot_data(mut self) -> Result<Self, ChartonError> {
         let x_name = &self.encoding.x.as_ref().unwrap().field;
         let y_name = &self.encoding.y.as_ref().unwrap().field;
 
-        // --- STEP 1: Capture raw columns and calculate global Y-axis boundaries ---
         let x_col = self.data.column(x_name)?;
         let y_col = self.data.column(y_name)?;
         let row_count = self.data.height();
@@ -48,7 +48,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 2: Establish Deterministic Order for X and Color ---
         let x_order = x_col.unique_values();
         let mut color_field_name: Option<String> = None;
         let mut color_order = Vec::new();
@@ -67,7 +66,6 @@ impl<T: Mark> Chart<T> {
             color_order.len() as f64
         };
 
-        // --- STEP 3: Grouping phase ---
         let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         for i in 0..row_count {
             // Positional x drops a missing row; colour keeps it as the reserved
@@ -84,7 +82,6 @@ impl<T: Mark> Chart<T> {
             group_map.entry((x_val, c_val)).or_default().push(i);
         }
 
-        // --- STEP 4: Cartesian Product & Statistical Computation ---
         let mut final_x = Vec::new();
         let mut final_y = Vec::new();
         let mut final_c = Vec::new();
@@ -183,7 +180,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 5: Boundary Injection (Invisible points for Y-Scale) ---
         if global_min.is_finite() {
             inject_boundary_row(
                 global_min,
@@ -213,7 +209,6 @@ impl<T: Mark> Chart<T> {
             );
         }
 
-        // --- STEP 6: Final Dataset Assembly with Categorical Restoration ---
         let mut new_ds = Dataset::new();
         let result_len = final_x.len();
 

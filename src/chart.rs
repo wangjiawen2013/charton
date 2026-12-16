@@ -964,8 +964,8 @@ where
             let categories = self.data.column(category_field)?;
             let labels = categories.unique_values();
 
-            // Only numeric columns can carry positions. A temporal or string
-            // column with category labels keeps the old index-only domain.
+            // Only numeric columns can carry positions. Other columns use the
+            // category labels alone.
             let extent = if primary_series.semantic_type() == SemanticType::Continuous {
                 let (min, max) = primary_series.min_max();
                 (min.is_finite() && max.is_finite()).then_some((min, max))
@@ -1031,7 +1031,6 @@ where
                 let is_errorbar = matches!(mark_type, Some("errorbar"));
                 let is_boxplot = matches!(mark_type, Some("boxplot"));
 
-                // --- STEP 1: Priority Check for Pre-computed Columns (Area & ErrorBar & Boxplot) ---
                 if (is_area || is_errorbar || is_boxplot) && channel == Channel::Y {
                     let y_field = &self.encoding.y.as_ref().unwrap().field;
                     let temp_min_col = format!("{}_{}_min", TEMP_SUFFIX, y_field);
@@ -1052,7 +1051,6 @@ where
                     }
                 }
 
-                // --- STEP 2: Fallback to Dynamic Stacking or Standard Scan ---
                 if !found_data {
                     let is_y_stacked = channel == Channel::Y
                         && self
@@ -1110,7 +1108,6 @@ where
                     }
                 }
 
-                // --- STEP 3: Final Fallbacks and Scale Adjustments ---
                 if !found_data {
                     let (p_min, p_max) = primary_series.min_max();
                     global_min = p_min;

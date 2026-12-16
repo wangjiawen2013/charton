@@ -693,7 +693,7 @@ mod tests {
         // A mapped color is kept as-is.
         let red: SingleColor = SingleColor::literal("#ff0000");
         assert_eq!(LegendRenderer::legend_symbol_color(Some(red), &dark), red);
-        // Regression: the old fixed #333333 was invisible on the dark canvas.
+        // The default symbol ink must be readable on a dark background.
         assert_ne!(
             LegendRenderer::legend_symbol_color(None, &dark),
             SingleColor::literal("#333333")

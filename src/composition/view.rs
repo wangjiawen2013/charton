@@ -137,9 +137,8 @@ impl CellPlan {
 pub(crate) trait CellView {
     /// Measures the view in a `width` × `height` box.
     ///
-    /// `show_legend` says whether the view will draw its own legend, which
-    /// decides whether its band is reserved: a view whose legend is drawn
-    /// elsewhere must not leave a hole where it used to be.
+    /// `show_legend` says whether the view draws its own legend. When another
+    /// part draws the legend, no space is reserved for it here.
     fn measure(
         &self,
         width: f64,

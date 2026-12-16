@@ -10,7 +10,6 @@ impl<T: Mark> Chart<T> {
     /// Handle grouping and aggregation of data for histogram chart.
     /// Uses explicit unique_values() for color to maintain consistent appearance order.
     pub(crate) fn transform_histogram_data(mut self) -> Result<Self, ChartonError> {
-        // --- STEP 1: Extract Encodings ---
         let x_enc = self
             .encoding
             .x
@@ -26,7 +25,6 @@ impl<T: Mark> Chart<T> {
         let bin_field = &x_enc.field;
         let count_field = &y_enc.field;
 
-        // --- STEP 2: Calculate Binning Parameters ---
         let x_col = self.data.column(bin_field)?;
 
         // One binning convention for the whole engine; see `BinEdges`.
@@ -38,14 +36,12 @@ impl<T: Mark> Chart<T> {
             .map(|index| edges.map_or(0.0, |edges| edges.center_of(index)))
             .collect();
 
-        // --- STEP 3: Establish Deterministic Order for Color ---
         let color_list: Vec<String> = if let Some(c_enc) = color_enc {
             self.data.column(&c_enc.field)?.labels_with_missing()
         } else {
             vec![format!("{}_default", TEMP_SUFFIX)]
         };
 
-        // --- STEP 4: Aggregate Counts (The "Group By" phase) ---
         let mut lookup: HashMap<(usize, String), f64> = HashMap::new();
         let row_count = self.data.height();
 
@@ -75,7 +71,6 @@ impl<T: Mark> Chart<T> {
             *lookup.entry((bin_idx, color_label)).or_insert(0.0) += 1.0;
         }
 
-        // --- STEP 5: Apply Normalization (Optional) ---
         if y_enc.normalize {
             if color_enc.is_some() {
                 let mut color_sums = HashMap::new();
@@ -98,7 +93,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 6: Cartesian Product & Gap Filling ---
         let mut final_x = Vec::new();
         let mut final_y = Vec::new();
         let mut final_color = Vec::new();
@@ -119,7 +113,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 7: Rebuild Dataset ---
         let mut new_ds = Dataset::new();
 
         // Updated to use Float64 variant with validity: None

@@ -114,9 +114,8 @@ impl InlineTable {
 
     /// Build the dataset, choosing a type per column.
     ///
-    /// Columns are added in name order, not in the order the rows named them:
-    /// the document's inline rows have always been sorted, and a file's column
-    /// order is not part of the chart, so one rule keeps both deterministic.
+    /// Columns are added in name order, not in the order the rows named them.
+    /// Inline rows are sorted the same way, so the result is always the same.
     ///
     /// # Errors
     ///

@@ -3,7 +3,7 @@ use crate::core::aesthetics::GlobalAesthetics;
 use crate::theme::Theme;
 use std::sync::Arc;
 
-/// `ChartSpec` (Chart Specification) represents the global blueprint of a chart.
+/// The shared settings a chart uses while it draws.
 ///
 /// It encapsulates the "static" visual rules that apply to the entire visualization,
 /// regardless of how many individual panels (facets) are rendered. This includes
@@ -55,7 +55,7 @@ impl<'a> PanelContext<'a> {
     /// areas, or polygons) that must respect the geometric properties of the coordinate system.
     ///
     /// # Adaptive Interpolation
-    /// Unlike a simple point-to-point mapping, this method leverages the coordinate system's
+    /// Unlike a plain point-to-point mapping, this method uses the coordinate system's
     /// `transform_path` logic. In non-linear systems like **Polar**, straight lines in
     /// data space (e.g., the top of a bar) must be rendered as curves (arcs) in pixel space.
     /// This method ensures those curves are automatically generated via interpolation.

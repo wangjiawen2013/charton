@@ -32,7 +32,6 @@ impl MarkRenderer for Chart<MarkArea> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkArea configuration is missing".to_string()))?;
 
-        // --- STEP 1: Extract Encodings and Scales ---
         let x_enc = self
             .encoding
             .x
@@ -56,13 +55,11 @@ impl MarkRenderer for Chart<MarkArea> {
             StackMode::Stacked | StackMode::Normalize | StackMode::Center | StackMode::Mirror
         );
 
-        // --- STEP 2: Render Zero Baseline ---
         // Only rendered for unstacked modes to provide a visual reference for 0.0
         if !use_stacked {
             self.draw_zero_baseline(backend, context);
         }
 
-        // --- STEP 3: Vectorized Column Extraction (Normalized Space) ---
         // Pre-normalize all required columns to [0.0, 1.0]
         let x_norms = x_scale
             .scale_type()
@@ -102,7 +99,6 @@ impl MarkRenderer for Chart<MarkArea> {
             None
         };
 
-        // --- STEP 4: Grouping and Path Construction ---
         let color_field = context
             .spec
             .aesthetics
@@ -203,7 +199,6 @@ impl MarkRenderer for Chart<MarkArea> {
             })
             .collect();
 
-        // --- STEP 5: Final Dispatch to Backend ---
         for (group_key, segments, group_color) in area_render_data {
             // One scope per series: the whole area can be addressed by name.
             backend.begin_group(&Group::new(Role::Series).series_opt(group_key.as_deref()));

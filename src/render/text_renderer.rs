@@ -24,7 +24,6 @@ impl MarkRenderer for Chart<MarkText> {
             return Ok(());
         }
 
-        // --- STEP 1: SPECIFICATION VALIDATION ---
         let x_enc = self
             .encoding
             .x
@@ -40,7 +39,6 @@ impl MarkRenderer for Chart<MarkText> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkText configuration is missing".into()))?;
 
-        // --- STEP 2: POSITION & AESTHETIC NORMALIZATION ---
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
 
@@ -67,7 +65,6 @@ impl MarkRenderer for Chart<MarkText> {
             .as_ref()
             .map(|text_enc| df_source.column(&text_enc.field));
 
-        // --- STEP 3: ROW PROCESSING ---
         // We process rows independently to handle high-density text labels efficiently.
         let render_configs: Vec<TextConfig> = (0..row_count)
             .filter_map(|i| {
@@ -115,7 +112,6 @@ impl MarkRenderer for Chart<MarkText> {
             })
             .collect();
 
-        // --- STEP 4: SEQUENTIAL DRAW DISPATCH ---
         // Dispatch draw calls to the backend in deterministic data order.
         for config in render_configs {
             backend.draw_text(config)?;

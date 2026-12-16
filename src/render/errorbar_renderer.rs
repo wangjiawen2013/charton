@@ -23,7 +23,6 @@ impl MarkRenderer for Chart<MarkErrorBar> {
             return Ok(());
         }
 
-        // --- STEP 1: RESOLVE FIELDS & CONFIG ---
         let x_enc = self
             .encoding
             .x
@@ -51,7 +50,6 @@ impl MarkRenderer for Chart<MarkErrorBar> {
             .as_ref()
             .ok_or_else(|| ChartonError::Mark("MarkErrorBar config missing".into()))?;
 
-        // --- STEP 2: VECTORIZED NORMALIZATION ---
         let x_scale = context.coord.get_x_scale();
         let y_scale = context.coord.get_y_scale();
         let x_norms = x_scale
@@ -85,7 +83,6 @@ impl MarkRenderer for Chart<MarkErrorBar> {
             None
         };
 
-        // --- STEP 3: DODGING PREP (FALLBACK LOGIC) ---
         // Try to get pre-computed columns first (from transform_errorbar_data)
         let sub_idx_col = ds.column(&format!("{}_sub_idx", TEMP_SUFFIX)).ok();
         let groups_count_col = ds.column(&format!("{}_groups_count", TEMP_SUFFIX)).ok();
@@ -93,7 +90,6 @@ impl MarkRenderer for Chart<MarkErrorBar> {
         let is_flipped = context.coord.is_flipped();
         let unit_step_norm = (x_scale.normalize(1.0) - x_scale.normalize(0.0)).abs();
 
-        // --- STEP 4: RENDERING ---
         if let (Some(sub_col), Some(cnt_col)) = (sub_idx_col, groups_count_col) {
             // Path A: Optimized linear rendering (Auto-statistical mode)
             for (idx, xn_opt) in x_norms.iter().enumerate().take(ds.row_count) {

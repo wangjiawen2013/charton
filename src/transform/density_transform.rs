@@ -171,7 +171,6 @@ impl<T: Mark> Chart<T> {
         // 200 points keeps a curve smooth without being expensive.
         const STEPS: usize = 200;
 
-        // --- STEP 0: Untrimmed (shared) evaluation grid ---
         // The default density plot evaluates every group on one range covering
         // all rows, extended by 30% so the tails fade out rather than being cut
         // at the last observation. This is the behaviour `geom_density` has.
@@ -192,7 +191,6 @@ impl<T: Mark> Chart<T> {
             Some((0..STEPS).map(|i| lo + (i as f64) * step).collect())
         };
 
-        // --- STEP 1: Establish Deterministic Order ---
         // The keys are the tuples of the groupby fields, in first-appearance
         // order, so curves line up with the legend. With no groupby there is a
         // single, empty key.
@@ -227,7 +225,6 @@ impl<T: Mark> Chart<T> {
             order
         };
 
-        // --- STEP 2: Aggregate Observations by Group ---
         let mut groups: HashMap<Vec<String>, Vec<f64>> = HashMap::new();
         let row_count = self.data.height();
 
@@ -250,7 +247,6 @@ impl<T: Mark> Chart<T> {
             groups.insert(Vec::new(), all_obs);
         }
 
-        // --- STEP 3: Compute KDE per Group ---
         let mut final_x = Vec::new();
         let mut final_y = Vec::new();
         // One output column per groupby field.
@@ -311,7 +307,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 4: Build Final Dataset ---
         let mut new_ds = Dataset::new();
 
         let x_prototype = density_col.type_prototype(); // density_col is X axis

@@ -24,7 +24,6 @@ use std::collections::HashMap;
 impl<T: Mark> Chart<T> {
     /// Aggregates, lays out the lanes and carries the floating `y2` bound.
     pub(crate) fn transform_bar_data(mut self) -> Result<Self, ChartonError> {
-        // --- STEP 1: Context Extraction ---
         let y_enc = self
             .encoding
             .y
@@ -75,7 +74,6 @@ impl<T: Mark> Chart<T> {
         };
         let c_col_proto = c_col.as_ref().map(|col| col.type_prototype());
 
-        // --- STEP 2: Aggregate Data ---
         let mut group_map: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
         let row_count = self.data.height();
 
@@ -117,7 +115,6 @@ impl<T: Mark> Chart<T> {
             None
         };
 
-        // --- STEP 3: Normalization ---
         if y_enc.normalize || y_enc.stack == StackMode::Normalize {
             let mut x_sums: HashMap<String, f64> = HashMap::new();
             for ((x, _), val) in &lookup {
@@ -129,7 +126,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 4: Cartesian Product & Gap Filling ---
         let x_uniques = if is_pie {
             vec!["all".to_string()]
         } else {
@@ -209,7 +205,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- STEP 5: Rebuild Dataset with Type Awareness ---
         let mut new_ds = Dataset::new();
 
         // 1. Restore X Axis (Categorical support)
@@ -310,7 +305,6 @@ impl<T: Mark> Chart<T> {
             },
         )?;
 
-        // --- STEP 6: Finalization ---
         self.data = new_ds;
         Ok(self)
     }

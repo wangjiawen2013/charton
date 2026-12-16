@@ -476,8 +476,7 @@ mod tests {
         );
     }
 
-    /// A categorical scale ignores the length budget, so crowded category names
-    /// used to be drawn on top of each other. It now keeps every `n`th label.
+    /// Crowded category names are thinned out so they do not overlap.
     #[test]
     fn crowded_category_labels_are_thinned_evenly() {
         let theme = Theme::default();
