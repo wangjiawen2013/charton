@@ -2,16 +2,11 @@ use crate::scale::{Expansion, ResolvedScale, Scale, ScaleDomain};
 
 /// Represents an X-axis encoding specification for chart elements.
 ///
-/// This struct follows the "Intent vs. Resolution" pattern:
-/// 1. **Intent (Inputs)**: User defines *how* the data should be mapped (field, domain, scale_type).
-/// 2. **Resolution (Outputs)**: The engine processes the data and "back-fills" the `resolved_scale`.
-///
-/// Using `Arc<dyn ScaleTrait>` allows multiple layers in a `LayeredChart` to share the
-/// exact same coordinate system instance efficiently without deep-copying data like
-/// large color gradient tables.
+/// A channel stores what the caller asked for first; the chart later fills in
+/// the resolved scale and all layers share it.
 #[derive(Debug, Clone)]
 pub struct X {
-    // --- User Configuration (Intent/Inputs) ---
+    // What the caller sets.
     /// The name of the data column to be mapped to the X-axis.
     pub(crate) field: String,
 
@@ -51,9 +46,8 @@ pub struct X {
     /// Draw the axis backwards (high values on the left).
     pub(crate) reverse: bool,
 
-    // --- System Resolution (Result/Outputs) ---
-    /// Stores the resolved scale instance. Using RwLock to support
-    /// back-filling updates across multiple render calls.
+    // Filled in after the scale is known.
+    /// The resolved scale, shared with every layer and panel.
     pub(crate) resolved_scale: ResolvedScale,
 }
 

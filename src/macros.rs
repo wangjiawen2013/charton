@@ -3,25 +3,10 @@
 /// Designed for Polars 0.53 and later.
 /// For Polars 0.44 - 0.52 use `load_polars_v44_52!` instead.
 ///
-/// This macro bridge facilitates the transition from Polars' analytical ecosystem
-/// to Charton's visualization-ready data structures. It preserves the semantic
-/// integrity of each column:
-///
-/// ### Mapping Logic:
-/// - **Continuous**: Maps all Floating Point and Integer types (from `Int8` to `UInt64`).
-///   `UInt8`/`UInt16` are widened losslessly to Charton's `UInt32` vector, and
-///   `Float16` is widened to `Float32`.
-/// - **Discrete**: Maps `String`, `Boolean`, and encoded `Categorical/Enum` types.
-/// - **Temporal**: Maps `Date`, `Time`, `Duration`, and `Datetime`.
-///   All temporal types are normalized to Charton's internal standard:
-///   - `Datetime`: i64 nanoseconds since Unix Epoch.
-///   - `Date`: i32 days since Unix Epoch.
-///   - `Time`: i64 nanoseconds since midnight.
-///   - `Duration`: i64 nanoseconds.
-///
-/// # Errors
-/// Returns [`ChartonError::Data`](crate::error::ChartonError::Data) if a column contains a Polars type not yet
-/// supported by Charton's core vectors (e.g., List, Struct, or Binary).
+/// Copies a Polars `DataFrame` into a Charton table. Numbers, text, categories
+/// and times keep their meaning; dates and times are stored as whole numbers.
+/// Fails when a column uses an unsupported Polars type such as a list or
+/// struct.
 #[macro_export]
 macro_rules! load_polars_df {
     ($df:expr) => {{
@@ -450,24 +435,8 @@ macro_rules! chart {
 
 /// Converts a Polars `DataFrame` into a Charton [`Dataset`](crate::core::data::Dataset) for Polars v0.44-v0.52.
 ///
-/// This macro is specifically designed for older Polars versions (0.44-0.52) where
-/// the API differs from v0.53+. It uses `get_columns()` instead of `columns()` but
-/// both return `&[Column]`, requiring the same `as_series()` extraction pattern.
-///
-/// ### Mapping Logic:
-/// - **Continuous**: Maps all Floating Point and Integer types (from `Int8` to `UInt64`).
-///   `UInt8`/`UInt16` are widened losslessly to Charton's `UInt32` vector.
-/// - **Discrete**: Maps `String`, `Boolean`, and encoded `Categorical/Enum` types.
-/// - **Temporal**: Maps `Date`, `Time`, `Duration`, and `Datetime`.
-///   All temporal types are normalized to Charton's internal standard:
-///   - `Datetime`: i64 nanoseconds since Unix Epoch.
-///   - `Date`: i32 days since Unix Epoch.
-///   - `Time`: i64 nanoseconds since midnight.
-///   - `Duration`: i64 nanoseconds.
-///
-/// # Errors
-/// Returns [`ChartonError::Data`](crate::error::ChartonError::Data) if a column contains a Polars type not yet
-/// supported by Charton's core vectors (e.g., List, Struct, or Binary).
+/// Copies a Polars 0.44-0.52 `DataFrame` into a Charton table. This is the same
+/// as `load_polars_df!`, using the older column accessor those versions need.
 #[macro_export]
 macro_rules! load_polars_v44_52 {
     ($df:expr) => {{

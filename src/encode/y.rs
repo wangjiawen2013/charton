@@ -36,18 +36,11 @@ impl From<&str> for StackMode {
 
 /// Represents a Y-axis encoding specification for chart elements.
 ///
-/// Following the Grammar of Graphics, the `Y` struct separates the
-/// declaration of the mapping (how data should be mapped) from the
-/// actual execution (the resolved coordinate system).
-///
-/// ### Lifecycle:
-/// 1. **Definition**: Created via `y("field")`. Users specify constraints like `domain` or `zero`.
-/// 2. **Resolution**: The `LayeredChart` trains the scale based on the data and constraints.
-/// 3. **Back-filling**: A concrete `ScaleTrait` instance is wrapped in an `Arc` and injected into
-///    the `resolved_scale` field.
+/// A channel stores what the caller asked for first; the chart later fills in
+/// the resolved scale and all layers share it.
 #[derive(Debug, Clone)]
 pub struct Y {
-    // --- User Configuration (Intent/Inputs) ---
+    // What the caller sets.
     /// The name of the data column to be mapped to the vertical position.
     pub(crate) field: String,
 
@@ -75,8 +68,7 @@ pub struct Y {
     /// Rules for adding padding or buffer to the top and bottom of the axis.
     pub(crate) expansion: Option<Expansion>,
 
-    /// Whether to force the inclusion of zero in the axis range.
-    /// This is crucial for charts like Bar or Area to ensure visual integrity.
+    /// Whether to include zero in the axis range, as bars and areas do.
     pub(crate) zero: Option<bool>,
 
     pub(crate) bins: Option<usize>, // bins for continuous encoding value in marks like barchart and histogram
@@ -90,9 +82,8 @@ pub struct Y {
     // Per X-position (each vertical slice sums to 1.0)
     pub(crate) stack: StackMode,
 
-    // --- System Resolution (Result/Outputs) ---
-    /// Stores the resolved scale instance. Using RwLock to support
-    /// back-filling updates across multiple render calls.
+    // Filled in after the scale is known.
+    /// The resolved scale, shared with every layer and panel.
     pub(crate) resolved_scale: ResolvedScale,
 }
 

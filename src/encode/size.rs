@@ -7,13 +7,9 @@ use crate::scale::{Expansion, ResolvedScale, Scale, ScaleDomain};
 /// of marks, such as the radius of a bubble in a scatter plot or the thickness
 /// of a line.
 ///
-/// ### Architecture Note:
-/// Size follows the "Intent vs. Resolution" pattern. During the training phase,
-/// the engine ensures that the data range is mapped to a sensible range of
-/// visual sizes (e.g., mapping a domain of [0, 1000] to a range of [1px, 20px]).
 #[derive(Debug, Clone)]
 pub struct Size {
-    // --- User Configuration (Intent/Inputs) ---
+    // What the caller sets.
     /// The name of the data column used for size mapping.
     pub(crate) field: String,
 
@@ -32,9 +28,8 @@ pub struct Size {
     /// Rules for adding padding or buffer to the ends of the size domain.
     pub(crate) expansion: Option<Expansion>,
 
-    // --- System Resolution (Result/Outputs) ---
-    /// Stores the resolved scale instance. Using RwLock to support
-    /// back-filling updates across multiple render calls.
+    // Filled in after the scale is known.
+    /// The resolved scale, shared with every layer and panel.
     pub(crate) resolved_scale: ResolvedScale,
 }
 
@@ -88,8 +83,7 @@ impl Size {
     }
 }
 
-/// Convenience builder function to create a new Size encoding.
-///
+/// Starts a size encoding for `field`.
 pub fn size(field: &str) -> Size {
     Size::new(field)
 }

@@ -144,9 +144,7 @@ where
             }
             None => 0,
         };
-        let gi = group_codes
-            .as_ref()
-            .map_or(0, |map| map.codes[i] as usize);
+        let gi = group_codes.as_ref().map_or(0, |map| map.codes[i] as usize);
         let held = cells.entry((ci, gi)).or_default();
         if held.is_empty() {
             present.push((ci, gi));

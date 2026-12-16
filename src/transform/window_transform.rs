@@ -18,10 +18,9 @@
 //! keep the original rows and leave null inputs as null.
 
 use crate::chart::Chart;
-use crate::core::data::{ColumnVector, Dataset};
+use crate::core::data::{ColumnVector, Dataset, RowGroups};
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use std::collections::HashMap;
 
 /// Window-specific operations for computing window functions
 ///
@@ -281,59 +280,23 @@ impl WindowTransform {
         let output_name = &self.window.as_;
         let target_col = data.column(field_name)?;
 
-        // --- PHASE 1: GROUPING (with stable first-appearance order) ---
-        let group_columns: Vec<&ColumnVector> = self
-            .groupby
-            .iter()
-            .map(|field| data.column(field))
-            .collect::<Result<Vec<_>, _>>()?;
-
         let target_values = target_col.to_f64_options();
-
-        let mut groups: HashMap<Vec<u32>, Vec<usize>> = HashMap::new();
-        let group_maps: Vec<_> = group_columns
-            .iter()
-            .map(|col| col.category_codes_with_missing())
-            .collect();
-        let group_labels: Vec<Vec<String>> = group_maps
-            .iter()
-            .map(|map| map.labels.clone())
-            .collect();
-        let group_order: Vec<Vec<u32>> = if self.groupby.is_empty() {
-            // No groupby: the whole table is a single window.
-            groups.insert(Vec::new(), (0..n).collect());
-            vec![Vec::new()]
-        } else {
-            let mut order: Vec<Vec<u32>> = Vec::new();
-            for i in 0..n {
-                // `groupby` is non-positional: a missing value becomes the
-                // reserved "NA" group, keeping the row in its own window.
-                let key: Vec<u32> = group_maps.iter().map(|map| map.codes[i]).collect();
-                if !groups.contains_key(&key) {
-                    order.push(key.clone());
-                }
-                groups.entry(key).or_default().push(i);
-            }
-            order
-        };
+        let grouped =
+            data.group_rows(&self.groupby.iter().map(String::as_str).collect::<Vec<_>>())?;
 
         // --- PHASE 3: OPERATION MATCHING ---
         match self.window.op {
             WindowOnlyOp::CumeDist => {
-                // ECDF generates a new Dataset (row count changes due to padding)
-                data = self.ecdf_with_padding(&target_values, groups, group_order, &group_labels)?;
+                data = self.ecdf_with_padding(&target_values, &grouped)?;
             }
             WindowOnlyOp::CumulativeSum => {
-                // Same row count as the input; accumulate in row order per group.
                 let mut results = vec![f64::NAN; n];
-                for key in group_order {
-                    if let Some(indices) = groups.remove(&key) {
-                        let mut acc = 0.0;
-                        for idx in indices {
-                            if let Some(v) = target_values[idx] {
-                                acc += v;
-                                results[idx] = acc;
-                            }
+                for indices in &grouped.rows {
+                    let mut acc = 0.0;
+                    for &idx in indices {
+                        if let Some(v) = target_values[idx] {
+                            acc += v;
+                            results[idx] = acc;
                         }
                     }
                 }
@@ -346,59 +309,51 @@ impl WindowTransform {
                 )?;
             }
             WindowOnlyOp::RowNumber | WindowOnlyOp::Rank => {
-                // Ranking operations maintain original row count.
-                // Default to NaN so rows with Null inputs remain Null in output.
                 let mut results = vec![f64::NAN; n];
 
-                for key in group_order {
-                    if let Some(mut indices) = groups.remove(&key) {
-                        // Sort within group: Nulls Last
-                        indices.sort_by(|&a, &b| {
-                            let va = target_values[a];
-                            let vb = target_values[b];
-                            match (va, vb) {
-                                (Some(x), Some(y)) => {
-                                    x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)
-                                }
-                                (None, Some(_)) => std::cmp::Ordering::Greater,
-                                (Some(_), None) => std::cmp::Ordering::Less,
-                                (None, None) => std::cmp::Ordering::Equal,
+                for group_rows in &grouped.rows {
+                    let mut indices = group_rows.clone();
+                    indices.sort_by(|&a, &b| {
+                        let va = target_values[a];
+                        let vb = target_values[b];
+                        match (va, vb) {
+                            (Some(x), Some(y)) => {
+                                x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)
                             }
-                        });
+                            (None, Some(_)) => std::cmp::Ordering::Greater,
+                            (Some(_), None) => std::cmp::Ordering::Less,
+                            (None, None) => std::cmp::Ordering::Equal,
+                        }
+                    });
 
-                        let mut last_val: Option<f64> = None;
-                        let mut last_rank = 0;
-                        let mut valid_count = 0;
+                    let mut last_val: Option<f64> = None;
+                    let mut last_rank = 0;
+                    let mut valid_count = 0;
 
-                        for &idx in &indices {
-                            let val = target_values[idx];
-
-                            // Only calculate for non-null values
-                            if val.is_none() {
-                                continue;
+                    for &idx in &indices {
+                        let val = target_values[idx];
+                        if val.is_none() {
+                            continue;
+                        }
+                        valid_count += 1;
+                        match self.window.op {
+                            WindowOnlyOp::RowNumber => {
+                                results[idx] = valid_count as f64;
                             }
-
-                            valid_count += 1;
-                            match self.window.op {
-                                WindowOnlyOp::RowNumber => {
-                                    results[idx] = valid_count as f64;
-                                }
-                                WindowOnlyOp::Rank => {
-                                    let rank = if val == last_val {
-                                        last_rank
-                                    } else {
-                                        valid_count
-                                    };
-                                    results[idx] = rank as f64;
-                                    last_val = val;
-                                    last_rank = rank;
-                                }
-                                _ => unreachable!(),
+                            WindowOnlyOp::Rank => {
+                                let rank = if val == last_val {
+                                    last_rank
+                                } else {
+                                    valid_count
+                                };
+                                results[idx] = rank as f64;
+                                last_val = val;
+                                last_rank = rank;
                             }
+                            _ => unreachable!(),
                         }
                     }
                 }
-                // Updated to Float64 variant with validity: None
                 data.add_column(
                     output_name,
                     ColumnVector::Float64 {
@@ -422,9 +377,7 @@ impl WindowTransform {
     fn ecdf_with_padding(
         &self,
         target_values: &[Option<f64>],
-        mut groups: HashMap<Vec<u32>, Vec<usize>>,
-        group_order: Vec<Vec<u32>>,
-        group_labels: &[Vec<String>],
+        groups: &RowGroups,
     ) -> Result<Dataset, ChartonError> {
         let field_name = &self.window.field;
         let output_name = &self.window.as_;
@@ -447,12 +400,10 @@ impl WindowTransform {
         // One output column per groupby field.
         let mut expanded_groups: Vec<Vec<String>> = vec![Vec::new(); self.groupby.len()];
 
-        for group_key in group_order {
-            let Some(indices) = groups.remove(&group_key) else {
-                continue;
-            };
+        for (group_key, indices) in groups.keys.iter().zip(&groups.rows) {
             let mut valid_indices: Vec<usize> = indices
-                .into_iter()
+                .iter()
+                .copied()
                 .filter(|&idx| target_values[idx].is_some())
                 .collect();
 
@@ -460,12 +411,13 @@ impl WindowTransform {
                 continue;
             }
 
-            valid_indices.sort_by(|&a, &b| target_values[a].partial_cmp(&target_values[b]).unwrap());
+            valid_indices
+                .sort_by(|&a, &b| target_values[a].partial_cmp(&target_values[b]).unwrap());
 
             let group_size = valid_indices.len() as f64;
             let push_group = |out: &mut Vec<Vec<String>>| {
                 for (field_index, &code) in group_key.iter().enumerate() {
-                    out[field_index].push(group_labels[field_index][code as usize].clone());
+                    out[field_index].push(groups.labels[field_index][code as usize].clone());
                 }
             };
 

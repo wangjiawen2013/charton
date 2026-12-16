@@ -137,9 +137,7 @@ impl MarkRenderer for Chart<MarkLine> {
                     return None;
                 }
 
-                // 3.2 Unified Aesthetic Resolution:
-                // We resolve the color based on the first point's normalized value.
-                // This ensures symmetry with PointMark behavior.
+                // The line uses the colour of its first point.
                 let final_color = crate::render::resolve_color(
                     color_norms
                         .as_ref()
@@ -148,16 +146,13 @@ impl MarkRenderer for Chart<MarkLine> {
                     &mark_config.color,
                 );
 
-                // 3.3 Per-segment sort, smoothing, projection and interpolation.
                 let segments: Vec<Vec<(f64, f64)>> = segments
                     .into_iter()
                     .map(|mut points| {
-                        // Sorting: Ensure line monotonicity along the X-axis
                         points.sort_by(|a, b| {
                             a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
                         });
 
-                        // Statistical Smoothing: Optional LOESS processing
                         let proc_points = if mark_config.loess {
                             let xs: Vec<f64> = points.iter().map(|p| p.0).collect();
                             let ys: Vec<f64> = points.iter().map(|p| p.1).collect();

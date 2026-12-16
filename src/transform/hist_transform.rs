@@ -31,7 +31,10 @@ impl<T: Mark> Chart<T> {
         // Group labels and a compact group number per row, or one default group.
         let (color_labels, color_codes) = match color_enc {
             Some(c_enc) => {
-                let map = self.data.column(&c_enc.field)?.category_codes_with_missing();
+                let map = self
+                    .data
+                    .column(&c_enc.field)?
+                    .category_codes_with_missing();
                 (map.labels, Some(map.codes))
             }
             None => (vec![format!("{}_default", TEMP_SUFFIX)], None),
@@ -44,9 +47,7 @@ impl<T: Mark> Chart<T> {
             x_col.for_each_f64(|value| {
                 if let Some(value) = value {
                     let bin = edges.index_of(value);
-                    let group = color_codes
-                        .as_ref()
-                        .map_or(0, |codes| codes[row] as usize);
+                    let group = color_codes.as_ref().map_or(0, |codes| codes[row] as usize);
                     counts[bin * group_count + group] += 1.0;
                 }
                 row += 1;

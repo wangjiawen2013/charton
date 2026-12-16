@@ -1,8 +1,7 @@
 //! What a mark needs from its encoding, and what each channel can carry.
 //!
-//! The capability table is the single source of truth for validation and for
-//! `list_marks` in the MCP server. A feature is either supported on a channel or
-//! it is an error; nothing is silently dropped.
+//! The table below is used by validation and by `list_marks` in the MCP server.
+//! A feature is either supported on a channel or it is an error.
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::BinSpec;
 use crate::spec::types::{
@@ -10,12 +9,8 @@ use crate::spec::types::{
     SpecMark, StackKind, StackSpec,
 };
 
-/// What one channel can carry.
-///
-/// This table is the single source of truth for both validation and lowering:
-/// a feature is either supported on a channel or it is an error, never silently
-/// dropped. Without it, `"aggregate"` on `x` would be accepted by the schema and
-/// then quietly ignored by the builder.
+/// What one channel can carry. Validation and lowering both read this table,
+/// so an unsupported setting is reported instead of ignored.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ChannelCaps {
     aggregate: bool,
@@ -384,9 +379,8 @@ pub(super) const fn article(word: &str) -> &'static str {
 
 /// What a mark needs from its encoding.
 ///
-/// The same rules validation enforces, exposed so a tool can tell an author (or
-/// an agent) what a mark expects without re-deriving it. One source of truth:
-/// `list_marks` in the MCP server reads this.
+/// The same rules validation enforces, exposed so `list_marks` in the MCP
+/// server can describe each mark without repeating them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkRequirements {
     /// Channels that must all be present.

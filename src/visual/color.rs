@@ -4,8 +4,7 @@
 use crate::Precision;
 pub use crate::visual::css_color::{ColorErrorKind, ColorParseError};
 
-// Continuous color mapping schemes (colormaps) for numerical data visualization.
-// The color was got from https://hauselin.github.io/colorpalettejs/ and
+// Colour ramps taken from https://hauselin.github.io/colorpalettejs/ and
 // https://docs.rs/colorous/latest/colorous/index.html
 
 /// Colour ramps that map a number between 0 and 1 to a colour.
@@ -700,19 +699,11 @@ impl ColorPalette {
     }
 }
 
-/// A lightweight, copyable color representation using normalized RGBA values.
+/// A colour stored as four numbers from 0 to 1. It is small and copied by
+/// value, and text is only built when an output format needs it.
 ///
-/// By storing only numerical values, this struct is optimized for:
-/// 1. **Memory Efficiency**: It implements `Copy`, allowing it to be passed
-///    by value without heap allocations.
-/// 2. **GPU Performance**: The `[Precision; 4]` array maps directly to
-///    GPU vertex buffers (f32) without runtime conversion.
-/// 3. **Backend Agnostic**: SVG strings are generated on-the-fly only when
-///    needed, ensuring no redundant memory is used for thousands of points.
-///
-/// The only way in from a string is [`Self::new`], which can fail: a colour
-/// this crate cannot read is a mistake to report, never black to draw. The
-/// grammar is documented in `src/visual/css_color.rs`.
+/// Read a colour with [`Self::new`]. A string this crate cannot read is
+/// reported as an error instead of becoming black.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SingleColor {
     /// Pre-parsed RGBA normalized values [0.0 - 1.0].

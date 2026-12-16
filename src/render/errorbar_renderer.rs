@@ -8,10 +8,6 @@ use crate::error::ChartonError;
 use crate::mark::errorbar::MarkErrorBar;
 use crate::position::Position;
 
-// ============================================================================
-// MARK RENDERING (ErrorBar Implementation)
-// ============================================================================
-
 impl MarkRenderer for Chart<MarkErrorBar> {
     fn render_marks(
         &self,

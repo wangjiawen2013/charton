@@ -176,7 +176,7 @@ fn dodged_bar_and_errorbar_share_lanes() -> Result<(), Box<dyn Error>> {
         .save("./target/test-output/lane_bar_errorbar.svg")?;
 
     let svg = fs::read_to_string("./target/test-output/lane_bar_errorbar.svg")?;
-    let bar_lanes = rounded(path_centres(&svg));
+    let bar_lanes = rounded(rect_centres(&svg));
     let error_lanes = errorbar_lane_xs(&svg);
 
     assert!(!bar_lanes.is_empty(), "expected several dodged bars");

@@ -1,14 +1,5 @@
-// ============================================================================
-// Charton WGPU Shader: Unified Rendering Primitives (Scientific Architecture)
-// ----------------------------------------------------------------------------
-// Architecture: Two-Tier Bind Group Design
-// - @group(0): Global Environment (Uniforms shared across all pipelines)
-// - @group(1): Isolated Instance Data (Exclusive storage buffers per pipeline)
-// ============================================================================
-
-// ============================================================================
-// SECTION 1: GLOBAL ENVIRONMENT (GROUP 0)
-// ============================================================================
+// Draws shapes and lines on the GPU.
+// Group 0 holds the shared screen settings; group 1 holds the shapes.
 
 struct Uniforms {
     screen_width: f32,

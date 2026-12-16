@@ -7,8 +7,8 @@ use crate::core::layer::{
 use crate::core::semantic::Group;
 use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
-use std::collections::HashMap;
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
+use std::collections::HashMap;
 use tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect as SkiaRect,
     Stroke, Transform,
@@ -486,13 +486,7 @@ impl ShapeCache {
 
     /// The cached copy for `key` at this size, if it is ready.
     /// `None` means draw directly this time.
-    fn stamp(
-        &mut self,
-        key: ShapeKey,
-        width: f32,
-        height: f32,
-        outline: usize,
-    ) -> Option<&Stamp> {
+    fn stamp(&mut self, key: ShapeKey, width: f32, height: f32, outline: usize) -> Option<&Stamp> {
         if !(width > 0.0 && height > 0.0) {
             return None;
         }
@@ -631,7 +625,9 @@ fn build_stamp(outline: &Outline, width: f32, height: f32) -> Option<Stamp> {
 
     let bytes = phases
         .iter()
-        .map(|phase| phase.capacity() * std::mem::size_of::<u32>() + std::mem::size_of::<Vec<u32>>())
+        .map(|phase| {
+            phase.capacity() * std::mem::size_of::<u32>() + std::mem::size_of::<Vec<u32>>()
+        })
         .sum();
 
     Some(Stamp {
@@ -644,16 +640,11 @@ fn build_stamp(outline: &Outline, width: f32, height: f32) -> Option<Stamp> {
 }
 
 /// One colour ready to blend onto pixels.
-///
-/// Every path that blends a colour uses this, so cached copies, runs and
-/// single shapes mix colours the same way.
 struct Solid {
-    /// Colour channels before coverage is applied.
+    /// Colour channels from 0 to 255.
     color: [u32; 3],
-    /// The paint's overall alpha, 0 to 255.
+    /// Overall alpha from 0 to 255.
     alpha: u32,
-    /// Colour already multiplied by the overall alpha, and the inverse alpha.
-    full: [u32; 3],
 }
 
 impl Solid {
@@ -661,90 +652,72 @@ impl Solid {
         let channel = |value: f32| (value * 255.0).round().clamp(0.0, 255.0) as u32;
         let color = [channel(rgba[0]), channel(rgba[1]), channel(rgba[2])];
         let alpha = channel(rgba[3] * opacity);
-        Self {
-            color,
-            alpha,
-            full: color.map(|channel| (channel * alpha + 127) / 255),
-        }
+        Self { color, alpha }
     }
 
-    /// Source bytes for one coverage value and the inverse alpha.
+    /// The colour and alpha after applying one coverage value.
     #[inline]
-    fn source(&self, coverage: usize) -> ([u32; 3], u32, u32) {
-        if coverage == 255 {
-            return (self.full, self.alpha, 255 - self.alpha);
-        }
-        let coverage = coverage as u32;
-        let alpha = (coverage * self.alpha + 127) / 255;
+    fn source(&self, coverage: usize) -> ([u32; 3], u32) {
+        let alpha = (coverage as u32 * self.alpha + 127) / 255;
         let color = self.color.map(|channel| (channel * alpha + 127) / 255);
-        let source_alpha = (self.alpha * coverage + 127) / 255;
-        (color, source_alpha, 255 - alpha)
+        (color, alpha)
     }
 }
 
 /// One run's colour, precomputed for every coverage value.
 struct StampPaint {
-    /// The effective alpha, indexed by coverage.
+    /// Effective alpha for each coverage value.
     alpha: [u8; 256],
-    /// `255 - alpha`, indexed by effective alpha.
-    inverse: [u8; 256],
-    /// The premultiplied source colour, indexed by effective alpha.
+    /// Premultiplied colour for each effective alpha.
     source: [[u8; 256]; 3],
-    /// The premultiplied source alpha, indexed by coverage.
-    source_alpha: [u8; 256],
 }
 
 impl StampPaint {
     fn new(solid: &Solid) -> Self {
         let mut paint = Self {
             alpha: [0; 256],
-            inverse: [0; 256],
             source: [[0; 256]; 3],
-            source_alpha: [0; 256],
         };
         for coverage in 0..256 {
-            let (source, source_alpha, inverse) = solid.source(coverage);
-            let alpha = 255 - inverse as usize;
+            let (source, alpha) = solid.source(coverage);
             paint.alpha[coverage] = alpha as u8;
-            paint.inverse[alpha] = inverse as u8;
             for (channel, value) in source.iter().enumerate() {
-                paint.source[channel][alpha] = *value as u8;
+                paint.source[channel][alpha as usize] = *value as u8;
             }
-            paint.source_alpha[coverage] = source_alpha as u8;
         }
         paint
     }
 
     #[inline]
-    fn source(&self, coverage: usize) -> ([u32; 3], u32, u32) {
-        let alpha = self.alpha[coverage] as usize;
+    fn source(&self, coverage: usize) -> ([u32; 3], u32) {
+        let alpha = self.alpha[coverage];
         (
             [
-                u32::from(self.source[0][alpha]),
-                u32::from(self.source[1][alpha]),
-                u32::from(self.source[2][alpha]),
+                u32::from(self.source[0][alpha as usize]),
+                u32::from(self.source[1][alpha as usize]),
+                u32::from(self.source[2][alpha as usize]),
             ],
-            u32::from(self.source_alpha[coverage]),
-            u32::from(self.inverse[alpha]),
+            u32::from(alpha),
         )
     }
 }
 
 /// The colour data a cached-copy blit needs.
 trait CoveragePaint {
-    fn source(&self, coverage: usize) -> ([u32; 3], u32, u32);
+    /// The colour and alpha to blend for one coverage value.
+    fn source(&self, coverage: usize) -> ([u32; 3], u32);
 }
 
 impl CoveragePaint for Solid {
     #[inline]
-    fn source(&self, coverage: usize) -> ([u32; 3], u32, u32) {
+    fn source(&self, coverage: usize) -> ([u32; 3], u32) {
         Solid::source(self, coverage)
     }
 }
 
 impl CoveragePaint for StampPaint {
     #[inline]
-    fn source(&self, coverage: usize) -> ([u32; 3], u32, u32) {
+    fn source(&self, coverage: usize) -> ([u32; 3], u32) {
         StampPaint::source(self, coverage)
     }
 }
@@ -784,14 +757,15 @@ fn blit<P: CoveragePaint>(
             continue;
         }
         let coverage = (pixel & 0xff) as usize;
-        let (source, source_alpha, inverse) = paint.source(coverage);
+        let (source, alpha) = paint.source(coverage);
+        let inverse = 255 - alpha;
         let index = (py as usize * width as usize + px as usize) * 4;
         let target = &mut data[index..index + 4];
         for (channel, source) in source.iter().enumerate() {
             target[channel] =
                 (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
         }
-        target[3] = (source_alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+        target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
     }
 }
 
@@ -907,7 +881,6 @@ impl<'a> RenderBackend for RasterBackend<'a> {
     // Shapes and text.
 
     fn draw_line(&mut self, config: LineConfig) {
-        // 1. Early exit: if color is None or line is invisible, do nothing.
         if config.color.is_none() || config.width <= 0.0 {
             return;
         }
@@ -915,8 +888,6 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             return;
         };
 
-        // 2. The bounds of a line include half its width, in the line's own
-        //    units, before the density transform.
         let half = config.width / 2.0;
         let bounds = Bounds {
             left: (config.x1.min(config.x2) - half) * self.transform.sx,
@@ -963,7 +934,6 @@ impl<'a> RenderBackend for RasterBackend<'a> {
     }
 
     fn draw_rect(&mut self, config: RectConfig) {
-        // 1. Early exit: Matches SVG backend's combined check
         if config.fill.is_none() && config.stroke.is_none() {
             return;
         }
@@ -983,10 +953,8 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             return;
         }
 
-        // 2. Fill uses `config.opacity` as per SVG fill-opacity. The stroke is
-        //    intentionally opaque (stroke-opacity 1.0), and a zero width means
-        //    "no stroke", so the rasteriser cannot leave a hairline between
-        //    adjacent cells.
+        // Fill follows the opacity; the outline stays opaque. A zero stroke
+        // width means no outline.
         let fill = self.to_skia_color(&config.fill, config.opacity);
         let stroke = if config.stroke_width > 0.0 {
             self.to_skia_color(&config.stroke, 1.0)
@@ -997,13 +965,8 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             return;
         }
 
-        // A solid rectangle that sits inside the clip is a rectangle-shaped
-        // stamp: tiny-skia builds a raster pipeline for every `fill_rect`, and
-        // that pipeline costs far more than the handful of pixels a cell or a
-        // square marker covers. A rectangle too large or too rarely drawn for a
-        // stamp, a stroked one, or one whose edge the clip cuts, still goes
-        // through tiny-skia — the only thing that can anti-alias an outline or
-        // a mask.
+        // A solid rectangle inside the clip can use a cached stamp. Large,
+        // stroked or clipped rectangles are drawn directly.
         if fill.is_some() && stroke.is_none() && decision == Clip::Inside {
             let Some(outline) = self.outline_index(ShapeKey::Rect, unit_square) else {
                 return;
@@ -1035,10 +998,9 @@ impl<'a> RenderBackend for RasterBackend<'a> {
         if let Some(color) = stroke {
             let style = Stroke {
                 width: config.stroke_width,
-                line_join: LineJoin::Miter, // Default SVG behavior
+                line_join: LineJoin::Miter,
                 ..Default::default()
             };
-            // Stroke requires converting the rect to a path
             let path = PathBuilder::from_rect(rect);
             let clip = Self::clip_ref(decision, &self.mask);
             stroke_path(self.pixmap, &path, color, &style, self.transform, clip);
@@ -1156,18 +1118,13 @@ impl<'a> RenderBackend for RasterBackend<'a> {
         let stack = crate::core::font::get_raster_fonts(&config.font_family, request)?;
         let faces = stack.faces();
 
-        // 1. Lay the run out in em pixels. `font_size` is an em size, the same
-        //    one the SVG and PDF backends use; `shape` picks a face for every
-        //    character and returns its advance and kerning. This one layout
-        //    drives both the anchor arithmetic and the drawing below.
+        // Lay out the text once to get each glyph's face and advance.
         let placements = shape(faces, &config.text, config.font_size);
         let width = run_width(&placements);
 
         let anchor_x = config.x;
         let anchor_y = config.y;
 
-        // 2. Horizontal anchor, matching SVG's `text-anchor`: `middle` and
-        //    `end` shift the run by its own width.
         let mut dx = 0.0;
         match config.text_anchor.as_str() {
             "middle" => dx -= width / 2.0,
@@ -1175,9 +1132,6 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             _ => {}
         }
 
-        // 3. Vertical anchor, matching SVG's `dominant-baseline`. The default
-        //    (alphabetic) baseline sits at `config.y`; `middle` centres the
-        //    line box on the anchor, and descent is negative.
         let mut dy = 0.0;
         let metrics = line_metrics(&faces[0], config.font_size);
         match config.dominant_baseline.as_str() {
@@ -1186,7 +1140,6 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             _ => {}
         }
 
-        // 4. Rotation, matching SVG's transform="rotate(angle, x, y)".
         let mut global_transform = self.transform;
         if config.angle != 0.0 {
             global_transform = global_transform
@@ -1203,8 +1156,8 @@ impl<'a> RenderBackend for RasterBackend<'a> {
         paint.set_color(base_color);
         paint.anti_alias = true;
 
-        // 5. Draw. Every face gets its own em scale, so a glyph supplied by a
-        //    fallback face is exactly as large as the primary face's glyphs.
+        // Each fallback face gets its own scale so all glyphs have the same
+        // em size.
         let scales: Vec<PxScale> = faces
             .iter()
             .map(|face| em_scale(face, config.font_size))
@@ -1288,48 +1241,38 @@ impl<'a> RenderBackend for RasterBackend<'a> {
                 ..Default::default()
             };
 
-            // 1. Prepare Gradient Stops
             let skia_stops: Vec<tiny_skia::GradientStop> = stops
                 .into_iter()
                 .filter_map(|(offset, color)| {
-                    // Reuse the to_skia_color helper (opacity 1.0 for gradients usually)
                     self.to_skia_color(&color, 1.0)
                         .map(|c| tiny_skia::GradientStop::new(offset, c))
                 })
                 .collect();
-
-            // 2. Early return if no valid stops are available
             if skia_stops.is_empty() {
                 return;
             }
 
-            // 3. Define Gradient Points (Absolute canvas coordinates)
             let start = tiny_skia::Point::from_xy(x, y);
             let end = if skia_stops.len() == 1 {
-                // If there is only 1 stop, set the end point identical to start.
                 start
             } else if is_vertical {
-                tiny_skia::Point::from_xy(x, y + height) // Vertical: Top to Bottom
+                tiny_skia::Point::from_xy(x, y + height)
             } else {
-                tiny_skia::Point::from_xy(x + width, y) // Horizontal: Left to Right
+                tiny_skia::Point::from_xy(x + width, y)
             };
 
-            // 4. Set Shader with Identity Transform
-            // Pass tiny_skia::Transform::default() here instead of self.transform.
-            // The canvas global transform will already be applied in fill_rect below.
+            // The gradient uses canvas coordinates; fill_rect applies the
+            // output scale to both the rectangle and the gradient.
             if let Some(shader) = tiny_skia::LinearGradient::new(
                 start,
                 end,
                 skia_stops,
-                tiny_skia::SpreadMode::Pad, // Matches SVG default behavior
+                tiny_skia::SpreadMode::Pad,
                 tiny_skia::Transform::default(),
             ) {
                 paint.shader = shader;
             }
 
-            // 5. Render to Pixmap
-            // The self.transform matrix correctly scales both the rect geometry
-            // and the shader once.
             let decision = self.clip_decision(Bounds {
                 left: x * self.transform.sx,
                 top: y * self.transform.sy,

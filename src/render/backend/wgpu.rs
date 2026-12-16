@@ -1252,20 +1252,17 @@ impl WgpuBackend {
                 label: Some("Render Encoder"),
             });
 
-        // --------------------------------------------------------------------
-        // PHASE 3: ORCHESTRATED DRAWING (Multi-Group Context Switching)
-        // --------------------------------------------------------------------
+        // Draw the collected batches, updating the scissor only when it changes.
         {
             let mut pass = encoder.begin_render_pass(&render_pass_desc);
 
             // Bind global environment once for the entire pass
             pass.set_bind_group(0, &self.global_bind_group, &[]);
 
-            // Tracks the current scissor state on the GPU to minimize redundant commands
+            // Last scissor rectangle sent to the GPU.
             let mut active_scissor: Option<(u32, u32, u32, u32)> = None;
 
             for (batch, scissor) in &self.batches {
-                // Dynamically update GPU hardware scissor rect if the domain changed
                 if *scissor != active_scissor {
                     if let Some((x, y, w, h)) = scissor {
                         pass.set_scissor_rect(*x, *y, *w, *h);

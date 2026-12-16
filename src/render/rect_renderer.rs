@@ -5,17 +5,8 @@ use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::rect::MarkRect;
 
-// ============================================================================
-// MARK RENDERING (Rect/Heatmap Implementation)
-// ============================================================================
-
 impl MarkRenderer for Chart<MarkRect> {
-    /// Orchestrates the transformation of aggregated data into rectangular geometries.
-    ///
-    /// Optimized for Heatmaps and Binned 2D plots by:
-    /// 1. Removing redundant grouping for improved throughput.
-    /// 2. Using a unified 'Calculate -> Collect -> Emit' pipeline.
-    /// 3. Ensuring deterministic Z-indexing via sequential backend dispatch.
+    /// Draws one rectangle per row, in row order.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,
@@ -24,12 +15,10 @@ impl MarkRenderer for Chart<MarkRect> {
         let df_source = &self.data;
         let row_count = df_source.height();
 
-        // Guard against empty datasets to prevent unnecessary allocation
         if row_count == 0 {
             return Ok(());
         }
 
-        // Ensure required encodings and mark configurations exist
         let x_enc = self
             .encoding
             .x

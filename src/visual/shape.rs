@@ -1,8 +1,5 @@
-/// Represents different geometric shapes for data points.
-/// Supports conversion from strings for a fluent API and provides
-/// integer IDs for GPU-accelerated rendering.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)] // Added Copy/Eq for easier usage
-#[derive(Default)]
+/// The shapes a point mark can draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PointShape {
     #[default]
     Circle = 0,
@@ -16,13 +13,12 @@ pub enum PointShape {
 }
 
 impl PointShape {
-    /// Returns a unique integer ID for the shape.
-    /// This is crucial for passing shape data to GPU shaders (wgpu).
+    /// A small number that identifies the shape.
     pub const fn gpu_id(&self) -> u32 {
         *self as u32
     }
 
-    /// Shapes used for default mapping in legends.
+    /// The order shapes are assigned in when no list is given.
     pub(crate) const LEGEND_SHAPES: &'static [PointShape] = &[
         PointShape::Circle,
         PointShape::Square,
@@ -34,11 +30,9 @@ impl PointShape {
     ];
 }
 
-// --- Fluent API Support: From string literals ---
-
 impl From<&str> for PointShape {
-    /// Converts a string like "circle" or "square" into a PointShape.
-    /// Defaults to Circle if the string is unrecognized.
+    /// Reads a shape name such as `"circle"` or `"square"`. Unknown names
+    /// become a circle.
     fn from(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "circle" => PointShape::Circle,
@@ -48,7 +42,7 @@ impl From<&str> for PointShape {
             "diamond" => PointShape::Diamond,
             "pentagon" => PointShape::Pentagon,
             "hexagon" => PointShape::Hexagon,
-            _ => PointShape::Circle, // Robust fallback
+            _ => PointShape::Circle,
         }
     }
 }

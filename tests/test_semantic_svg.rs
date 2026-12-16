@@ -248,7 +248,7 @@ fn a_single_value_can_be_addressed_by_its_data_value() -> Result<(), Box<dyn Err
         .lines()
         .find(|line| line.contains(r#"data-value="2020""#))
         .expect("the 2020 bar");
-    assert!(bar.contains("<path"), "the bar is drawn as a path");
+    assert!(bar.contains("<rect"), "the bar is drawn as a rectangle");
     Ok(())
 }
 
@@ -306,7 +306,7 @@ fn a_grouped_bar_belongs_to_its_series_without_being_reordered() -> Result<(), B
         .lines()
         .find(|line| line.contains(r#"data-value="Jan""#) && line.contains(r#"data-series="B""#))
         .expect("the second Jan bar");
-    assert!(bar.contains("<path"));
+    assert!(bar.contains("<rect"));
     Ok(())
 }
 

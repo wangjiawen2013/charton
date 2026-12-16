@@ -148,9 +148,7 @@ impl MarkRenderer for Chart<MarkPoint> {
                     let mut lane_width_norm = 0.0;
 
                     // Move the point into its category lane.
-                    if let (Some(sub_values), Some(group_values)) =
-                        (&sub_indices, &groups_counts)
-                    {
+                    if let (Some(sub_values), Some(group_values)) = (&sub_indices, &groups_counts) {
                         let total_groups = group_values[i].unwrap_or(1.0);
                         let sub_idx = sub_values[i].unwrap_or(0.0);
 
@@ -258,11 +256,7 @@ impl Chart<MarkPoint> {
 
         // Lane of each point, read once so sorting can group by lane.
         let lane_ids: Vec<usize> = (0..row_count)
-            .map(|i| {
-                sub_indices
-                    .and_then(|values| values[i])
-                    .unwrap_or(0.0) as usize
-            })
+            .map(|i| sub_indices.and_then(|values| values[i]).unwrap_or(0.0) as usize)
             .collect();
 
         // Place lane by lane, and lowest value first inside a lane, so similar
@@ -428,9 +422,7 @@ impl Chart<MarkPoint> {
             if x_norms[i].is_none() || y_norms[i].is_none() {
                 continue;
             }
-            let lane_id = sub_indices
-                .and_then(|values| values[i])
-                .unwrap_or(0.0) as usize;
+            let lane_id = sub_indices.and_then(|values| values[i]).unwrap_or(0.0) as usize;
             let category = (x_norms[i].unwrap_or(0.0) * 1000.0) as usize;
             lanes.entry((category, lane_id)).or_default().push(i);
         }
@@ -647,7 +639,6 @@ impl Chart<MarkPoint> {
                 // format has a rectangle primitive, the vector formats spell it
                 // more compactly than a four-point polygon, and a rasteriser
                 // can fill a rectangle without a path at all.
-                //
                 // The half-extent equalises the square's area with the baseline
                 // circle of the same `size`, so switching shape keeps the ink.
                 let half = (size * SQUARE_HALF_EXTENT) as Precision;

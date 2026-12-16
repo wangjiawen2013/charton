@@ -119,9 +119,7 @@ impl<T: Mark> Chart<T> {
             Some(
                 group_map
                     .iter()
-                    .map(|(key, indices)| {
-                        (*key, agg_op.aggregate_selected(&values, indices))
-                    })
+                    .map(|(key, indices)| (*key, agg_op.aggregate_selected(&values, indices)))
                     .collect::<HashMap<_, _>>(),
             )
         } else {
@@ -155,24 +153,29 @@ impl<T: Mark> Chart<T> {
         };
 
         if floating {
-            // A floating bar reads `y → y2` from one row, so `color` is an
-            // attribute rather than a lane: no Cartesian product, no dodging,
-            // only the cells that actually exist.
-            let color_count = if has_grouping_color {
-                c_labels.len()
+            // A floating bar spans `y` to `y2` on one row. Colour stays an
+            // attribute of that row, so there is no dodging.
+            if has_grouping_color {
+                for (x_idx, x) in x_labels.iter().enumerate() {
+                    for (c_idx, c) in c_labels.iter().enumerate() {
+                        let key = (x_idx as u32, c_idx as u32);
+                        if let Some(val) = lookup.get(&key).copied() {
+                            final_x.push(x.clone());
+                            final_y.push(val);
+                            final_y2.push(y2_of(&key));
+                            final_color.push(c.clone());
+                            f_groups_count.push(1.0);
+                            f_sub_idx.push(0.0);
+                        }
+                    }
+                }
             } else {
-                1
-            };
-            for (x_idx, x) in x_labels.iter().enumerate() {
-                for c_idx in 0..color_count {
-                    let key = (x_idx as u32, c_idx as u32);
+                for (x_idx, x) in x_labels.iter().enumerate() {
+                    let key = (x_idx as u32, 0);
                     if let Some(val) = lookup.get(&key).copied() {
                         final_x.push(x.clone());
                         final_y.push(val);
                         final_y2.push(y2_of(&key));
-                        if has_grouping_color {
-                            final_color.push(c_labels[c_idx].clone());
-                        }
                         f_groups_count.push(1.0);
                         f_sub_idx.push(0.0);
                     }
@@ -205,7 +208,7 @@ impl<T: Mark> Chart<T> {
 
         let mut new_ds = Dataset::new();
 
-        // 1. Restore X Axis (Categorical support)
+        // X column, keeping its original categorical type when it had one.
         if is_pie {
             new_ds.add_column(
                 "",
@@ -240,7 +243,7 @@ impl<T: Mark> Chart<T> {
             new_ds.add_column(&x_field, x_cv)?;
         }
 
-        // 2. Restore Color Axis (Categorical support)
+        // Colour column, also keeping a categorical type when present.
         if has_grouping_color {
             let c_cv = match c_col_proto {
                 Some(ColumnVector::Categorical { values, .. }) => {
@@ -267,7 +270,7 @@ impl<T: Mark> Chart<T> {
             new_ds.add_column(color_field.unwrap(), c_cv)?;
         }
 
-        // 3. Measures (Y is always F64 after aggregation)
+        // Y values are always floats after aggregation.
         new_ds.add_column(
             &y_field,
             ColumnVector::Float64 {
@@ -287,7 +290,7 @@ impl<T: Mark> Chart<T> {
             )?;
         }
 
-        // 4. Layout Helpers (consistent with new Float64 variant)
+        // Lane helpers used by the renderer.
         new_ds.add_column(
             format!("{}_groups_count", TEMP_SUFFIX),
             ColumnVector::Float64 {

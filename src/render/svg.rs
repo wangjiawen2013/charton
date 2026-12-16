@@ -185,27 +185,18 @@ impl SvgDocument<'_> {
                 let _ = write!(svg, r#" aria-describedby="{description_id}""#);
             }
         }
-        svg.push_str(
-            ">
-",
-        );
+        svg.push_str(">\n");
 
         if described.is_some() {
             if let Some(title) = self.title {
                 let _ = write!(svg, r#"<title id="{prefix}-title">"#);
                 write_escaped(&mut svg, title);
-                svg.push_str(
-                    "</title>
-",
-                );
+                svg.push_str("</title>\n");
             }
             if let Some(description) = self.description {
                 let _ = write!(svg, r#"<desc id="{prefix}-desc">"#);
                 write_escaped(&mut svg, description);
-                svg.push_str(
-                    "</desc>
-",
-                );
+                svg.push_str("</desc>\n");
             }
         }
 
@@ -215,10 +206,7 @@ impl SvgDocument<'_> {
                 svg.push_str(custom);
             }
             push_replacing(&mut svg, defs, substitute);
-            svg.push_str(
-                "</defs>
-",
-            );
+            svg.push_str("</defs>\n");
         }
 
         push_replacing(&mut svg, body, substitute);

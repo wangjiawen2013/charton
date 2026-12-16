@@ -2,47 +2,26 @@ use crate::error::ChartonError;
 use std::collections::HashMap;
 use time::{Date, Duration, OffsetDateTime, Time};
 
-/// The reserved label for a missing value on a **non-positional** aesthetic
-/// (colour, shape, size) and for a transform's non-positional grouping.
+/// The label used for a missing value on a non-positional channel (colour,
+/// shape, size) and for transform groups.
 ///
-/// Charton follows Vega-Lite and ggplot2, whose shared rule is simple: a missing
-/// value never becomes a fabricated *position*, but a mark that still has a
-/// valid position is not thrown away just because one of its aesthetics is
-/// missing. Concretely:
-///
-/// * **Position (`x` / `y`)** — a row with a missing coordinate cannot be
-///   placed, so it is dropped. On `mark_line` / `mark_area` that leaves a
-///   visible gap, the honest rendering of an outage in a time series.
-/// * **Non-position (colour, shape, size, and the `group` of a lane layout)** —
-///   the coordinate is still valid, so the row is kept and its missing value is
-///   keyed under this label. A colour scale paints it neutral grey and lists it
-///   last in the legend; a lane layout treats it as one extra group.
-///
-/// This is why [`ColumnVector::unique_values`] never reports it: that list is
-/// the *positional* domain, which drops missing values. Use
-/// [`ColumnVector::labels_with_missing`] for the category list a non-positional
-/// aesthetic should show.
+/// A row without an x or y value is dropped because it has no position. A row
+/// with a valid position is kept when another channel is missing, and the
+/// missing value is grouped under this label. It is always listed last.
 pub const MISSING_CATEGORY: &str = "NA";
 
-/// One column of values, with a matching flag for each missing cell.
+/// One column of values, with a flag for each missing cell.
 ///
-/// Each variant holds a plain contiguous `Vec` of one type, so converting to
-/// and from Polars is cheap and large columns share their buffers instead of
-/// being copied.
-///
-/// Dates and times are stored as whole numbers (days or nanoseconds) and turned
-/// into readable labels only when rendered.
+/// Each variant stores one plain `Vec` of values. Dates and times are kept as
+/// whole numbers and only turned into readable text when drawn.
 #[derive(Clone, Debug)]
 pub enum ColumnVector {
-    /// Boolean values (true/false). Nulls are tracked via a validity bitmask.
+    /// True/false values.
     Boolean {
         data: Vec<bool>,
         validity: Option<Vec<u8>>,
     },
 
-    // --- Integer Types ---
-    // The narrower integer types are kept so Arrow and Polars data can be
-    // stored without widening every column to 64 bits.
     /// 8-bit signed integers.
     Int8 {
         data: Vec<i8>,
@@ -74,7 +53,6 @@ pub enum ColumnVector {
         validity: Option<Vec<u8>>,
     },
 
-    // --- Floating Point Types ---
     /// 32-bit floating point numbers.
     Float32 {
         data: Vec<f32>,
@@ -86,79 +64,59 @@ pub enum ColumnVector {
         validity: Option<Vec<u8>>,
     },
 
-    // --- String & Categorical Types ---
-    /// UTF-8 String data. Best for low-cardinality metadata (e.g., tooltips).
+    /// Text values.
     String {
         data: Vec<String>,
         validity: Option<Vec<u8>>,
     },
-    /// Categorical data using an index-to-dictionary mapping.
-    /// Perfectly maps to Polars' `Categorical` or `Enum` types.
+    /// Categories stored as numbers that point into a shared list of labels.
     Categorical {
-        /// Physical indices pointing into the values vector.
+        /// Index into `values` for each row.
         keys: Vec<u32>,
-        /// The dictionary of unique string labels.
+        /// The shared list of category labels.
         values: Vec<String>,
         validity: Option<Vec<u8>>,
     },
 
-    // --- Temporal Types ---
-    // Stored as physical primitives (i32/i64) to ensure SIMD-friendly scaling.
-    /// Date representing a calendar date (Year, Month, Day).
-    ///
-    /// Stored as an i32 representing the number of days since the UNIX Epoch (1970-01-01).
-    /// Matches Polars' `Date` and supports efficient calendar arithmetic.
+    /// A calendar date, stored as days since 1970-01-01.
     Date {
         data: Vec<i32>,
         validity: Option<Vec<u8>>,
     },
 
-    /// Datetime representing a specific point in time.
-    ///
-    /// Stored as an i64 representing elapsed time since the UNIX Epoch.
+    /// A point in time, stored as nanoseconds since 1970-01-01.
     Datetime {
         data: Vec<i64>,
         validity: Option<Vec<u8>>,
-        /// Optional IANA timezone string (e.g., "UTC", "Asia/Singapore").
-        /// Essential for correct label formatting on axes.
+        /// Optional timezone name used when formatting labels.
         timezone: Option<String>,
     },
 
-    /// Duration representing a time span or interval.
-    ///
-    /// Stored as an i64.
+    /// A length of time, stored as nanoseconds.
     Duration {
         data: Vec<i64>,
         validity: Option<Vec<u8>>,
     },
 
-    /// Time representing a specific time of day, independent of any date.
-    ///
-    /// Stored as an i64 representing the offset since midnight (00:00:00).
+    /// A time of day, stored as nanoseconds since midnight.
     Time {
         data: Vec<i64>,
         validity: Option<Vec<u8>>,
     },
 }
 
-/// Mapping raw types to semantic types allows the engine to automatically
-/// select the appropriate Scale (Linear, Temporal, or Discrete) and validation rules.
+/// What kind of value a column holds, used to choose a scale and its rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SemanticType {
-    /// Quantitative/Numeric data that supports arithmetic and interpolation (e.g., 1.2, 100).
-    /// Maps to: LinearScale, LogScale, SqrtScale.
+    /// Numbers that can be measured and interpolated.
     Continuous,
-
-    /// Categorical or Qualitative data used for grouping or indexing (e.g., "Apple", "Orange").
-    /// Maps to: DiscreteScale (Ordinal or Nominal).
+    /// Categories that label groups.
     Discrete,
-
-    /// Time-based data.
+    /// Dates, times and durations.
     Temporal,
 }
 
-/// Represents a dynamically-typed scalar value borrowed safely from a ColumnVector.
-/// This acts as the single unified interface for extracting row-level data.
+/// One cell's value, borrowed from the column it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AnyValue<'a> {
     Null,
@@ -179,8 +137,7 @@ pub enum AnyValue<'a> {
 }
 
 impl<'a> AnyValue<'a> {
-    /// Safely casts any numeric or temporal type to f64.
-    /// Handles NaN filtering and boolean mapping automatically.
+    /// Reads the cell as a number, or `None` for text and missing values.
     #[inline]
     pub const fn to_f64(&self) -> Option<f64> {
         match self {
@@ -214,7 +171,7 @@ impl<'a> AnyValue<'a> {
         }
     }
 
-    /// Formats the scalar value into an owned String for display/tooltips.
+    /// Formats the cell as text, or `None` for a missing value.
     pub fn to_string(&self) -> Option<String> {
         match self {
             AnyValue::Null => None,
@@ -248,7 +205,7 @@ impl<'a> AnyValue<'a> {
     }
 }
 
-/// The labels of one channel and the label index of each row.
+/// The labels of one channel and the label number of each row.
 pub(crate) struct CategoryCodes {
     pub(crate) labels: Vec<String>,
     pub(crate) codes: Vec<u32>,
@@ -285,7 +242,7 @@ where
         *code = id;
     }
 
-    if missing_last && codes.iter().any(|&code| code == u32::MAX) {
+    if missing_last && codes.contains(&u32::MAX) {
         let id = labels.len() as u32;
         labels.push(MISSING_CATEGORY.to_string());
         for code in &mut codes {
@@ -341,10 +298,7 @@ impl ColumnVector {
         }
     }
 
-    /// Creates a Categorical column from pre-encoded keys and a dictionary.
-    ///
-    /// This is the preferred method for bridges (like Polars) where data is
-    /// already physically separated into indices and values.
+    /// Builds a categorical column from row numbers and a shared label list.
     pub const fn from_categorical(
         keys: Vec<u32>,
         values: Vec<String>,
@@ -357,12 +311,8 @@ impl ColumnVector {
         }
     }
 
-    /// Creates a `Categorical` column from a sequence of strings.
-    ///
-    /// This method automatically handles:
-    /// 1. Dictionary encoding (deduplicating strings into the `values` vector).
-    /// 2. Null tracking (generating the `validity` bitmask if `None` is present).
-    /// 3. Physical mapping (assigning `u32` keys to each entry).
+    /// Builds a categorical column from optional text values, giving each
+    /// distinct label one number and recording missing rows.
     pub fn from_str_as_cat_opt<S, I>(iter: I) -> Self
     where
         S: AsRef<str>,
@@ -423,7 +373,7 @@ impl ColumnVector {
         }
     }
 
-    /// no null version: support &str / String / &String
+    /// Builds a categorical column from text values that are all present.
     pub fn from_str_as_cat<S, I>(iter: I) -> Self
     where
         S: AsRef<str>,
@@ -432,13 +382,9 @@ impl ColumnVector {
         Self::from_str_as_cat_opt(iter.into_iter().map(Some))
     }
 
-    /// Infers the [SemanticType] of the column based on its internal storage variant.
-    ///
-    /// This is a low-latency operation used to guide the selection of
-    /// visual encoding strategies (e.g., choosing a TemporalScale for Datetime).
+    /// Reports whether the column holds numbers, categories or times.
     pub const fn semantic_type(&self) -> SemanticType {
         match self {
-            // --- Continuous: Measurable numeric values ---
             ColumnVector::Float64 { .. }
             | ColumnVector::Float32 { .. }
             | ColumnVector::Int64 { .. }
@@ -448,12 +394,10 @@ impl ColumnVector {
             | ColumnVector::UInt64 { .. }
             | ColumnVector::UInt32 { .. } => SemanticType::Continuous,
 
-            // --- Discrete: Qualitative categories ---
             ColumnVector::String { .. }
             | ColumnVector::Categorical { .. }
             | ColumnVector::Boolean { .. } => SemanticType::Discrete,
 
-            // --- Temporal: Points or spans in time ---
             ColumnVector::Date { .. }
             | ColumnVector::Datetime { .. }
             | ColumnVector::Time { .. }
@@ -468,24 +412,19 @@ impl ColumnVector {
     /// allowing users to quickly identify the physical storage of a column.
     pub const fn dtype_name(&self) -> &'static str {
         match self {
-            // --- Floats ---
             ColumnVector::Float64 { .. } => "f64",
             ColumnVector::Float32 { .. } => "f32",
 
-            // --- Signed Integers ---
             ColumnVector::Int64 { .. } => "i64",
             ColumnVector::Int32 { .. } => "i32",
             ColumnVector::Int16 { .. } => "i16",
             ColumnVector::Int8 { .. } => "i8",
 
-            // --- Unsigned Integers ---
             ColumnVector::UInt64 { .. } => "u64",
             ColumnVector::UInt32 { .. } => "u32",
 
-            // --- Booleans ---
             ColumnVector::Boolean { .. } => "bool",
 
-            // --- Strings & Categorical ---
             ColumnVector::String { .. } => "str", // Polars uses "str" for String/Utf8
             ColumnVector::Categorical { .. } => "cat", // Consistent with Polars' Categorical shorthand
 
@@ -538,28 +477,16 @@ impl ColumnVector {
         self.len() == 0
     }
 
-    /// Checks if a specific row index is marked as valid in the optional bitmask.
-    ///
-    /// - If the mask is `None`, all rows are considered valid.
-    /// - If the mask exists, it performs a bitwise check: (byte >> bit_offset) & 1.
+    /// Says whether a row is present. A missing mask means every row is present.
     pub fn is_valid_in_mask(mask: &Option<Vec<u8>>, index: usize) -> bool {
         match mask {
-            // No mask means data is 100% complete.
             None => true,
-            Some(bits) => {
-                let byte_idx = index / 8;
-                let bit_idx = index % 8;
-
-                // Get the specific byte, then check the bit at bit_idx.
-                // We return false if the index is somehow out of bounds.
-                bits.get(byte_idx)
-                    .map(|&byte| (byte >> bit_idx) & 1 == 1)
-                    .unwrap_or(false)
-            }
+            Some(bits) => Self::mask_bit(bits, index),
         }
     }
 
-    /// Single source of truth for retrieving cell data.
+    /// Returns the cell at `row`, or a missing value when the row is out of
+    /// range or flagged as missing.
     pub fn get(&self, row: usize) -> AnyValue<'_> {
         if row >= self.len() || self.is_null(row) {
             return AnyValue::Null;
@@ -688,22 +615,22 @@ impl ColumnVector {
         }
     }
 
+    /// Reads one bit from a packed validity mask.
     #[inline]
     fn mask_bit(bits: &[u8], index: usize) -> bool {
         bits.get(index / 8)
             .is_some_and(|byte| (byte >> (index % 8)) & 1 == 1)
     }
 
-    /// Returns the category labels for a non-positional channel and each row's
-    /// index into that list.
-    ///
-    /// Missing values and literal `"NA"` share the reserved last label.
+    /// Lists the category labels for a non-positional channel and gives each
+    /// row its label number. Missing values and the text `"NA"` share the last
+    /// label.
     pub(crate) fn category_codes_with_missing(&self) -> CategoryCodes {
         self.category_codes(true)
     }
 
-    /// Returns the category labels of a positional channel and each row's
-    /// index into that list. Missing rows get `u32::MAX` and are left out.
+    /// Lists the category labels for a positional channel and gives each row
+    /// its label number. Missing rows get `u32::MAX` and are left out.
     pub(crate) fn category_codes_dropping_missing(&self) -> CategoryCodes {
         self.category_codes(false)
     }
@@ -793,32 +720,25 @@ impl ColumnVector {
         }
     }
 
-    /// Projects the entire column into a contiguous `f64` vector.
-    ///
-    /// Missing or non-numeric cells become `0.0`. Use [`Self::to_f64_options`]
-    /// when a missing value must stay different from a real zero.
+    /// Reads every cell as a number. Missing or non-numeric cells become `0.0`;
+    /// use [`Self::to_f64_options`] when they must stay different from zero.
     pub fn to_f64_vec(&self) -> Vec<f64> {
         let mut out = Vec::with_capacity(self.len());
         self.for_each_f64(|value| out.push(value.unwrap_or(0.0)));
         out
     }
 
-    /// Projects the column into `Option<f64>` values, keeping missing cells as
-    /// `None`.
+    /// Reads every cell as a number, keeping missing cells as `None`.
     pub fn to_f64_options(&self) -> Vec<Option<f64>> {
         let mut out = Vec::with_capacity(self.len());
         self.for_each_f64(|value| out.push(value));
         out
     }
 
-    /// Creates a new ColumnVector containing only the specified rows based on the provided indices.
-    ///
-    /// This is a fundamental operation for filtering, sorting, and shuffling.
-    /// It preserves the original variant type and re-indexes the validity
-    /// bitmask to ensure null-state consistency after row reordering.
+    /// Builds a new column from the chosen rows, keeping the same type and
+    /// each row's missing flag.
     pub fn take(&self, indices: &[usize]) -> Self {
         match self {
-            // --- Floating Point Types ---
             ColumnVector::Float64 { data, validity } => ColumnVector::Float64 {
                 data: indices.iter().map(|&i| data[i]).collect(),
                 validity: self.take_validity(validity, indices),
@@ -828,7 +748,6 @@ impl ColumnVector {
                 validity: self.take_validity(validity, indices),
             },
 
-            // --- Integer Types ---
             ColumnVector::Int64 { data, validity } => ColumnVector::Int64 {
                 data: indices.iter().map(|&i| data[i]).collect(),
                 validity: self.take_validity(validity, indices),
@@ -854,13 +773,11 @@ impl ColumnVector {
                 validity: self.take_validity(validity, indices),
             },
 
-            // --- Boolean Type ---
             ColumnVector::Boolean { data, validity } => ColumnVector::Boolean {
                 data: indices.iter().map(|&i| data[i]).collect(),
                 validity: self.take_validity(validity, indices),
             },
 
-            // --- Strings & Categorical Types ---
             ColumnVector::String { data, validity } => ColumnVector::String {
                 data: indices.iter().map(|&i| data[i].clone()).collect(),
                 validity: self.take_validity(validity, indices),
@@ -875,7 +792,6 @@ impl ColumnVector {
                 validity: self.take_validity(validity, indices),
             },
 
-            // --- Temporal Types ---
             ColumnVector::Date { data, validity } => ColumnVector::Date {
                 data: indices.iter().map(|&i| data[i]).collect(),
                 validity: self.take_validity(validity, indices),
@@ -900,57 +816,37 @@ impl ColumnVector {
         }
     }
 
-    /// Re-indexes the packed bitmask (validity map) based on the provided row indices.
-    ///
-    /// This function creates a new bitmask where each bit represents the validity
-    /// of the row at that position in the new index set. If the input validity
-    /// is None, it implies all rows are valid, and None is returned.
+    /// Builds the missing-value mask for a column that picks the given rows.
     fn take_validity(&self, validity: &Option<Vec<u8>>, indices: &[usize]) -> Option<Vec<u8>> {
-        // If the original column has no nulls (None), the new column won't either.
         validity.as_ref()?;
 
         let num_rows = indices.len();
-        // Allocate a zeroed bitmask. 0 means Null/Invalid by default.
         let mut new_mask = vec![0u8; num_rows.div_ceil(8)];
 
         for (new_idx, &old_idx) in indices.iter().enumerate() {
-            // Check if the original row was valid using the helper method.
             if Self::is_valid_in_mask(validity, old_idx) {
-                let byte_idx = new_idx / 8;
-                let bit_idx = new_idx % 8;
-                // Set the corresponding bit to 1 (Valid).
-                new_mask[byte_idx] |= 1 << bit_idx;
+                new_mask[new_idx / 8] |= 1 << (new_idx % 8);
             }
         }
 
         Some(new_mask)
     }
 
-    /// Returns true if the value at the given row is considered "null".
-    ///
-    /// This method is the "source of truth" for data presence. It checks:
-    /// 1. The validity bitmask (if present, a 0 bit indicates a Null value).
-    /// 2. Floating-point NaN (Not-a-Number) status, which is also treated as Null.
+    /// Says whether a row is missing. A float cell counts as missing when its
+    /// mask bit is clear or its value is NaN.
     pub fn is_null(&self, row: usize) -> bool {
         match self {
-            // Floating-point types require a dual check: the bitmask AND NaN status.
             ColumnVector::Float64 { data, validity } => {
                 !Self::is_valid_in_mask(validity, row) || data[row].is_nan()
             }
             ColumnVector::Float32 { data, validity } => {
                 !Self::is_valid_in_mask(validity, row) || data[row].is_nan()
             }
-
-            // For all other types (Integers, Strings, Categorical, Temporal),
-            // Null status is determined solely by the validity bitmask.
             _ => !Self::is_valid_in_mask(self.get_validity_mask(), row),
         }
     }
 
-    /// Provides a reference to the optional validity bitmask for this column.
-    ///
-    /// The bitmask uses a packed `u8` format where each bit represents the
-    /// validity of a row (1 for Valid, 0 for Null).
+    /// Returns the packed mask where one bit says whether a row is present.
     pub const fn get_validity_mask(&self) -> &Option<Vec<u8>> {
         match self {
             ColumnVector::Float64 { validity, .. } => validity,
@@ -986,83 +882,30 @@ impl ColumnVector {
         self.category_codes_dropping_missing().labels.len()
     }
 
-    /// Computes both minimum and maximum values in a single pass.
-    ///
-    /// Returns a tuple `(min, max)` as `f64`. This method respects the
-    /// validity bitmask and filters out floating-point NaNs for accurate ranges.
+    /// Returns the smallest and largest present values, or `(inf, -inf)` when
+    /// there are none. Non-numeric columns return `(0.0, 0.0)`.
     pub fn min_max(&self) -> (f64, f64) {
-        match self {
-            ColumnVector::Float64 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v)
-            }
-            ColumnVector::Float32 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Int64 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Int32 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Int16 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Int8 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::UInt64 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::UInt32 { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Date { data, validity } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Datetime { data, validity, .. } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Duration { data, validity, .. } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            ColumnVector::Time { data, validity, .. } => {
-                Self::scan_with_mask(data, validity, |&v| v as f64)
-            }
-            _ => (0.0, 0.0),
+        if self.semantic_type() == SemanticType::Discrete {
+            return (0.0, 0.0);
         }
-    }
-
-    /// Folds `(min, max)` over a masked numeric column, ignoring nulls and NaNs.
-    fn scan_with_mask<T, F>(data: &[T], validity: &Option<Vec<u8>>, convert: F) -> (f64, f64)
-    where
-        F: Fn(&T) -> f64,
-    {
         let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
-        for (i, item) in data.iter().enumerate() {
-            if Self::is_valid_in_mask(validity, i) {
-                let value = convert(item);
-                // NaNs must be skipped or they poison every comparison.
-                if !value.is_nan() {
-                    min = min.min(value);
-                    max = max.max(value);
-                }
+        self.for_each_f64(|value| {
+            if let Some(value) = value {
+                min = min.min(value);
+                max = max.max(value);
             }
-        }
+        });
         (min, max)
     }
 
-    /// Converts an Apache Arrow Array into a Charton ColumnVector.
-    ///
-    /// Arrow temporal values are normalized to nanoseconds (charton's internal
-    /// representation), so second/millisecond/microsecond units are scaled on
-    /// ingestion.
+    /// Builds a column from an Arrow array. Arrow time units are stored as
+    /// nanoseconds inside the column.
     #[cfg(feature = "arrow")]
     pub fn from_arrow(array: &dyn crate::arrow::array::Array) -> Result<Self, ChartonError> {
         use crate::arrow::array::*;
         use crate::arrow::datatypes::*;
 
         match array.data_type() {
-            // --- FLOATING POINT ---
             DataType::Float64 => {
                 let arr = array.as_primitive::<Float64Type>();
                 let (data, validity) = Self::extract_arrow_primitives(arr);
@@ -1074,7 +917,6 @@ impl ColumnVector {
                 Ok(ColumnVector::Float32 { data, validity })
             }
 
-            // --- INTEGERS ---
             DataType::Int64 => {
                 let arr = array.as_primitive::<Int64Type>();
                 let (data, validity) = Self::extract_arrow_primitives(arr);
@@ -1096,7 +938,6 @@ impl ColumnVector {
                 Ok(ColumnVector::UInt64 { data, validity })
             }
 
-            // --- STRINGS ---
             DataType::Utf8 | DataType::LargeUtf8 => {
                 let (data, validity) =
                     if let Some(arr) = array.as_any().downcast_ref::<StringArray>() {
@@ -1111,7 +952,6 @@ impl ColumnVector {
                 Ok(ColumnVector::String { data, validity })
             }
 
-            // --- TEMPORAL & DURATION ---
             DataType::Timestamp(unit, tz) => {
                 let (raw, validity) = match unit {
                     TimeUnit::Second => {
@@ -1263,19 +1103,15 @@ impl ColumnVector {
         )
     }
 
-    /// Creates a new ColumnVector containing a sub-range of the data.
-    ///
-    /// This follows Charton's columnar layout: slicing owned data for eager operations.
-    /// The validity bitmask (if present) is sliced and bit-shifted to maintain alignment.
+    /// Copies a range of rows into a new column. Range bounds are clamped to
+    /// the column length.
     pub fn slice(&self, offset: usize, len: usize) -> Self {
-        // Safety: Prevent out-of-bounds panics by saturating the range based on actual length.
         let total_len = self.len();
         let actual_offset = offset.min(total_len);
         let end = (actual_offset + len).min(total_len);
         let actual_len = end - actual_offset;
 
         match self {
-            // --- Boolean Variant ---
             ColumnVector::Boolean { data, validity } => ColumnVector::Boolean {
                 data: data[actual_offset..end].to_vec(),
                 validity: validity
@@ -1283,7 +1119,6 @@ impl ColumnVector {
                     .map(|v| self.slice_validity(v, actual_offset, actual_len)),
             },
 
-            // --- Integer Variants ---
             ColumnVector::Int8 { data, validity } => ColumnVector::Int8 {
                 data: data[actual_offset..end].to_vec(),
                 validity: validity
@@ -1321,7 +1156,6 @@ impl ColumnVector {
                     .map(|v| self.slice_validity(v, actual_offset, actual_len)),
             },
 
-            // --- Floating Point Variants ---
             ColumnVector::Float32 { data, validity } => ColumnVector::Float32 {
                 data: data[actual_offset..end].to_vec(),
                 validity: validity
@@ -1335,7 +1169,6 @@ impl ColumnVector {
                     .map(|v| self.slice_validity(v, actual_offset, actual_len)),
             },
 
-            // --- String & Categorical Variants ---
             ColumnVector::String { data, validity } => ColumnVector::String {
                 data: data[actual_offset..end].to_vec(),
                 validity: validity
@@ -1354,7 +1187,6 @@ impl ColumnVector {
                     .map(|v| self.slice_validity(v, actual_offset, actual_len)),
             },
 
-            // --- Temporal Variants ---
             ColumnVector::Date { data, validity } => ColumnVector::Date {
                 data: data[actual_offset..end].to_vec(),
                 validity: validity
@@ -1387,11 +1219,8 @@ impl ColumnVector {
         }
     }
 
-    /// Slices a validity bitmap [u8] by accounting for bit-level offsets.
-    ///
-    /// Since the 'offset' might not be a multiple of 8, we cannot simply slice the bytes.
-    /// This function performs bit-shifting to realign the bits so that the new bitmap
-    /// starts at bit 0 for the first row of the sliced data.
+    /// Copies the missing-value bits for a range of rows. The first kept row
+    /// becomes bit 0, and bits past the range are cleared.
     fn slice_validity(&self, v: &[u8], offset: usize, len: usize) -> Vec<u8> {
         if len == 0 {
             return Vec::new();
@@ -1399,44 +1228,25 @@ impl ColumnVector {
 
         let n_bytes = len.div_ceil(8);
         let mut new_v = Vec::with_capacity(n_bytes);
-
         let byte_offset = offset / 8;
         let bit_shift = offset % 8;
 
         if bit_shift == 0 {
-            // OPTIMIZATION: If the offset is byte-aligned, perform a direct slice copy.
-            // We use .min() and .resize() to safely handle cases where the source buffer
-            // is not padded to full bytes.
             let end_byte = (byte_offset + n_bytes).min(v.len());
             new_v.extend_from_slice(&v[byte_offset..end_byte]);
-
-            if new_v.len() < n_bytes {
-                new_v.resize(n_bytes, 0);
-            }
+            new_v.resize(n_bytes, 0);
         } else {
-            // RE-ALIGNMENT: Stitch adjacent bytes together using bitwise shifting.
-            // We assume LSB-first (Least Significant Bit) bit order, matching Arrow standards.
             for i in 0..n_bytes {
-                // SAFETY: Using .get().unwrap_or(0) prevents panics if the source bitmap
-                // is shorter than the requested slice range.
                 let current = v.get(byte_offset + i).copied().unwrap_or(0);
                 let next = v.get(byte_offset + i + 1).copied().unwrap_or(0);
-
-                // Construct the new byte by combining the high bits of the current byte
-                // with the low bits of the subsequent byte.
-                let combined = (current >> bit_shift) | (next << (8 - bit_shift));
-                new_v.push(combined);
+                new_v.push((current >> bit_shift) | (next << (8 - bit_shift)));
             }
         }
 
-        // HYGIENE: The last byte might contain "dirty" bits beyond the requested 'len'.
-        // We apply a bitmask to zero out bits exceeding the length to ensure consistent
-        // results in downstream operations like population counts or equality checks.
         if let Some(last) = new_v.last_mut() {
             let trailing_bits = len % 8;
             if trailing_bits != 0 {
-                let mask = (1u8 << trailing_bits) - 1;
-                *last &= mask;
+                *last &= (1u8 << trailing_bits) - 1;
             }
         }
 
@@ -1444,7 +1254,7 @@ impl ColumnVector {
     }
 }
 
-// --- Float Variants (Now with Validity Bitmask support) ---
+// Optional value vectors
 impl From<Vec<Option<f64>>> for ColumnVector {
     fn from(v: Vec<Option<f64>>) -> Self {
         let (data, validity) = collect_with_validity(v, f64::NAN);
@@ -1459,7 +1269,7 @@ impl From<Vec<Option<f32>>> for ColumnVector {
     }
 }
 
-// --- Integer Variants ---
+// Optional integer vectors
 impl From<Vec<Option<i64>>> for ColumnVector {
     fn from(v: Vec<Option<i64>>) -> Self {
         let (data, validity) = collect_with_validity(v, 0i64);
@@ -1502,7 +1312,7 @@ impl From<Vec<Option<u32>>> for ColumnVector {
     }
 }
 
-// --- Boolean Variant ---
+// Optional boolean vector
 impl From<Vec<Option<bool>>> for ColumnVector {
     fn from(v: Vec<Option<bool>>) -> Self {
         let (data, validity) = collect_with_validity(v, false);
@@ -1510,7 +1320,7 @@ impl From<Vec<Option<bool>>> for ColumnVector {
     }
 }
 
-// --- String Variants ---
+// Optional text vectors
 impl From<Vec<Option<String>>> for ColumnVector {
     fn from(v: Vec<Option<String>>) -> Self {
         let (data, validity) = collect_with_validity(v, String::new());
@@ -1528,7 +1338,7 @@ impl From<Vec<Option<&str>>> for ColumnVector {
     }
 }
 
-// --- Temporal Variant Implementations ---
+// Optional time values
 
 impl From<Vec<Option<Date>>> for ColumnVector {
     /// Maps Date objects to i32 days relative to Unix Epoch (1970-01-01).
@@ -1584,7 +1394,7 @@ impl From<Vec<Option<Duration>>> for ColumnVector {
     }
 }
 
-// --- Non-Option Vectors (100% Validity) ---
+// Present-only vectors
 
 impl From<Vec<f64>> for ColumnVector {
     fn from(data: Vec<f64>) -> Self {
@@ -1678,8 +1488,6 @@ impl From<Vec<String>> for ColumnVector {
 
 impl From<Vec<&str>> for ColumnVector {
     fn from(v: Vec<&str>) -> Self {
-        // Using String::from is the idiomatic way to transfer ownership of a slice.
-        // Rust's collect() is efficient here as it knows the size of the iterator.
         let data: Vec<String> = v.into_iter().map(String::from).collect();
 
         ColumnVector::String {
@@ -1689,11 +1497,10 @@ impl From<Vec<&str>> for ColumnVector {
     }
 }
 
-// --- Non-Nullable Temporal Variant Implementations ---
+// Present-only time values
 
 impl From<Vec<Date>> for ColumnVector {
-    /// Maps Date objects to i32 days relative to Unix Epoch (1970-01-01).
-    /// Standard epoch-day representation (Industrial standard).
+    /// Stores each date as the number of days since 1970-01-01.
     fn from(v: Vec<Date>) -> Self {
         let unix_epoch = Date::from_calendar_date(1970, time::Month::January, 1).unwrap();
         let data: Vec<i32> = v
@@ -1812,11 +1619,7 @@ where
     (data, validity_mask)
 }
 
-/// A convenience trait to improve the ergonomics of manual data construction.
-///
-/// This trait provides the `.into_column()` method for any type that can be
-/// converted into a `ColumnVector`. It makes batch ingestion (like using
-/// `to_dataset`) more readable by being explicit about the target type.
+/// Adds `.into_column()` for any value that can become a column.
 pub trait IntoColumn {
     fn into_column(self) -> ColumnVector;
 }
@@ -1831,11 +1634,9 @@ where
     }
 }
 
-/// Universal bridge for fixed-size arrays: [T; N] -> ColumnVector.
 impl<Item, const N: usize> From<[Item; N]> for ColumnVector
 where
     Vec<Item>: Into<ColumnVector>,
-    // The array is consumed, so its items do not need to be cloned.
 {
     fn from(arr: [Item; N]) -> Self {
         // Move the items out of the array without cloning.
@@ -1885,7 +1686,7 @@ pub trait FromColumnVector: Sized {
     fn try_from_col(col: &ColumnVector) -> Option<&[Self]>;
 }
 
-// --- Floating Point ---
+// Floating point
 
 impl FromColumnVector for f64 {
     fn try_from_col(col: &ColumnVector) -> Option<&[Self]> {
@@ -1907,7 +1708,7 @@ impl FromColumnVector for f32 {
     }
 }
 
-// --- Integers (The Specialized Trio) ---
+// Integers
 
 impl FromColumnVector for i64 {
     fn try_from_col(col: &ColumnVector) -> Option<&[Self]> {
@@ -1941,7 +1742,7 @@ impl FromColumnVector for u32 {
     }
 }
 
-// --- Remaining Fixed-size Integers ---
+// Smaller integers
 
 impl FromColumnVector for i16 {
     fn try_from_col(col: &ColumnVector) -> Option<&[Self]> {
@@ -1973,7 +1774,7 @@ impl FromColumnVector for u64 {
     }
 }
 
-// --- Boolean & String ---
+// Boolean and text
 
 impl FromColumnVector for bool {
     fn try_from_col(col: &ColumnVector) -> Option<&[Self]> {
@@ -2001,12 +1802,7 @@ mod category_code_tests {
 
     #[test]
     fn numeric_scan_keeps_missing_values_distinct() {
-        let column = ColumnVector::from(vec![
-            Some(1.5_f64),
-            None,
-            Some(f64::NAN),
-            Some(-2.0),
-        ]);
+        let column = ColumnVector::from(vec![Some(1.5_f64), None, Some(f64::NAN), Some(-2.0)]);
         assert_eq!(
             column.to_f64_options(),
             vec![Some(1.5), None, None, Some(-2.0)]
@@ -2016,13 +1812,7 @@ mod category_code_tests {
 
     #[test]
     fn category_codes_put_missing_and_na_last() {
-        let column = ColumnVector::from(vec![
-            Some("b"),
-            None,
-            Some("a"),
-            Some("NA"),
-            Some("b"),
-        ]);
+        let column = ColumnVector::from(vec![Some("b"), None, Some("a"), Some("NA"), Some("b")]);
         let map = column.category_codes_with_missing();
         assert_eq!(map.labels, vec!["b", "a", "NA"]);
         assert_eq!(map.codes, vec![0, 2, 1, 2, 0]);
@@ -2042,6 +1832,9 @@ mod category_code_tests {
         let map = column.category_codes_with_missing();
         assert_eq!(map.labels.len(), 3);
         assert_eq!(map.codes[0], map.codes[1]);
-        assert_eq!(map.labels.last().map(String::as_str), Some(MISSING_CATEGORY));
+        assert_eq!(
+            map.labels.last().map(String::as_str),
+            Some(MISSING_CATEGORY)
+        );
     }
 }

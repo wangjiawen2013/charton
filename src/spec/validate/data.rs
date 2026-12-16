@@ -521,10 +521,12 @@ pub(super) fn check_bar_fidelity(
         .collect();
     let column_map = column.category_codes_with_missing();
     let mut seen = std::collections::HashSet::new();
+    let mut key = Vec::with_capacity(panel_maps.len() + 1);
     for row in 0..data.height() {
-        let mut key: Vec<u32> = panel_maps.iter().map(|map| map.codes[row]).collect();
+        key.clear();
+        key.extend(panel_maps.iter().map(|map| map.codes[row]));
         key.push(column_map.codes[row]);
-        if !seen.insert(key) {
+        if seen.contains(key.as_slice()) {
             errors.push(
                 SpecError::new(
                     codes::DATA_SHAPE,
@@ -541,6 +543,7 @@ pub(super) fn check_bar_fidelity(
             );
             return;
         }
+        seen.insert(key.clone());
     }
 }
 

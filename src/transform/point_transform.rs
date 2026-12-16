@@ -7,18 +7,9 @@ use crate::scale::Scale;
 use std::collections::HashMap;
 
 impl<T: Mark> Chart<T> {
-    /// Transforms the point data to support categorical layouts such as Dodging and Beeswarm.
-    ///
-    /// ### Logic Overview:
-    /// 1. **Early Exit for Continuous Scales**: If the X-axis is a numerical or temporal scale
-    ///    (Linear, Log, Temporal), the raw coordinates are preserved to maintain mathematical precision.
-    /// 2. **Aesthetic Grouping**: If a `color` encoding is present (and differs from the X field),
-    ///    the points are assigned to discrete "slots" (lanes) within each X-category.
-    /// 3. **Layout Helper Injections**:
-    ///     * `sub_idx`: The zero-indexed slot position for the point's group.
-    ///     * `groups_count`: The total number of groups at that X-position (used for width normalization).
-    ///     * `swarm_local_idx`: A sequential counter for points sharing the same logic-space,
-    ///       serving as the processing order for Quadtree-based collision resolution.
+    /// Adds the lane columns a categorical point layout needs: each point's
+    /// group number, the number of groups in its category, and a running count
+    /// of nearby points. Continuous x axes need none of these.
     pub(crate) fn transform_point_data(mut self) -> Result<Self, ChartonError> {
         let x_enc = self.encoding.x.as_ref().ok_or_else(|| {
             ChartonError::Encoding("X encoding is required for transformation".into())
@@ -26,25 +17,21 @@ impl<T: Mark> Chart<T> {
 
         let x_field = &x_enc.field;
 
-        // Transformation logic requires resolved scales to distinguish between Discrete and Continuous axes.
         let x_scale_type = x_enc.scale_type.as_ref().ok_or_else(|| {
             ChartonError::Internal(
                 "Scale type must be resolved prior to data transformation".into(),
             )
         })?;
 
-        // Early Exit: Continuous axes do not support dodging as they rely on exact coordinate mapping.
         if matches!(x_scale_type, Scale::Linear | Scale::Log | Scale::Temporal) {
             return Ok(self);
         }
 
-        // Grouping/Dodging is typically triggered by a secondary aesthetic (usually Color).
         let color_field = match &self.encoding.color {
             Some(c) => &c.field,
-            None => return Ok(self), // No grouping aesthetic; use default single-column layout.
+            None => return Ok(self),
         };
 
-        // If the color field is identical to the X field, it's a 1-to-1 mapping (no dodging needed).
         if color_field == x_field {
             return Ok(self);
         }
@@ -52,9 +39,6 @@ impl<T: Mark> Chart<T> {
         let x_col = self.data.column(x_field)?;
         let color_col = self.data.column(color_field)?;
 
-        // Determine unique groups to establish deterministic slot ordering.
-        // Colour is non-positional: a missing value becomes the reserved "NA"
-        // lane so it is not lumped into the first group or dropped.
         let x_categories = x_col.category_codes_dropping_missing();
         let color_categories = color_col.category_codes_with_missing();
         let missing_x_code = x_categories
@@ -66,12 +50,10 @@ impl<T: Mark> Chart<T> {
         let row_count = self.data.height();
         let total_groups = color_categories.labels.len() as f64;
 
-        // Pre-allocate vectors for columnar injection.
         let mut final_sub_idx = Vec::with_capacity(row_count);
         let mut final_groups_count = Vec::with_capacity(row_count);
         let mut final_swarm_idx = Vec::with_capacity(row_count);
 
-        // Counter to track point density within a specific (Category, Color) intersection.
         let mut group_counters: HashMap<(u32, u32), usize> = HashMap::new();
 
         for i in 0..row_count {
@@ -81,20 +63,15 @@ impl<T: Mark> Chart<T> {
             };
             let c_idx = color_categories.codes[i];
 
-            // A. sub_idx: Maps the point to its specific dodge-lane.
             final_sub_idx.push(c_idx as f64);
 
-            // B. groups_count: Defines the divisor for calculating lane widths in the renderer.
             final_groups_count.push(total_groups);
 
-            // C. swarm_local_idx: Provides the sequence ID for Force-Directed Beeswarm layouts.
             let b_idx = group_counters.entry((x_code, c_idx)).or_insert(0);
             final_swarm_idx.push(*b_idx as f64);
             *b_idx += 1;
         }
 
-        // Updated to use ColumnVector::Float64 with validity: None.
-        // Helper metadata is always valid (non-null) for all points.
         self.data.add_column(
             format!("{}_sub_idx", TEMP_SUFFIX),
             ColumnVector::Float64 {

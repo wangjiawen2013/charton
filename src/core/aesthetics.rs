@@ -1,13 +1,11 @@
 use crate::scale::ScaleTrait;
 use std::sync::Arc;
 
-/// Represents a complete mapping pipeline from a data field to a visual property.
-/// This is the "Source of Truth" for how a specific aesthetic (like color)
-/// behaves across all layers of a chart.
+/// One visual property's mapping: which data field it reads and how values turn
+/// into colours, shapes or sizes.
 #[derive(Debug, Clone)]
 pub struct AestheticMapping {
-    /// The name of the data field being mapped (e.g., "mpg", "gear").
-    /// This is crucial for merging different aesthetics into a single legend block.
+    /// The data field this mapping reads.
     pub field: String,
 
     /// Title of the legend built from this mapping. When `None`, the field name
@@ -15,31 +13,23 @@ pub struct AestheticMapping {
     /// the data column that the marks read.
     pub title: Option<String>,
 
-    /// The mathematical implementation that normalizes data to [0, 1].
+    /// Turns a data value into a number from 0 to 1.
     pub scale_impl: Arc<dyn ScaleTrait>,
 }
 
-/// GlobalAesthetics maintains the unified visual language of the chart.
-///
-/// Following the Grammar of Graphics, it ensures that if multiple layers
-/// map to the same aesthetic (e.g., Color), they share the same scale and
-/// range, preventing visual inconsistency.
+/// The colour, shape and size mappings shared by every layer so the same data
+/// value looks the same across the chart.
 pub struct GlobalAesthetics {
-    /// Mapping for the color channel.
+    /// Colour mapping.
     pub color: Option<AestheticMapping>,
-
-    /// Mapping for the shape channel (typically discrete).
+    /// Shape mapping.
     pub shape: Option<AestheticMapping>,
-
-    /// Mapping for the size channel (typically binned for legends).
+    /// Size mapping.
     pub size: Option<AestheticMapping>,
 }
 
 impl GlobalAesthetics {
-    /// Constructs a new `GlobalAesthetics` with fully resolved mappings.
-    ///
-    /// This is typically invoked after the "Scale Training" phase, where
-    /// data domains from all layers have been aggregated.
+    /// Builds the shared mappings after the scales are resolved.
     pub const fn new(
         color: Option<AestheticMapping>,
         shape: Option<AestheticMapping>,

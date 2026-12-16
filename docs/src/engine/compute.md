@@ -60,7 +60,7 @@ quantile box geometry — they differ only in `q`.
 ## 4. Range and cardinality
 
 ```rust
-let (lo, hi) = ds.column("value")?.min_max();   // (NaN, NaN) when empty
+let (lo, hi) = ds.column("value")?.min_max();   // (inf, -inf) when empty
 let n_categories = ds.column("species")?.n_unique();
 ```
 

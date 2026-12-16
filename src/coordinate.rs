@@ -98,25 +98,13 @@ pub trait CoordinateTrait: Send + Sync {
         y_explicit: Option<&[ExplicitTick]>,
     ) -> Result<(), ChartonError>;
 
-    /// Transforms normalized data values into absolute pixel coordinates.
-    ///
-    /// # Arguments
-    /// * `x_norm` - A value from 0.0 to 1.0 (usually from x_scale.normalize).
-    /// * `y_norm` - A value from 0.0 to 1.0 (usually from y_scale.normalize).
-    /// * `panel` - The physical rectangular area available for drawing.
-    ///
-    /// # Returns
-    /// A tuple of (x_pixel, y_pixel).
+    /// Turns a point in unit coordinates (0..1 on both axes) into a pixel
+    /// position inside `panel`.
     fn transform(&self, x_norm: f64, y_norm: f64, panel: &Rect) -> (f64, f64);
 
-    /// Transforms a sequence of normalized points into pixel coordinates.
-    ///
-    /// The default implementation performs a simple point-by-point linear mapping.
-    /// Non-linear coordinate systems (like Polar) should override this method
-    /// to perform **adaptive interpolation**, ensuring that logical straight lines
-    /// (e.g., the top edge of a bar) appear correctly curved in the final output.
-    ///
-    /// This is the primary interface for Renderers to generate geometry.
+    /// Turns a sequence of unit points into pixel points inside `panel`. The
+    /// default maps each point directly. Curved systems such as polar override
+    /// this to add points along a bend.
     fn transform_path(
         &self,
         points: &[(f64, f64)],
@@ -124,8 +112,6 @@ pub trait CoordinateTrait: Send + Sync {
         panel: &Rect,
     ) -> Vec<(f64, f64)> {
         let _ = is_closed;
-        // Default behavior: Simple point-to-point mapping without interpolation.
-        // This is efficient for Cartesian systems where straight lines remain straight.
         points
             .iter()
             .map(|(x, y)| self.transform(*x, *y, panel))

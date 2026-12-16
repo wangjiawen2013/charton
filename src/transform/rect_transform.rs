@@ -7,14 +7,9 @@ use crate::transform::bin_transform::BinEdges;
 use std::collections::{HashMap, HashSet};
 
 impl<T: Mark> Chart<T> {
-    /// Handles grouping, binning, and aggregation for Rect/Heatmap marks.
-    ///
-    /// Key Behaviors:
-    /// 1. **Sparse Data**: Does NOT fill missing (X, Y) combinations with 0.
-    ///    Only coordinates present in the source data are generated.
-    /// 2. **Stable Order**: Uses the dataset's internal discovery logic to ensure
-    ///    categorical axes respect the data's natural order.
-    /// 3. **Type Safety**: Binned continuous data is cast back to Float64 for proper scaling.
+    /// Bins or groups the rows into cells and aggregates each cell's colour
+    /// value. Only cells that appear in the data are produced, in the order
+    /// they first appear.
     pub(crate) fn transform_rect_data(mut self) -> Result<Self, ChartonError> {
         let x_enc = self
             .encoding
@@ -36,7 +31,6 @@ impl<T: Mark> Chart<T> {
         let y_col = self.data.column(&y_enc.field)?;
         let color_col = self.data.column(&color_enc.field)?;
 
-        // Determine if axes are discrete to decide between Categorical grouping or Binning
         let x_is_discrete = matches!(x_enc.scale_type.as_ref().unwrap(), Scale::Discrete);
         let y_is_discrete = matches!(y_enc.scale_type.as_ref().unwrap(), Scale::Discrete);
 

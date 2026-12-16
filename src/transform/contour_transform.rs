@@ -126,7 +126,6 @@ impl<T: Mark> Chart<T> {
             params.level_as.as_str(),
         ])?;
 
-        // --- Step 1: pull the samples out of the source columns ---
         let row_count = self.data.height();
         let x_col = self.data.column(&params.x)?;
         let y_col = self.data.column(&params.y)?;
@@ -146,7 +145,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- Step 2: recover the regular grid (unique, ascending x and y) ---
         let mut xs: Vec<f64> = samples.iter().map(|s| s.0).collect();
         let mut ys: Vec<f64> = samples.iter().map(|s| s.1).collect();
         xs.sort_by(f64::total_cmp);
@@ -180,7 +178,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- Step 3: resolve the levels ---
         let (min, max) = grid
             .iter()
             .filter(|v| v.is_finite())
@@ -203,7 +200,6 @@ impl<T: Mark> Chart<T> {
             }
         };
 
-        // --- Step 4: extract and flatten the polylines ---
         let lines = contours(&xs, &ys, &grid, &levels);
 
         let mut out_x = Vec::new();
@@ -221,7 +217,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- Step 5: assemble the new dataset ---
         let mut new_data = Dataset::new();
         new_data.add_column(
             &params.as_[0],

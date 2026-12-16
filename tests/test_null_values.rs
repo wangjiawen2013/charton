@@ -50,7 +50,11 @@ fn missing_positions_are_dropped() -> Result<(), Box<dyn Error>> {
         .save("./target/test-output/null_position_bar.svg")?;
     let bar = std::fs::read_to_string("./target/test-output/null_position_bar.svg")?;
     assert!(!bar.contains(">NA<"), "bar invented an NA tick");
-    assert_eq!(bar.matches(" Z\"").count(), 2, "bar drew an NA bar");
+    assert_eq!(
+        common::plot_body(&bar).matches("data-value=").count(),
+        2,
+        "bar drew an NA bar"
+    );
 
     Ok(())
 }

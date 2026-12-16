@@ -15,7 +15,6 @@ impl<T: Mark> Chart<T> {
     pub(crate) fn transform_contour_data(mut self) -> Result<Self, ChartonError> {
         let missing = || ChartonError::Mark("contour mark configuration is missing".to_string());
 
-        // --- Step 1: Resolve the input columns exactly once -----------------
         let resolved = self
             .mark
             .as_ref()
@@ -55,7 +54,6 @@ impl<T: Mark> Chart<T> {
             c.inputs_resolved = true;
         }
 
-        // --- Step 2: Read back the resolved parameters ----------------------
         let (x, y, z, levels) = {
             let c = self
                 .mark
@@ -70,7 +68,6 @@ impl<T: Mark> Chart<T> {
             )
         };
 
-        // --- Step 3: The statistic (public, reused) -------------------------
         // Use the transform's default output names (`x`, `y`, `path_group`,
         // `level`).
         let contour = match &levels {
@@ -82,7 +79,6 @@ impl<T: Mark> Chart<T> {
         };
         self = self.transform_contour(contour)?;
 
-        // --- Step 4: Point the encoding at the generated columns ------------
         // The display labels keep the original grid column names on the axes.
         self.encoding.x = Some(crate::encode::x::x("x").with_label(x));
         self.encoding.y = Some(crate::encode::y::y("y").with_label(y));

@@ -4,21 +4,12 @@
 /// in a chart. It is primarily used by `Text` marks to display labels,
 /// annotations, or categorical information directly on the visualization.
 ///
-/// ### Architecture Note:
-/// Unlike positional or visual encodings, `Text` is often a direct mapping
-/// of data values to strings. However, it still holds a `resolved_scale` to
-/// allow for potential future features like data formatting (e.g., date
-/// formatting or number rounding) before the text is rendered.
 #[derive(Clone, Debug)]
 pub struct Text {
-    // --- User Configuration (Intent/Inputs) ---
+    // What the caller sets.
     /// The name of the data column to be used for text content.
     pub(crate) field: String,
-    // --- System Resolution (Result/Outputs) ---
-
-    // Stores the resolved scale instance. Using RwLock to support
-    // back-filling updates across multiple render calls.
-    //pub(crate) resolved_scale: RwLock<Option<Arc<dyn ScaleTrait>>>,
+    // Filled in after the scale is known.
 }
 
 impl Text {
@@ -26,13 +17,11 @@ impl Text {
     pub fn new(field: &str) -> Self {
         Self {
             field: field.to_string(),
-            //resolved_scale: RwLock::new(None),
         }
     }
 }
 
-/// Convenience builder function to create a new Text encoding.
-///
+/// Starts a text encoding for `field`.
 pub fn text(field: &str) -> Text {
     Text::new(field)
 }

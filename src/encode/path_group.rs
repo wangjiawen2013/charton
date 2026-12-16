@@ -1,4 +1,4 @@
-use crate::scale::{Expansion, ResolvedScale, Scale, ScaleDomain};
+use crate::scale::{Expansion, Scale, ScaleDomain};
 
 /// Represents a polygon path-grouping encoding for geographic/geometric marks.
 ///
@@ -47,11 +47,7 @@ pub struct PathGroup {
 
     /// Rules for adding padding/buffer to the scale domain.
     pub(crate) expansion: Option<Expansion>,
-
-    // --- System Resolution (Result/Outputs) ---
-    /// Stores the resolved scale instance.
-    #[allow(dead_code)]
-    pub(crate) resolved_scale: ResolvedScale,
+    // Filled in after the scale is known.
 }
 
 impl PathGroup {
@@ -63,7 +59,6 @@ impl PathGroup {
             scale_type: None,
             domain: None,
             expansion: None,
-            resolved_scale: ResolvedScale::none(),
         }
     }
 
@@ -101,10 +96,7 @@ impl PathGroup {
     }
 }
 
-/// Convenience builder function to create a new PathGroup encoding.
-///
-/// # Arguments
-/// * `field` - The column name identifying polygon membership.
+/// Starts a grouping encoding for `field`, the column that names each polygon.
 pub fn path_group(field: &str) -> PathGroup {
     PathGroup::new(field)
 }

@@ -12,11 +12,7 @@ use self::{
 };
 use crate::scale::{Expansion, Scale};
 
-/// Represents the various visual aesthetics that can be mapped to data.
-///
-/// By using an enum, we can write generic logic in the rendering engine
-/// to process all channels in a loop rather than writing custom code for
-/// each axis or legend.
+/// The channels a data field can be mapped to.
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
 pub enum Channel {
     X,
@@ -28,23 +24,13 @@ pub enum Channel {
     PathGroup,
 }
 
-/// Unified application interface for encoding specifications.
-///
-/// This trait allows different encoding types (like X, Color, or Size) to be
-/// added to the global `Encoding` container.
+/// Adds one channel to an [`Encoding`].
 pub trait IntoEncoding {
     /// Consumes the specification and applies it to the provided `Encoding` container.
     fn apply(self, enc: &mut Encoding);
 }
 
-/// Global encoding container.
-///
-/// The `Encoding` struct serves as a central repository for all visual encoding
-/// specifications in a chart. It holds the "Intent" (user configuration) for
-/// how data fields map to visual properties.
-///
-/// By using the `Channel` enum, this container can be accessed dynamically
-/// by the rendering engine during the "Resolution" phase.
+/// All channel settings for one chart.
 #[derive(Default, Clone)]
 pub struct Encoding {
     pub(crate) x: Option<X>,
@@ -62,10 +48,7 @@ impl Encoding {
         Default::default()
     }
 
-    /// Checks if any visual channels have been mapped to data fields.
-    ///
-    /// This is used by the Chart state machine to determine if validation
-    /// and data transformation should be triggered during a mark transition.
+    /// Says whether any channel has been set.
     pub const fn is_empty(&self) -> bool {
         self.x.is_none()
             && self.y.is_none()
@@ -77,10 +60,7 @@ impl Encoding {
             && self.path_group.is_none()
     }
 
-    /// Returns the data field name associated with a specific visual channel.
-    ///
-    /// This is used by the `LayeredChart` to discover which columns in the
-    /// dataframe need to be processed for scale training.
+    /// Returns the data field set for one channel.
     pub fn get_field_by_channel(&self, channel: Channel) -> Option<&str> {
         match channel {
             Channel::X => self.x.as_ref().map(|v| v.field.as_str()),
@@ -93,9 +73,7 @@ impl Encoding {
         }
     }
 
-    /// Returns the display label associated with a channel, if one was set.
-    ///
-    /// A label lets an axis or legend show a name other than the field name.
+    /// Returns the display name set for one channel, if any.
     pub fn get_label_by_channel(&self, channel: Channel) -> Option<&str> {
         match channel {
             Channel::X => self.x.as_ref().and_then(|v| v.label.as_deref()),

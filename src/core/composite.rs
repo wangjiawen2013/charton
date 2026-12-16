@@ -93,26 +93,22 @@ pub(crate) struct LegendMaterial {
     pub(crate) theme: Theme,
 }
 
-/// `LayeredChart` is the central orchestrator of the visualization.
-///
-/// It follows the "Specification" pattern:
-/// 1. It holds the structural intent (layers, coordinates, data labels).
-/// 2. It stores "Overrides" (User-defined domains or layout tweaks) that
-///    take precedence over the [Theme] defaults.
+/// A finished chart: one or more layers, the page settings, and any choices the
+/// caller made to override the defaults.
 #[derive(Clone)]
 pub struct LayeredChart {
-    // --- Physical Canvas Dimensions ---
+    // Page size.
     /// The target width of the rendered output in pixels.
     pub(crate) width: u32,
     /// The target height of the rendered output in pixels.
     pub(crate) height: u32,
 
-    // --- Aesthetic Context ---
+    // Look and spacing.
     /// The active visual theme. Used as the source for all visual constants
     /// and default layout ratios unless overridden below.
     pub(crate) theme: Theme,
 
-    // --- Content ---
+    // Title, description, layers and coordinate system.
     /// The text content of the chart title. Styled by `theme.title_size/color`.
     pub(crate) title: Option<String>,
     /// A longer description of the chart, exported as the SVG `<desc>` (the
@@ -128,7 +124,7 @@ pub struct LayeredChart {
     /// If `None`, `theme.show_grid_lines` takes precedence.
     pub(crate) show_grid: Option<bool>,
 
-    // --- Layout Overrides (The "Override" Pattern) ---
+    // Caller overrides for margins.
     /// Manual override for chart margins [top, right, bottom, left].
     /// If `None`, `theme.default_margins` will be used during layout resolution.
     pub(crate) top_margin: Option<f64>,
@@ -136,8 +132,7 @@ pub struct LayeredChart {
     pub(crate) bottom_margin: Option<f64>,
     pub(crate) left_margin: Option<f64>,
 
-    // --- Axis & Scale Overrides (The "Brain") ---
-    // These fields define how data is mapped and labeled, overriding automatic inference.
+    // Caller overrides for axes and scales.
     /// User-defined range for the X-axis.
     pub(crate) x_domain: Option<ScaleDomain>,
     /// Explicit title for the X-axis (e.g., "Time", "GDP").
@@ -170,7 +165,7 @@ pub struct LayeredChart {
     pub(crate) size_label: Option<String>,
     pub(crate) size_expand: Option<Expansion>,
 
-    // --- Label Formatting Overrides ---
+    // Caller overrides for label formatting.
     /// Formatter for the X-axis tick labels.
     pub(crate) x_format: Option<LabelFormat>,
     /// Formatter for the Y-axis tick labels.
@@ -178,12 +173,11 @@ pub struct LayeredChart {
     /// Formatter applied to every legend entry and colour-bar label.
     pub(crate) legend_format: Option<LabelFormat>,
 
-    // --- Structural Modifiers ---
+    // Page-level changes.
     /// Whether to swap the X and Y axes (common for horizontal bar charts).
     pub(crate) flipped: bool,
 
-    // --- View-Level Overrides (how this view participates in a composition) ---
-    //
+    // Placement and axis choices when this chart is one cell of a composition.
     // These describe the *view*, not the data: which axis furniture it draws and
     // how much room it wants when it is placed next to other views. They live
     // here (and not on a `Mark`) because a mark shapes data while these shape a
@@ -205,8 +199,7 @@ pub struct LayeredChart {
     /// differs.
     pub(crate) panel_override: Option<Rect>,
 
-    // --- Polar Context Overrides ---
-    // These override the defaults in `theme.polar_xxx` for specific chart needs.
+    // Polar overrides for this chart.
     pub(crate) polar_start_angle: Option<f64>,
     pub(crate) polar_end_angle: Option<f64>,
     pub(crate) polar_inner_radius: Option<f64>,
@@ -292,17 +285,9 @@ impl LayeredChart {
         }
     }
 
-    /// Resolves the unified visual specification for a given channel across all layers.
-    ///
-    /// This method performs the critical "Scale Arbitration" process. It ensures that
-    /// multiple layers can coexist on the same coordinate axis or aesthetic mapping.
-    ///
-    /// # The Resolution Pipeline:
-    /// 1. **Discovery**: Iterates through all layers to find the common field and scale type.
-    /// 2. **Constraint Check**: Validates that all layers agree on the mathematical interpretation (Scale).
-    /// 3. **Consolidation**: Merges domains (min/max or unique labels) and expands requirements.
-    /// 4. **Override**: Applies explicit user settings (highest priority).
-    /// 5. **Finalization**: Applies smart defaults for edge cases (e.g., zero-range data).
+    /// Works out one shared scale for a channel from all layers and the
+    /// caller's overrides. Layers must agree on the scale type; their data
+    /// ranges and spacing requests are combined, and an explicit override wins.
     pub fn resolve_scale_spec(
         &self,
         channel: Channel,
@@ -343,7 +328,6 @@ impl LayeredChart {
         // Any layer asking for a reversed axis reverses the shared one.
         let mut reverse = false;
 
-        // --- Step 1: Scan Layers ---
         for (i, layer) in layers.iter().enumerate() {
             let (field, current_type) = match (layer.get_field(channel), layer.get_scale(channel)) {
                 (Some(f), Some(t)) => (f, t),
@@ -411,7 +395,6 @@ impl LayeredChart {
             reverse |= layer.get_reverse(channel);
         }
 
-        // --- Step 2: Retrieve User Overrides ---
         // Per-channel overrides, as (domain, expansion). Titles are applied by
         // the caller: axis titles come from `x_label`/`y_label`, and legend
         // titles from the aesthetic mapping.
@@ -423,8 +406,6 @@ impl LayeredChart {
             Channel::Size => (self.size_domain.clone(), self.size_expand),
             Channel::Text | Channel::PathGroup => (None, None),
         };
-
-        // --- Step 3: Final Reconciliation ---
 
         // A. Resolve Scale Type
         let scale_type = match (&inferred_type, &manual_domain) {
@@ -575,33 +556,14 @@ impl LayeredChart {
         }
     }
 
-    /// Extracts unique facet values from all layers for the configured facet specification.
-    ///
-    /// This method follows the same "Discovery" pattern as `resolve_scale_spec`:
-    /// 1. Iterate through all layers to find the facet field
-    /// 2. Merges unique values from all layers while preserving first-appearance order
-    /// 3. Returns the values organized by field (Wrap: 1 field, Grid: 2 fields)
-    ///
-    /// # Arguments
-    /// * `facet` - The user-configured facet specification
-    ///
-    /// # Returns
-    /// * `Vec<Vec<String>>` - Unique values for each facet field
-    ///   - Wrap: `vec![field_values]`
-    ///   - Grid: `vec![row_values, col_values]`
-    ///
-    /// # Errors
-    /// Returns `ChartonError::Data` if:
-    /// - The facet field is not found in any layer
-    /// - The facet field has no valid values.
+    /// Returns the distinct values of each facet field across all layers, in
+    /// the order they first appear. Fails when a field is missing everywhere or
+    /// has no values.
     pub(crate) fn resolve_facet_factors(
         &self,
         facet: &FacetSpec,
     ) -> Result<Vec<Vec<String>>, ChartonError> {
-        // 1. Extract field names from the facet specification
         let fields = facet.field_names();
-
-        // 2. For each field, collect unique values from all layers
         let mut all_factors: Vec<Vec<String>> = Vec::with_capacity(fields.len());
 
         for &field in &fields {
@@ -609,16 +571,13 @@ impl LayeredChart {
             let mut seen = std::collections::HashSet::new();
             let mut field_found = false;
 
-            // 3. Iterate through all layers to find this field
             for layer in &self.layers {
                 let dataset = layer.get_dataset();
 
-                // Check if this layer contains the facet field
                 if let Ok(column) = dataset.column(field) {
                     field_found = true;
                     let unique_vals = column.unique_values();
 
-                    // Merge unique values while preserving first-appearance order
                     for val in unique_vals {
                         if seen.insert(val.clone()) {
                             values.push(val);
@@ -627,7 +586,6 @@ impl LayeredChart {
                 }
             }
 
-            // 4. Validate that the field was found in at least one layer
             if !field_found {
                 return Err(ChartonError::Data(format!(
                     "Facet field '{}' not found in any layer",
@@ -635,7 +593,6 @@ impl LayeredChart {
                 )));
             }
 
-            // 5. Validate that the field has at least one valid value
             if values.is_empty() {
                 return Err(ChartonError::Data(format!(
                     "Facet field '{}' has no valid (non-null) values",
@@ -649,60 +606,26 @@ impl LayeredChart {
         Ok(all_factors)
     }
 
-    /// Computes the facet panels for the chart.
-    ///
-    /// This method orchestrates the complete faceting pipeline:
-    /// 1. Resolves facet factors (unique values) from all layers
-    /// 2. Converts the FacetSpec into a concrete Facet implementation
-    /// 3. Computes the physical panel layout
-    ///
-    /// # Arguments
-    /// * `container` - The total area available for all facets
-    /// * `metrics` - The measured axis extents the grid turns into tracks
-    ///
-    /// # Returns
-    /// * `Some(Vec<FacetPanel>)` if faceting is configured
-    /// * `None` if no facet is configured
+    /// Places every facet panel inside `container`, or returns `None` when the
+    /// chart is not faceted. `metrics` supplies the axis sizes the grid needs.
     pub(crate) fn compute_facet_panels(
         &self,
         container: &Rect,
         metrics: &FacetMetrics,
     ) -> Result<Option<Vec<FacetPanel>>, ChartonError> {
-        // 1. Check if faceting is configured
         let facet_spec = match &self.facet {
             Some(spec) => spec,
             None => return Ok(None),
         };
-
-        // 2. Resolve unique facet values from all layers
         let factors = self.resolve_facet_factors(facet_spec)?;
-
-        // 3. Convert spec to concrete implementation
         let facet_impl = facet_spec.clone().into_facet();
-
-        // 4. Compute the physical panels
         let panels = facet_impl.compute_panels(&factors, container, metrics, &self.theme);
 
         Ok(Some(panels))
     }
 
-    /// Add a layer to the chart
-    ///
-    /// Adds a new chart layer to create a multi-layered visualization. Each layer can represent
-    /// a different data series or chart type, allowing for complex composite visualizations like
-    /// line charts overlaid on bar charts.
-    ///
-    /// Layers are rendered in the order they are added, with the first layer at the bottom
-    /// and subsequent layers stacked on top.
-    ///
-    /// # Arguments
-    ///
-    /// * `layer` - A Chart instance representing the layer to be added
-    ///
-    /// # Returns
-    ///
-    /// Returns the LayeredChart instance for method chaining
-    ///
+    /// Adds a layer on top of the existing ones. Layers draw in the order they
+    /// are added. Empty layers are ignored.
     /// # Example
     ///
     /// ```rust,ignore
@@ -847,13 +770,11 @@ impl LayeredChart {
 
         let guide_specs = crate::core::guide::GuideManager::collect_guides(&aesthetics);
 
-        //
         // Three quantities depend on one another:
         //   * the plot panel is whatever is left after the title, the legend and
         //     the axes have taken their share,
         //   * the axes depend on the panel (their labels are measured against it),
         //   * the legend depends on the panel (it wraps to match the panel's length).
-        //
         // The cycle is broken by measuring a few times in a row: every pass
         // uses the reservations left by the previous one, and the loop stops as
         // soon as the reservations and the axis depths stop changing. Usually
@@ -887,7 +808,6 @@ impl LayeredChart {
             && self.layers.iter().any(|l| l.requires_axes())
             && (wants_x_axis || wants_y_axis);
         // Who owns the axis space?
-        //
         // A single chart owns it on the outer border: the panel is shrunk from
         // the left/bottom and the axes live in the gap. A faceted chart cannot do
         // that, because its axes live *inside* the grid, on specific columns and
@@ -911,7 +831,6 @@ impl LayeredChart {
             // The panel as it stands with the bands measured so far. The axes
             // and the legend are measured against this rectangle, because
             // reserving space for them is exactly what the measuring is about.
-            //
             // A composition may have pinned the panel already (`bounds: flush`):
             // the cell then keeps the data rectangle its neighbours share and
             // only the bands around it are solved. The measurement below uses
@@ -985,13 +904,11 @@ impl LayeredChart {
             }
         }
 
-        //
         // The band sizes have settled, so now they are turned into rectangles.
         // The panel is whatever the bands leave in the middle. For a faceted
         // chart the axes are not bands at all: the panel spans the whole grid
         // and the facet layout carves the axis tracks out of it, so the measured
         // extents are forwarded as `FacetMetrics` instead.
-        //
         // A pinned panel skips the first half of that (the panel is given) and
         // keeps the second (the bands stack outwards from it), so a cell can land
         // on a shared data rectangle without giving up its own axis furniture.
@@ -1095,7 +1012,7 @@ impl LayeredChart {
 
     /// Renders the entire layered chart to the provided backend.
     ///
-    /// This implementation uses a unified rendering pipeline where:
+    /// Draws the chart into `backend`. The steps are:
     /// - Non-faceted charts are treated as a single-panel facet
     /// - Faceted charts render multiple panels with the same core logic
     pub fn render<B: RenderBackend>(&mut self, backend: &mut B) -> Result<(), ChartonError> {
@@ -1151,7 +1068,6 @@ impl LayeredChart {
                 .collect::<Result<Vec<_>, _>>()?
         };
 
-        //
         // Free scales (Free / FreeX / FreeY) train a positional scale inside each
         // panel, and their axis tracks are sized per column/row. The layout needs
         // a first pass to learn the panel cells before those axes can be
@@ -1423,15 +1339,15 @@ impl LayeredChart {
         should_show_grid: bool,
         effective_layers: &[Arc<dyn Layer>],
     ) -> Result<(), ChartonError> {
-        // 1. Create a localized panel context
+        // Panel drawing context.
         let panel_ctx = PanelContext::new(spec, coord.clone(), panel.rect);
 
-        // 2. Render panel header (only if label is non-empty, i.e., facet panel)
+        // Panel header.
         if !panel.info.label.is_empty() {
             self.render_facet_header(backend, panel.header_rect, panel.rect, &panel.info.label)?;
         }
 
-        // 3. Render grid lines when enabled, including the multi-panel default.
+        // Grid lines.
         //    The grid only restates the tick positions, so it is a decorative
         //    scope: a stylesheet can hide or fade it as a whole.
         if should_show_grid {
@@ -1459,7 +1375,7 @@ impl LayeredChart {
         }
         backend.end_group();
 
-        // 5. Render axes (if enabled and needed)
+        // Axes.
         if self.theme.show_axes && self.layers.iter().any(|l| l.requires_axes()) {
             coord.render_axes(
                 backend,
@@ -2333,7 +2249,7 @@ impl LayeredChart {
 
             // Strict Pipeline Target Lock: Enforce a hardcoded Rgba8Unorm format constraint.
             // Do not use the dynamic browser format fallback (caps.formats[0]) because the core
-            // wgpu.rs pipelines are heavily optimized and pre-compiled against Rgba8Unorm.
+            // The GPU pipelines expect this colour format.
             let config = wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 format: wgpu::TextureFormat::Rgba8Unorm,
@@ -2361,7 +2277,7 @@ impl LayeredChart {
                 .texture
                 .create_view(&wgpu::TextureViewDescriptor::default());
 
-            // Borrow the fully warm and cached pipeline backend instance
+            // Reuse the cached GPU backend.
             let mut backend = state.backend.borrow_mut();
 
             // Render primitive geometry directly to the GPU core buffer

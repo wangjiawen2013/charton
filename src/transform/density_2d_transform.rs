@@ -100,7 +100,6 @@ impl<T: Mark> Chart<T> {
             params.as_[2].as_str(),
         ])?;
 
-        // --- Step 1: collect the samples ---
         let row_count = self.data.height();
         let x_col = self.data.column(&params.x)?;
         let y_col = self.data.column(&params.y)?;
@@ -124,7 +123,6 @@ impl<T: Mark> Chart<T> {
             return Ok(self);
         }
 
-        // --- Step 2: build the grid, widened so the tails are not clipped ---
         let span = |values: &[f64]| -> (f64, f64) {
             let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
             for &v in values {
@@ -151,7 +149,6 @@ impl<T: Mark> Chart<T> {
         let grid_x = axis(x_lo, x_hi);
         let grid_y = axis(y_lo, y_hi);
 
-        // --- Step 3: estimate and flatten ---
         let z = density_2d(&xs, &ys, &grid_x, &grid_y, params.bandwidth);
 
         let mut out_x = Vec::with_capacity(n * n);
@@ -163,7 +160,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- Step 4: assemble the new dataset ---
         let mut new_data = Dataset::new();
         new_data.add_column(
             &params.as_[0],

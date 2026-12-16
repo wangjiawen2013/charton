@@ -187,10 +187,7 @@ impl ScaleTrait for DiscreteScale {
         self.expanded_range
     }
 
-    /// Returns the maximum index (N - 1).
-    ///
-    /// This is crucial for `VisualMapper` when using indexed palettes (e.g., Color1, Color2...).
-    /// It tells the mapper the total number of discrete steps available.
+    /// Returns the highest category number, or 0 when there are none.
     fn logical_max(&self) -> f64 {
         let n = self.domain.len();
         if n == 0 { 0.0 } else { (n - 1) as f64 }

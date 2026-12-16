@@ -12,11 +12,10 @@ impl<T: Mark> Chart<T> {
         let y_field = &self.encoding.y.as_ref().unwrap().field;
         let color_enc_opt = self.encoding.color.as_ref();
 
-        // Standardized temporary column names for the error boundaries
         let y_min_col = format!("{}_{}_min", TEMP_SUFFIX, y_field);
         let y_max_col = format!("{}_{}_max", TEMP_SUFFIX, y_field);
 
-        // Determine if we are grouping by Color (Aesthetics)
+        // Colour groups the error bars only when it names another column.
         let group_by_color = if let Some(ce) = color_enc_opt {
             &ce.field != x_field
         } else {
@@ -29,7 +28,11 @@ impl<T: Mark> Chart<T> {
         let x_categories = x_col.category_codes_dropping_missing();
         let color_categories = if group_by_color {
             color_field
-                .map(|cf| self.data.column(cf).map(|col| col.category_codes_with_missing()))
+                .map(|cf| {
+                    self.data
+                        .column(cf)
+                        .map(|col| col.category_codes_with_missing())
+                })
                 .transpose()?
         } else {
             None
@@ -70,7 +73,6 @@ impl<T: Mark> Chart<T> {
 
                 let mean = sum / valid_count as f64;
 
-                // Calculate Sample Standard Deviation (ddof=1)
                 let std = if valid_count > 1 {
                     let variance = vals.iter().map(|v| (v - mean).powi(2)).sum::<f64>()
                         / (valid_count - 1) as f64;
@@ -132,7 +134,6 @@ impl<T: Mark> Chart<T> {
 
         let mut new_ds = Dataset::new();
 
-        // 1. Add primary axis (X) as String (or preserve Categorical if necessary)
         new_ds.add_column(
             x_field,
             ColumnVector::String {
@@ -141,9 +142,6 @@ impl<T: Mark> Chart<T> {
             },
         )?;
 
-        // 2. Add statistical Y columns using the new Float64 variant
-        // Since gap filling uses f64::NAN, we don't necessarily need a validity mask here
-        // unless your renderer strictly requires it for NANs.
         new_ds.add_column(
             y_field,
             ColumnVector::Float64 {
@@ -166,7 +164,6 @@ impl<T: Mark> Chart<T> {
             },
         )?;
 
-        // 3. Add Color aesthetic column
         if group_by_color {
             new_ds.add_column(
                 color_field.unwrap(),
@@ -177,7 +174,6 @@ impl<T: Mark> Chart<T> {
             )?;
         }
 
-        // 4. Add Dodging helper columns (Updated to Float64)
         new_ds.add_column(
             format!("{}_sub_idx", TEMP_SUFFIX),
             ColumnVector::Float64 {

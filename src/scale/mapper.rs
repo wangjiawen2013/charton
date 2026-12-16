@@ -3,10 +3,7 @@ use crate::theme::Theme;
 use crate::visual::color::{ColorMap, ColorPalette, SingleColor};
 use crate::visual::shape::PointShape;
 
-/// Defines how normalized data values [0.0, 1.0] are mapped to physical visual properties.
-///
-/// This enum acts as the final stage of the scale pipeline, converting abstract
-/// mathematical ratios into concrete types like `SingleColor`, `PointShape`, or `f64`.
+/// Turns a value from 0 to 1 into a colour, shape or size.
 #[derive(Debug, Clone)]
 pub enum VisualMapper {
     /// Continuous color mapping for numerical data (Gradients).
@@ -58,14 +55,8 @@ impl VisualMapper {
         }
     }
 
-    /// Maps a normalized value [0.0, 1.0] to a `SingleColor`.
-    ///
-    /// This returns a `SingleColor` object which contains both the CSS string for SVG
-    /// and pre-calculated RGBA values for GPU backends like wgpu.
-    ///
-    /// # Arguments
-    /// * `norm` - The normalized value from the scale (0.0 to 1.0).
-    /// * `logical_max` - For discrete scales, represents the highest index (n-1).
+    /// Turns a value from 0 to 1 into a colour. For discrete scales,
+    /// `logical_max` is the last category number.
     pub fn map_to_color(&self, norm: f64, logical_max: f64) -> SingleColor {
         match self {
             VisualMapper::ContinuousColor { map } => {
@@ -96,11 +87,8 @@ impl VisualMapper {
         self
     }
 
-    /// Maps a normalized value to a `PointShape`.
-    ///
-    /// # Arguments
-    /// * `norm` - The normalized value from the scale.
-    /// * `logical_max` - The maximum index (number_of_categories - 1).
+    /// Turns a value from 0 to 1 into a point shape. For discrete scales,
+    /// `logical_max` is the last category number.
     pub fn map_to_shape(&self, norm: f64, logical_max: f64) -> PointShape {
         match self {
             VisualMapper::Shape { custom_shapes } => {
@@ -114,17 +102,15 @@ impl VisualMapper {
 
                 let index = (norm * logical_max).round() as usize;
 
-                // Use modulo to cycle through shapes if categories exceed available shapes.
-                // PointShape is Copy-safe and provides .gpu_id() for wgpu logic.
+                // Cycle through the shape list when there are more categories.
                 shapes[index % shapes.len()]
             }
             _ => PointShape::Circle,
         }
     }
 
-    /// Maps a normalized value to a physical size (radius or width).
-    ///
-    /// Performs linear interpolation: size = min + norm * (max - min).
+    /// Turns a value from 0 to 1 into a size between the configured minimum and
+    /// maximum.
     pub fn map_to_size(&self, norm: f64) -> f64 {
         match self {
             VisualMapper::Size { range } => range.0 + norm * (range.1 - range.0),

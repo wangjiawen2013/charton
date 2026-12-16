@@ -5,15 +5,9 @@ use crate::scale::{Expansion, ResolvedScale, Scale, ScaleDomain};
 /// The `Shape` struct defines how categorical data values map to geometric
 /// symbols (e.g., Circle, Square, Triangle).
 ///
-/// ### Architecture Note:
-/// Following the "Intent vs. Resolution" pattern, this struct holds the configuration
-/// until the engine scans the data and assigns specific symbols to each unique
-/// category. Using `Arc<dyn ScaleTrait>` ensures that even if different marks
-/// (points, ticks, or custom symbols) are used in superimposed layers, they
-/// consistently map the same data category to the same visual shape.
 #[derive(Debug, Clone)]
 pub struct Shape {
-    // --- User Configuration (Intent/Inputs) ---
+    // What the caller sets.
     /// The name of the data column used for shape mapping.
     pub(crate) field: String,
 
@@ -31,9 +25,8 @@ pub struct Shape {
     /// Rules for adding padding or spacing between the discrete categories.
     pub(crate) expansion: Option<Expansion>,
 
-    // --- System Resolution (Result/Outputs) ---
-    /// Stores the resolved scale instance. Using RwLock to support
-    /// back-filling updates across multiple render calls.
+    // Filled in after the scale is known.
+    /// The resolved scale, shared with every layer and panel.
     pub(crate) resolved_scale: ResolvedScale,
 }
 
@@ -80,8 +73,7 @@ impl Shape {
     }
 }
 
-/// Convenience builder function to create a new Shape encoding.
-///
+/// Starts a shape encoding for `field`.
 pub fn shape(field: &str) -> Shape {
     Shape::new(field)
 }

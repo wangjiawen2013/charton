@@ -203,7 +203,7 @@ impl MarkRenderer for Chart<MarkArea> {
             // One scope per series: the whole area can be addressed by name.
             backend.begin_group(&Group::new(Role::Series).series_opt(group_key.as_deref()));
             for (fill_pts, stroke_pts) in segments {
-                // Layer 1: Area Fill (Unified concave polygon fill)
+                // Fill the area below the line.
                 // One closed path. `draw_path` with `PathTopology::Complex`
                 // routes to the WGPU stencil-then-cover pipeline; SVG/PNG render
                 // it as a standard closed vector path with anti-aliasing.

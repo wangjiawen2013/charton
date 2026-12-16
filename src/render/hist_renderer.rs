@@ -6,10 +6,6 @@ use crate::core::semantic::{Group, Role};
 use crate::error::ChartonError;
 use crate::mark::histogram::MarkHist;
 
-// ============================================================================
-// MARK RENDERING (Histogram Implementation)
-// ============================================================================
-
 impl MarkRenderer for Chart<MarkHist> {
     fn render_marks(
         &self,

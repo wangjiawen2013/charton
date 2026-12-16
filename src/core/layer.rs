@@ -64,7 +64,6 @@ impl ShapeId {
         }
         Self(hash)
     }
-
 }
 
 /// A reusable shape drawn around the origin at radius 1.
@@ -391,11 +390,9 @@ pub trait MarkRenderer {
 /// 3. **Training**: the engine aggregates those bounds into a scale. By default
 ///    one scale is shared by every layer and panel (*fixed*); a faceted chart
 ///    may instead train one per panel (`Free` / `FreeX` / `FreeY`).
-/// 4. **Injection**: the engine calls `inject_resolved_scales` to "back-fill" the final scales into the layer.
+/// 4. **Scales**: the engine passes the finished scales to the layer.
 /// 5. **Rendering**: the engine calls `render_marks` to produce the final geometry.
 pub trait Layer: MarkRenderer + Send + Sync {
-    // --- Metadata Discovery Phase ---
-
     /// The mark type this layer draws (`"line"`, `"point"`, `"bar"`, ...).
     ///
     /// Used to give the layer's marks a `charton-mark-<type>` class and a
@@ -427,7 +424,7 @@ pub trait Layer: MarkRenderer + Send + Sync {
     /// See [`Layer::facet_partition`] and [`Layer::subset_rows`].
     fn get_dataset(&self) -> &Dataset;
 
-    /// Returns the preferred scale type (e.g., Linear, Log, Discrete) for a channel.
+    /// Returns the scale type the layer prefers for a channel.
     fn get_scale(&self, channel: Channel) -> Option<Scale>;
 
     /// Returns the expansion rules (padding/margins) requested by this layer for a channel.
@@ -441,40 +438,17 @@ pub trait Layer: MarkRenderer + Send + Sync {
         false
     }
 
-    /// Calculates the raw data boundaries (Min/Max for continuous, unique labels for discrete)
-    /// contained within this specific layer's dataset.
-    ///
-    /// A discrete position axis may return [`ScaleDomain::DiscretePositions`]
-    /// to report both its category labels and the numeric positions its marks
-    /// actually occupy.
-    ///
-    /// This is the primary input for the "Training" phase, where scales are
-    /// resolved — one shared scale for the chart, or one per panel under free
-    /// scales.
+    /// Returns the data range or category list this layer needs on a channel.
     fn get_data_bounds(&self, channel: Channel) -> Result<ScaleDomain, ChartonError>;
 
-    // --- State Resolution (The "Back-filling" Phase) ---
-
-    /// Injects the resolved state (Coordinate system and Aesthetic mappings) into the layer.
-    ///
-    /// This ensures the layer has access to the final scales before rendering
-    /// starts. The coordinate system is shared for a fixed chart and rebuilt per
-    /// panel under free scales; the aesthetic mappings are always shared, so the
-    /// legend stays unified.
-    ///
-    /// We use `&self` here; implementations typically use interior mutability (e.g., `OnceLock`
-    /// or `RwLock`) to cache these values safely.
-    ///
-    /// # Arguments
-    /// * `coord`: The coordinate system for this layer's panel (containing X and Y scales).
-    /// * `aesthetics`: The shared global aesthetics (containing Color, Shape, and Size scales).
+    /// Gives the layer the coordinate system and shared aesthetic scales it
+    /// needs to draw. The coordinate system can differ per panel; the aesthetic
+    /// scales are shared by the whole chart.
     fn inject_resolved_scales(
         &self,
         coord: Arc<dyn CoordinateTrait>,
         aesthetics: &GlobalAesthetics,
     );
-
-    // --- Faceted Data Subsetting ---
 
     /// Partitions this layer's rows by the given facet `fields`.
     ///

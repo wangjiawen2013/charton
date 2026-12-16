@@ -16,10 +16,6 @@ use crate::chart::Chart;
 use crate::core::data::{AggregateOp, ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
-use std::collections::HashMap;
-
-/// Group keys in first-appearance order, plus the rows of each group.
-type Grouped = (Vec<Vec<u32>>, HashMap<Vec<u32>, Vec<usize>>);
 
 /// One measure: what to compute, from which column, under which name.
 #[derive(Debug, Clone, PartialEq)]
@@ -125,8 +121,6 @@ impl Aggregate {
     ///
     /// Fails when a group or measure column does not exist.
     pub fn apply(&self, data: &Dataset) -> Result<Dataset, ChartonError> {
-        let height = data.height();
-
         let group_columns: Vec<&ColumnVector> = self
             .groupby
             .iter()
@@ -141,13 +135,12 @@ impl Aggregate {
             })
             .collect::<Result<_, _>>()?;
 
-        let (order, groups) = self.group_rows(&group_columns, height);
+        let grouped =
+            data.group_rows(&self.groupby.iter().map(String::as_str).collect::<Vec<_>>())?;
 
         let mut aggregated = Dataset::new();
         if !self.groupby.is_empty() {
-            // One representative row per group carries the group columns; a
-            // group is never empty because it exists only once a row joins it.
-            let representatives: Vec<usize> = order.iter().map(|key| groups[key][0]).collect();
+            let representatives: Vec<usize> = grouped.rows.iter().map(|rows| rows[0]).collect();
             for (position, name) in self.groupby.iter().enumerate() {
                 aggregated
                     .add_column(name.clone(), group_columns[position].take(&representatives))?;
@@ -160,20 +153,17 @@ impl Aggregate {
             .collect();
 
         for (field, values) in self.fields.iter().zip(measure_values) {
-            let values: Vec<Option<f64>> = order
+            let values: Vec<Option<f64>> = grouped
+                .rows
                 .iter()
-                .map(|key| {
-                    let rows = &groups[key];
-                    match &values {
-                        // `count` is a property of the group.
-                        None => Some(rows.len() as f64),
-                        Some(column_values) => {
-                            if rows.is_empty() {
-                                return None;
-                            }
-                            let value = field.op.aggregate_selected(column_values, rows);
-                            (!value.is_nan()).then_some(value)
+                .map(|rows| match &values {
+                    None => Some(rows.len() as f64),
+                    Some(column_values) => {
+                        if rows.is_empty() {
+                            return None;
                         }
+                        let value = field.op.aggregate_selected(column_values, rows);
+                        (!value.is_nan()).then_some(value)
                     }
                 })
                 .collect();
@@ -181,36 +171,6 @@ impl Aggregate {
         }
 
         Ok(aggregated)
-    }
-
-    /// Group row indices by the group columns, in first-appearance order.
-    fn group_rows(&self, group_columns: &[&ColumnVector], height: usize) -> Grouped {
-        let mut groups: HashMap<Vec<u32>, Vec<usize>> = HashMap::new();
-        let mut order: Vec<Vec<u32>> = Vec::new();
-
-        if self.groupby.is_empty() {
-            // No grouping: the whole table is one group, so the result is a
-            // single row — and `count` reports 0 for an empty table.
-            groups.insert(Vec::new(), (0..height).collect());
-            order.push(Vec::new());
-            return (order, groups);
-        }
-
-        let maps: Vec<_> = group_columns
-            .iter()
-            .map(|column| column.category_codes_with_missing())
-            .collect();
-        for row in 0..height {
-            // A missing group value is its own group rather than a merge into
-            // a neighbour, matching the non-positional channel rule.
-            let key: Vec<u32> = maps.iter().map(|map| map.codes[row]).collect();
-            if !groups.contains_key(&key) {
-                order.push(key.clone());
-            }
-            groups.entry(key).or_default().push(row);
-        }
-
-        (order, groups)
     }
 }
 

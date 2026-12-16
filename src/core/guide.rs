@@ -498,7 +498,7 @@ impl GuideSpec {
 pub struct GuideManager;
 
 impl GuideManager {
-    /// Orchestrates the collection of global aesthetics into a consolidated set of GuideSpecs.
+    /// Builds one legend description for each shared aesthetic scale.
     ///
     /// This function implements the "Legend Merging" logic. According to the Grammar of Graphics,
     /// if multiple aesthetics (e.g., Color, Shape, and Size) are mapped to the same data field,

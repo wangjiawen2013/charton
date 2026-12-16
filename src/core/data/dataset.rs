@@ -5,29 +5,21 @@ use std::sync::Arc;
 
 use super::column::{AnyValue, ColumnVector, FromColumnVector};
 
-/// The rows of a [`Dataset`] grouped by one or more facet fields.
+/// Row numbers grouped by the values of one or more facet fields.
 ///
-/// Each group is keyed by the tuple of field values (in the order the fields
-/// were supplied to [`Dataset::partition_by`]) and holds the row indices that
-/// carry those values. Every row lands in exactly one group, and rows with a
-/// null value are left out entirely.
-///
-/// This is the data side of faceting: a panel describes its subset as a list of
-/// `(field, value)` pairs, and [`FacetPartition::row_indices`] turns that
-/// description into the matching rows.
+/// A group is found by the field values in the same order they were passed to
+/// [`Dataset::partition_by`]. Rows with a missing field value are left out.
 #[derive(Debug, Default, Clone)]
 pub struct FacetPartition {
-    /// Key = facet values in the same order as the `columns` that built it.
-    /// Value = ascending row indices belonging to that key.
+    /// Field values in the same order as the fields used to build the group,
+    /// mapped to the rows that belong to it.
     groups: HashMap<Vec<String>, Vec<usize>>,
 }
 
 impl FacetPartition {
-    /// Returns the rows matching `filter`, where every `(field, value)` pair
-    /// must hold for a row to be included (logical AND).
-    ///
-    /// Returns `None` when no row matches. The values must be listed in the
-    /// same order as the `columns` passed to [`Dataset::partition_by`].
+    /// Returns the rows whose field values match `filter`. Returns `None` when
+    /// no row matches. Values are given in the same order as the fields passed
+    /// to [`Dataset::partition_by`].
     pub fn row_indices(&self, filter: &[(String, String)]) -> Option<&[usize]> {
         let key: Vec<String> = filter.iter().map(|(_, value)| value.clone()).collect();
         self.groups.get(&key).map(Vec::as_slice)
@@ -51,6 +43,17 @@ pub struct GroupedIndices {
     pub groups: Vec<(Option<String>, Vec<usize>)>,
 }
 
+/// Rows grouped by one or more columns.
+///
+/// Groups keep the order they first appear in. `keys` holds each group's label
+/// numbers (one per grouped field), `rows` holds its row numbers, and `labels`
+/// maps a label number back to the text.
+pub(crate) struct RowGroups {
+    pub(crate) labels: Vec<Vec<String>>,
+    pub(crate) keys: Vec<Vec<u32>>,
+    pub(crate) rows: Vec<Vec<usize>>,
+}
+
 #[derive(Clone, Default)]
 pub struct Dataset {
     /// Maps column names to their index in the `columns` vector.
@@ -66,16 +69,13 @@ impl Dataset {
         Self::default()
     }
 
-    /// Internal helper to validate row length consistency.
-    ///
-    /// NOTE: The first non-empty column added defines the mandatory length
-    /// for all subsequent columns in this Dataset.
+    /// Checks that a new column has the same number of rows as the rest. The
+    /// first column sets the row count.
     fn validate_len(&mut self, name: &str, incoming_len: usize) -> Result<(), ChartonError> {
         if self.columns.is_empty() {
             self.row_count = incoming_len;
             Ok(())
         } else if incoming_len != self.row_count {
-            // Error contains the column name to help users identify the source of mismatch.
             Err(ChartonError::Data(format!(
                 "Inconsistent column length in '{}': expected {} rows, found {}",
                 name, self.row_count, incoming_len
@@ -90,12 +90,7 @@ impl Dataset {
         self.row_count == 0
     }
 
-    /// Adds a new column to the dataset (Imperative Style).
-    /// If a column with the same name already exists, it is overwritten with the new data.
-    ///
-    /// ### When to use:
-    /// - Inside loops or conditional logic where columns are added dynamically.
-    /// - When you only have a mutable reference (&mut self) to the dataset.
+    /// Adds a column, replacing an existing column with the same name.
     pub fn add_column<S, V>(&mut self, name: S, data: V) -> Result<(), ChartonError>
     where
         S: Into<String>,
@@ -104,15 +99,11 @@ impl Dataset {
         let name_str = name.into();
         let vec: ColumnVector = data.into();
 
-        // 1. Ensure the new column matches the dataset's row count (if not the first column)
         self.validate_len(&name_str, vec.len())?;
 
-        // 2. Check if the column already exists in the schema
         if let Some(&index) = self.schema.get(&name_str) {
-            // 3a. Overwrite existing column data at the stored index
             self.columns[index] = Arc::new(vec);
         } else {
-            // 3b. Add as a brand new column
             let index = self.columns.len();
             self.columns.push(Arc::new(vec));
             self.schema.insert(name_str, index);
@@ -121,17 +112,12 @@ impl Dataset {
         Ok(())
     }
 
-    /// Adds a column and returns the Dataset (Fluent/Builder Style).
-    ///
-    /// ### When to use:
-    /// - During initial setup for a clean, readable, and immutable declaration.
-    /// - When passing a newly created dataset directly into other functions.
+    /// Adds a column and returns the table, for building a table in one chain.
     pub fn with_column<S, V>(mut self, name: S, data: V) -> Result<Self, ChartonError>
     where
         S: Into<String>,
         V: Into<ColumnVector>,
     {
-        // Reuse add_column to avoid logic duplication
         self.add_column(name, data)?;
         Ok(self)
     }
@@ -146,14 +132,10 @@ impl Dataset {
         self.columns.len()
     }
 
-    /// Returns column names in their order of insertion.
-    /// Optimized to avoid unnecessary sorting.
+    /// Returns the column names in the order they were added.
     pub fn get_column_names(&self) -> Vec<String> {
-        // Since we know the number of columns, we pre-allocate.
         let mut names = vec![String::new(); self.columns.len()];
-
         for (name, &idx) in self.schema.iter() {
-            // Safety: idx is guaranteed to be within bounds by add_column logic.
             if let Some(slot) = names.get_mut(idx) {
                 *slot = name.clone();
             }
@@ -161,10 +143,7 @@ impl Dataset {
         names
     }
 
-    /// Creates a lightweight subset of the dataset containing only the requested columns.
-    ///
-    /// This is useful for quick inspection or debugging, for example:
-    /// `println!("{:?}", ds.select(&["a", "b"])?);`
+    /// Makes a table with only the requested columns, sharing their data.
     pub fn select<S>(&self, names: &[S]) -> Result<Self, ChartonError>
     where
         S: AsRef<str>,
@@ -188,8 +167,7 @@ impl Dataset {
         Ok(subset)
     }
 
-    /// Returns a reference to the [ColumnVector] wrapper.
-    /// Use this when you need to inspect metadata like TimeUnit or Validity masks.
+    /// Returns the named column so its values and missing flags can be read.
     pub fn column(&self, name: &str) -> Result<&ColumnVector, ChartonError> {
         let index = self
             .schema
@@ -198,11 +176,8 @@ impl Dataset {
         Ok(&self.columns[*index])
     }
 
-    /// Returns a cheap, shared handle to a column.
-    ///
-    /// [`Dataset::column`] borrows the column so a caller can read it. When a
-    /// caller needs to keep a handle while the dataset is replaced, this returns
-    /// an `Arc` clone — a reference-count bump, not a copy of every row.
+    /// Returns a shared handle to a column. Cloning the handle does not copy
+    /// the column's rows.
     pub fn column_arc(&self, name: &str) -> Result<Arc<ColumnVector>, ChartonError> {
         let index = self
             .schema
@@ -211,11 +186,8 @@ impl Dataset {
         Ok(self.columns[*index].clone())
     }
 
-    /// Returns a view of the column's raw values.
-    ///
-    /// ### Warning:
-    /// For temporal types (Datetime, Time, Duration), this returns the raw i64 values.
-    /// Use `dataset.column(name)` to check units (e.g., Nanoseconds) if needed.
+    /// Returns the column's values as a slice of the requested type. Time and
+    /// date columns are returned as their stored whole numbers.
     pub fn get_column<T: FromColumnVector>(&self, name: &str) -> Result<&[T], ChartonError> {
         let col = self.column(name)?; // Reuse the column() helper
 
@@ -227,25 +199,22 @@ impl Dataset {
         })
     }
 
-    /// Unified high-level entry point to retrieve a dynamic scalar cell.
+    /// Returns one cell, or a missing value when the column or row is absent.
     pub fn get(&self, name: &str, row: usize) -> AnyValue<'_> {
         self.column(name)
             .map(|col| col.get(row))
             .unwrap_or(AnyValue::Null)
     }
 
-    /// Replaces a float column's values in place when nothing else shares it.
-    ///
-    /// This is meant for charts that redraw often and only change their data.
+    /// Replaces a float column's values, reusing its buffer when nothing else
+    /// holds the column.
     pub fn update_column_f64(&mut self, name: &str, new_data: &[f64]) -> Result<(), ChartonError> {
         self.validate_len(name, new_data.len())?;
 
         if let Some(&index) = self.schema.get(name) {
-            // Attempt to acquire mutable reference (succeeds if Arc strong count is 1)
             if let Some(col) = Arc::get_mut(&mut self.columns[index]) {
                 col.update_f64_data(new_data)?;
             } else {
-                // Another owner still holds this column, so make a new one.
                 self.columns[index] = Arc::new(ColumnVector::Float64 {
                     data: new_data.to_vec(),
                     validity: None,
@@ -260,91 +229,46 @@ impl Dataset {
         }
     }
 
-    /// Checks if a value at a specific row is null.
-    ///
-    /// This is a "safe" check that handles missing columns gracefully.
-    /// It returns `true` if the column does not exist, if the row is masked
-    /// as null, or if the numerical value is NaN.
+    /// Says whether a cell is missing. A missing column also counts as missing.
     pub fn is_null(&self, name: &str, row: usize) -> bool {
         self.column(name)
             .map(|col| col.is_null(row))
             .unwrap_or(true)
     }
 
-    /// Generates a combined bitmask for multiple columns.
-    ///
-    /// Marks a row as present only when it is present in every named column.
-    ///
-    /// Floating-point NaN values count as missing.
+    /// Returns one packed mask that marks a row present only when every named
+    /// column has a value in that row. NaN counts as missing.
     pub fn get_combined_mask(&self, column_names: &[&str]) -> Result<Vec<u8>, ChartonError> {
         if self.row_count == 0 {
             return Ok(Vec::new());
         }
 
-        let byte_count = self.row_count.div_ceil(8);
-        let mut final_mask = vec![0xFFu8; byte_count];
-
+        let mut mask = vec![0xFFu8; self.row_count.div_ceil(8)];
         for &name in column_names {
             let col = self.column(name)?;
-
-            // 1. Parallel Bitwise AND: Merge the existing validity masks.
-            if let Some(v) = col.get_validity_mask() {
-                // zip() combined with iter_mut() is highly optimized by LLVM.
-                for (m, b) in final_mask.iter_mut().zip(v.iter()) {
-                    *m &= *b;
+            if let Some(validity) = col.get_validity_mask() {
+                for (out, bits) in mask.iter_mut().zip(validity) {
+                    *out &= *bits;
                 }
             }
-
-            // A NaN value counts as missing too.
             match col {
                 ColumnVector::Float64 { data, .. } => {
-                    self.apply_nan_mask_f64(data, &mut final_mask);
+                    apply_nan_mask(data, &mut mask, |value| value.is_nan());
                 }
                 ColumnVector::Float32 { data, .. } => {
-                    self.apply_nan_mask_f32(data, &mut final_mask);
+                    apply_nan_mask(data, &mut mask, |value| value.is_nan());
                 }
                 _ => {}
             }
         }
 
-        // 3. Tail Cleanup: Zero out unused bits in the final byte.
-        let remainder = self.row_count & 7; // Equal to % 8
+        let remainder = self.row_count % 8;
         if remainder != 0
-            && let Some(last_byte) = final_mask.last_mut()
+            && let Some(last) = mask.last_mut()
         {
-            let padding_mask = (1 << remainder) - 1;
-            *last_byte &= padding_mask;
+            *last &= (1 << remainder) - 1;
         }
-
-        Ok(final_mask)
-    }
-
-    /// Internal helper to scan f64 slices for NaNs and update the bitmask.
-    fn apply_nan_mask_f64(&self, data: &[f64], mask: &mut [u8]) {
-        // Processing in chunks of 8 elements (matching 1 byte in the mask)
-        data.chunks(8).enumerate().for_each(|(i, chunk)| {
-            let mut nan_byte = 0xFFu8;
-            for (bit_idx, val) in chunk.iter().enumerate() {
-                if val.is_nan() {
-                    nan_byte &= !(1 << bit_idx);
-                }
-            }
-            // Only one memory write per 8 floats
-            mask[i] &= nan_byte;
-        });
-    }
-
-    /// Internal helper to scan f32 slices for NaNs and update the bitmask.
-    fn apply_nan_mask_f32(&self, data: &[f32], mask: &mut [u8]) {
-        data.chunks(8).enumerate().for_each(|(i, chunk)| {
-            let mut nan_byte = 0xFFu8;
-            for (bit_idx, val) in chunk.iter().enumerate() {
-                if val.is_nan() {
-                    nan_byte &= !(1 << bit_idx);
-                }
-            }
-            mask[i] &= nan_byte;
-        });
+        Ok(mask)
     }
 
     /// Builds a new dataset from the selected rows, keeping the column order.
@@ -352,7 +276,6 @@ impl Dataset {
         let h = self.height();
         let new_len = indices.len();
 
-        // Check every index first so a bad row never leaves a half-built table.
         for &idx in indices {
             if idx >= h {
                 return Err(ChartonError::Data(format!(
@@ -362,32 +285,21 @@ impl Dataset {
             }
         }
 
-        // Taking every row in order is a no-op: share the existing columns
-        // instead of rebuilding identical copies of all of them.
+        // Keeping every row in order is the same table, so share the columns.
         if new_len == h && indices.iter().enumerate().all(|(i, &idx)| i == idx) {
             return Ok(self.clone());
         }
 
-        // Prepare the new columns.
-        let mut new_columns = Vec::with_capacity(self.columns.len());
-
-        // Rebuild the columns in their original order.
         let names = self.get_column_names();
-
-        for name in names {
-            let col_idx = self.schema[&name];
-            let old_col = &self.columns[col_idx];
-
-            // Perform the physical 'take' operation
-            let new_col = old_col.take(indices);
-            new_columns.push(Arc::new(new_col));
-        }
-
-        // Build the result directly; the lengths are already known to match.
-        let mut new_schema = HashMap::with_capacity(self.columns.len());
-        for (i, name) in self.get_column_names().into_iter().enumerate() {
-            new_schema.insert(name, i);
-        }
+        let new_columns: Vec<Arc<ColumnVector>> = names
+            .iter()
+            .map(|name| Arc::new(self.columns[self.schema[name]].take(indices)))
+            .collect();
+        let new_schema = names
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| (name, index))
+            .collect();
 
         Ok(Self {
             schema: new_schema,
@@ -396,54 +308,85 @@ impl Dataset {
         })
     }
 
-    /// Partitions the row indices by the combined key of `columns`.
-    ///
-    /// Every distinct tuple of values across `columns` becomes one group in the
-    /// returned [`FacetPartition`], holding the rows (in ascending order) that
-    /// carry that tuple. It is the multi-column counterpart to
-    /// [`Dataset::group_by`]: `group_by` collects a single field into ordered,
-    /// labeled groups, while `partition_by` indexes several fields together for
-    /// keyed lookup.
-    ///
-    /// Rows with a null/NaN in any of `columns` are excluded, so a group never
-    /// contains a missing value.
-    pub fn partition_by(&self, columns: &[&str]) -> Result<FacetPartition, ChartonError> {
-        // Resolve the column references once so the row loop can index them
-        // directly instead of looking names up again per row.
-        let cols = columns
+    /// Groups rows by one or more fields, keeping missing values as the
+    /// reserved `"NA"` group. Groups appear in the order they first show up.
+    pub(crate) fn group_rows(&self, fields: &[&str]) -> Result<RowGroups, ChartonError> {
+        self.group_rows_by(fields, false)
+    }
+
+    /// Groups rows by fields and leaves out any row with a missing value.
+    pub(crate) fn partition_rows(&self, fields: &[&str]) -> Result<RowGroups, ChartonError> {
+        self.group_rows_by(fields, true)
+    }
+
+    fn group_rows_by(
+        &self,
+        fields: &[&str],
+        drop_missing: bool,
+    ) -> Result<RowGroups, ChartonError> {
+        if fields.is_empty() {
+            return Ok(RowGroups {
+                labels: Vec::new(),
+                keys: vec![Vec::new()],
+                rows: vec![(0..self.row_count).collect()],
+            });
+        }
+
+        let maps: Vec<_> = fields
             .iter()
-            .map(|name| self.column(name))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|name| {
+                self.column(name).map(|column| {
+                    if drop_missing {
+                        column.category_codes_dropping_missing()
+                    } else {
+                        column.category_codes_with_missing()
+                    }
+                })
+            })
+            .collect::<Result<_, _>>()?;
 
-        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
-        let mut key: Vec<String> = Vec::with_capacity(cols.len());
-
+        let mut index: HashMap<Vec<u32>, usize> = HashMap::new();
+        let mut keys: Vec<Vec<u32>> = Vec::new();
+        let mut rows: Vec<Vec<usize>> = Vec::new();
+        let mut key = Vec::with_capacity(maps.len());
         for row in 0..self.row_count {
             key.clear();
-            let mut valid = true;
-
-            for col in &cols {
-                match col.get(row).to_string() {
-                    Some(value) => key.push(value),
-                    None => {
-                        valid = false;
-                        break;
-                    }
-                }
-            }
-
-            if !valid {
+            key.extend(maps.iter().map(|map| map.codes[row]));
+            if drop_missing && key.contains(&u32::MAX) {
                 continue;
             }
-
-            // Add the row to its existing group, or start a new one.
-            if let Some(indices) = groups.get_mut(&key) {
-                indices.push(row);
+            if let Some(&group) = index.get(key.as_slice()) {
+                rows[group].push(row);
             } else {
-                groups.insert(key.clone(), vec![row]);
+                let group = keys.len();
+                index.insert(key.clone(), group);
+                keys.push(std::mem::replace(&mut key, Vec::with_capacity(maps.len())));
+                rows.push(vec![row]);
             }
         }
 
+        let labels = maps.into_iter().map(|map| map.labels).collect();
+        Ok(RowGroups { labels, keys, rows })
+    }
+
+    /// Groups rows by every combination of values in `columns`. Rows with a
+    /// missing value in any of those columns are left out.
+    pub fn partition_by(&self, columns: &[&str]) -> Result<FacetPartition, ChartonError> {
+        let grouped = self.partition_rows(columns)?;
+        let groups = grouped
+            .keys
+            .into_iter()
+            .zip(grouped.rows)
+            .map(|(codes, rows)| {
+                let labels = grouped
+                    .labels
+                    .iter()
+                    .zip(codes)
+                    .map(|(labels, code)| labels[code as usize].clone())
+                    .collect();
+                (labels, rows)
+            })
+            .collect();
         Ok(FacetPartition { groups })
     }
 
@@ -462,8 +405,7 @@ impl Dataset {
 
         let categories = vector.category_codes_dropping_missing();
         let mut groups_map: HashMap<u32, (usize, Vec<usize>)> = HashMap::new();
-        for row in 0..self.row_count {
-            let code = categories.codes[row];
+        for (row, &code) in categories.codes.iter().enumerate().take(self.row_count) {
             groups_map
                 .entry(code)
                 .and_modify(|(_, indices)| indices.push(row))
@@ -489,16 +431,8 @@ impl Dataset {
         GroupedIndices { groups }
     }
 
-    /// Constructs a Dataset from a slice of Apache Arrow RecordBatches.
-    ///
-    /// This method is designed for general-purpose Arrow compatibility (e.g., data
-    /// from Parquet files, databases, or Arrow Flight). It automatically
-    /// concatenates fragmented chunks into unified arrays before conversion.
-    ///
-    /// # Implementation Note
-    /// While optimized with Arrow's bitwise concatenation kernel, this method
-    /// may involve significant memory copying for very large datasets. For
-    /// Polars-originated data, prefer `from_arrays` via the `load_polars_df!` macro.
+    /// Builds a table from Arrow record batches, joining their chunks into one
+    /// column per field.
     #[cfg(feature = "arrow")]
     pub fn from_record_batches(
         batches: &[crate::arrow::record_batch::RecordBatch],
@@ -507,54 +441,40 @@ impl Dataset {
             return Ok(Self::new());
         }
 
-        // All batches in a stream must share the same schema.
         let schema = batches[0].schema();
         let mut dataset = Self::new();
 
-        // Process columns one by one to keep memory access patterns predictable.
         for (i, field) in schema.fields().iter().enumerate() {
-            // 1. Gather all chunks (RecordBatches) for the current column.
             let column_arrays: Vec<&dyn crate::arrow::array::Array> =
                 batches.iter().map(|b| b.column(i).as_ref()).collect();
-
-            // 2. Unify fragmented chunks into a single contiguous Arrow array.
-            // This is a physical memory copy operation (Concatenation).
-            let merged_array = crate::arrow::compute::concat(&column_arrays)
+            let merged = crate::arrow::compute::concat(&column_arrays)
                 .map_err(|e| ChartonError::Data(format!("Arrow concat error: {}", e)))?;
-
-            // 3. Perform type-specific conversion to Charton's internal format.
-            let column_vector = ColumnVector::from_arrow(merged_array.as_ref())?;
-
-            dataset.add_column(field.name(), column_vector)?;
+            let column = ColumnVector::from_arrow(merged.as_ref())?;
+            dataset.add_column(field.name(), column)?;
         }
 
         Ok(dataset)
     }
 
-    /// EAGER: Returns a new Dataset containing the first `n` rows.
-    /// This creates a shallow copy where ColumnVectors are sliced and re-wrapped in Arc.
+    /// Returns a table with the first `n` rows.
     pub fn head(&self, n: usize) -> Self {
         let actual_n = n.min(self.row_count);
         self.slice(0, actual_n)
     }
 
-    /// EAGER: Returns a new Dataset containing the last `n` rows.
-    /// Useful for extracting the most recent entries in a dataset.
+    /// Returns a table with the last `n` rows.
     pub fn tail(&self, n: usize) -> Self {
         let actual_n = n.min(self.row_count);
         let offset = self.row_count - actual_n;
         self.slice(offset, actual_n)
     }
 
-    /// Creates a new owned Dataset from a sub-range of the current one.
-    /// It clones the Schema and creates new Sliced ColumnVectors.
+    /// Returns a table with a range of rows copied from this one.
     pub fn slice(&self, offset: usize, len: usize) -> Self {
         if len == 0 {
             return Self::new();
         }
 
-        // Each column is sliced independently. Since we use Arc,
-        // we are creating new Arcs pointing to the new sliced vectors.
         let new_columns: Vec<Arc<ColumnVector>> = self
             .columns
             .iter()
@@ -562,45 +482,32 @@ impl Dataset {
             .collect();
 
         Self {
-            schema: self.schema.clone(), // Shallow clone of the HashMap
+            schema: self.schema.clone(),
             columns: new_columns,
             row_count: len,
         }
     }
 
-    /// Internal helper to convert a specific cell value into a string for display.
+    /// Formats one cell for printing a table.
     fn debug_cell(&self, col_name: &str, row: usize) -> String {
-        // 1. Unified Null Check (Handles both NaN and Validity Bitmaps)
         if self.is_null(col_name, row) {
             return "null".to_string();
         }
 
-        // 2. Resolve column index safely.
-        let idx = match self.schema.get(col_name) {
-            Some(&i) => i,
-            None => {
-                return format!("err: col '{}' not found", col_name);
-            }
+        let Some(&idx) = self.schema.get(col_name) else {
+            return format!("err: col '{}' not found", col_name);
         };
 
-        // 3. Format based on physical storage type
         match &*self.columns[idx] {
-            // --- Boolean ---
             ColumnVector::Boolean { data, .. } => data[row].to_string(),
-
-            // --- Floating Point (Precision clamped to 4 decimal places) ---
             ColumnVector::Float64 { data, .. } => format!("{:.4}", data[row]),
             ColumnVector::Float32 { data, .. } => format!("{:.4}", data[row]),
-
-            // --- Integers (All widths) ---
             ColumnVector::Int8 { data, .. } => data[row].to_string(),
             ColumnVector::Int16 { data, .. } => data[row].to_string(),
             ColumnVector::Int32 { data, .. } => data[row].to_string(),
             ColumnVector::Int64 { data, .. } => data[row].to_string(),
             ColumnVector::UInt32 { data, .. } => data[row].to_string(),
             ColumnVector::UInt64 { data, .. } => data[row].to_string(),
-
-            // --- Categorical & Strings ---
             ColumnVector::Categorical { keys, values, .. } => {
                 let key = keys[row] as usize;
                 values
@@ -611,9 +518,6 @@ impl Dataset {
             }
             ColumnVector::String { data, .. } => data[row].to_string(),
 
-            // --- Temporal Types ---
-
-            // Date: i32 days since Epoch
             ColumnVector::Date { data, .. } => {
                 use time::{Duration, OffsetDateTime};
                 let unix_epoch = OffsetDateTime::UNIX_EPOCH;
@@ -621,7 +525,6 @@ impl Dataset {
                 date.date().to_string()
             }
 
-            // Datetime: i64 since Epoch with specific precision
             ColumnVector::Datetime { data, .. } => {
                 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -635,10 +538,8 @@ impl Dataset {
                     .unwrap_or_else(|| "out_of_range_datetime".to_string())
             }
 
-            // Duration: Physical count of units
             ColumnVector::Duration { data, .. } => data[row].to_string(),
 
-            // Time: i64 nanoseconds since midnight
             ColumnVector::Time { data, .. } => {
                 use time::Time;
                 // Use rem_euclid to handle potential negative offsets safely
@@ -794,8 +695,6 @@ impl fmt::Debug for Dataset {
     }
 }
 
-// --- ToDataset Ingestion Trait ---
-
 pub trait ToDataset {
     fn to_dataset(self) -> Result<Dataset, ChartonError>;
 }
@@ -924,17 +823,14 @@ impl From<&str> for AggregateOp {
 }
 
 impl AggregateOp {
-    /// Native aggregation logic: Extracting and aggregating data from columns based on indices.
-    ///
-    /// This method performs statistical calculations directly on the provided
-    /// ColumnVector using only the specified row indices.
+    /// Combines the values at the given row numbers into one number.
     pub fn aggregate_by_index(&self, col: &ColumnVector, indices: &[usize]) -> f64 {
         let values = col.to_f64_options();
         self.aggregate_selected(&values, indices)
     }
 
-    /// Aggregates the rows named by `indices` from a column already converted
-    /// to numbers, so a transform calling many groups reads the column once.
+    /// Combines the rows named by `indices` from a column already read as
+    /// numbers.
     pub(crate) fn aggregate_selected(&self, values: &[Option<f64>], indices: &[usize]) -> f64 {
         if indices.is_empty() {
             return f64::NAN;
@@ -1000,7 +896,7 @@ impl AggregateOp {
     }
 }
 
-/// Native aggregation logic: Linear interpolation quantile calculation.
+/// Returns the value at position `q` (0..=1) in an already sorted list.
 pub fn get_quantile(sorted_data: &[f64], q: f64) -> f64 {
     let len = sorted_data.len();
     if len == 0 {
@@ -1014,6 +910,19 @@ pub fn get_quantile(sorted_data: &[f64], q: f64) -> f64 {
         sorted_data[base] + fract * (sorted_data[base + 1] - sorted_data[base])
     } else {
         sorted_data[base]
+    }
+}
+
+/// Clears one mask bit for each value that matches `is_missing`.
+fn apply_nan_mask<T: Copy>(data: &[T], mask: &mut [u8], is_missing: impl Fn(T) -> bool) {
+    for (byte_index, chunk) in data.chunks(8).enumerate() {
+        let mut bits = 0xFFu8;
+        for (bit, value) in chunk.iter().enumerate() {
+            if is_missing(*value) {
+                bits &= !(1 << bit);
+            }
+        }
+        mask[byte_index] &= bits;
     }
 }
 
@@ -1067,7 +976,6 @@ mod tests {
             validity: None,
         };
         assert_eq!(literal.labels_with_missing(), vec!["a", "NA"]);
-
     }
 
     /// `type_prototype` keeps the metadata a transform restores and drops the
@@ -1156,8 +1064,7 @@ mod tests {
     fn test_dataset_construction_methods() {
         use time::macros::datetime;
 
-        // --- Method 1: Manual Fluent Construction ---
-        // Ideal for scenarios where columns are added dynamically during data processing logic.
+        // Adding columns one at a time.
         let mut ds_manual = Dataset::new();
 
         // Ingesting raw primitives (assuming they implement IntoColumnVector)
@@ -1171,8 +1078,7 @@ mod tests {
         assert_eq!(ds_manual.row_count, 3);
         assert!(ds_manual.is_null("value", 1)); // Row 1 should be identified as Null
 
-        // --- Method 2: Automatic Conversion from Tuple Vectors ---
-        // This is the most idiomatic way to perform bulk ingestion from key-value pairs.
+        // Building from a list of named columns.
         let raw_data = vec![
             (
                 "name",
@@ -1189,7 +1095,6 @@ mod tests {
         assert_eq!(ds_from_tuples.row_count, 2);
         assert_eq!(ds_from_tuples.get("name", 0).to_string().unwrap(), "A");
 
-        // --- Method 3: Complex Mixed-Type Construction ---
         // Verifies that diverse types (DateTime, f32, Strings) coexist within the same Dataset
         // via a unified interface.
         let complex_data = vec![
@@ -1219,7 +1124,6 @@ mod tests {
         println!("\n--- Construction Method 3 Output ---");
         println!("{:?}", ds_complex);
 
-        // --- Method 4: Pure Functional / Fluent Construction ---
         // Best for static configurations or building datasets without 'mut' variables.
         // It demonstrates how ownership moves through each 'with_column' call.
         let ds_fluent = Dataset::new()

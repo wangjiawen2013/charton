@@ -3,32 +3,22 @@ use crate::core::aesthetics::GlobalAesthetics;
 use crate::theme::Theme;
 use std::sync::Arc;
 
-/// The shared settings a chart uses while it draws.
-///
-/// It encapsulates the "static" visual rules that apply to the entire visualization,
-/// regardless of how many individual panels (facets) are rendered. This includes
-/// aesthetic scales (color, shape, etc.) and the visual theme.
+/// The settings every panel of a chart draws with: the shared visual scales and
+/// the theme.
 pub struct ChartSpec<'a> {
-    /// Global aesthetic mappings resolved from data (e.g., color palettes, shape sets).
+    /// The shared colour, shape and size scales.
     pub aesthetics: &'a GlobalAesthetics,
-
-    /// The visual theme defining the look and feel (fonts, grid lines, margins).
+    /// Fonts, line styles, spacing and other visual defaults.
     pub theme: &'a Theme,
 }
 
-/// `PanelContext` provides the localized rendering environment for a specific 2D area.
-///
-/// This struct acts as a "toolbox" for `MarkRenderer`, providing access to both
-/// the global `spec` and the local `coord` system.
+/// Everything one mark needs to draw inside a panel.
 pub struct PanelContext<'a> {
-    /// Reference to the global chart specification.
-    /// Named `spec` to avoid confusion with the top-level `Chart` struct.
+    /// The settings shared by the whole chart.
     pub spec: &'a ChartSpec<'a>,
-
-    /// The coordinate system for this specific panel.
+    /// The coordinate system of this panel.
     pub coord: Arc<dyn CoordinateTrait>,
-
-    /// The physical rectangular area (in pixels) on the canvas for this panel.
+    /// The pixel rectangle of this panel on the canvas.
     pub panel: Rect,
 }
 
@@ -37,45 +27,26 @@ impl<'a> PanelContext<'a> {
         Self { spec, coord, panel }
     }
 
-    /// Maps normalized data values ([0.0, 1.0]) to absolute screen pixels.
-    ///
-    /// # Performance Note: `#[inline]`
-    /// We use `#[inline]` here because this method is called inside tight loops
-    /// (e.g., rendering 10,000+ scatter points). Inlining allows the compiler
-    /// to eliminate the function call overhead by embedding the transformation
-    /// logic directly into the caller's loop, significantly boosting performance.
+    /// Turns a point in unit coordinates (0..1 on both axes) into a pixel
+    /// position in this panel.
     #[inline]
     pub fn transform(&self, x_norm: f64, y_norm: f64) -> (f64, f64) {
         self.coord.transform(x_norm, y_norm, &self.panel)
     }
 
-    /// Transforms a sequence of normalized points ([0, 1]) into absolute pixel coordinates.
-    ///
-    /// This method is the high-level entry point for rendering complex geometries (like bars,
-    /// areas, or polygons) that must respect the geometric properties of the coordinate system.
-    ///
-    /// # Adaptive Interpolation
-    /// Unlike a plain point-to-point mapping, this method uses the coordinate system's
-    /// `transform_path` logic. In non-linear systems like **Polar**, straight lines in
-    /// data space (e.g., the top of a bar) must be rendered as curves (arcs) in pixel space.
-    /// This method ensures those curves are automatically generated via interpolation.
-    ///
-    /// # Arguments
-    /// * `points` - A slice of (x_norm, y_norm) tuples.
-    /// * `is_closed` - Whether the path should be treated as a closed shape (e.g., a polygon).
-    ///   If true, the segment connecting the last point back to the first will also be interpolated.
+    /// Turns a sequence of unit points into pixel points in this panel. Closed
+    /// paths also connect the last point back to the first. Curved systems such
+    /// as polar add points where a straight segment needs to bend.
     pub fn transform_path(&self, points: &[(f64, f64)], is_closed: bool) -> Vec<(f64, f64)> {
-        // Delegates the transformation to the coordinate implementation,
-        // automatically injecting the current panel's physical boundaries.
         self.coord.transform_path(points, is_closed, &self.panel)
     }
 
-    /// Provides direct access to the global theme.
+    /// The theme shared by the whole chart.
     pub const fn theme(&self) -> &Theme {
         self.spec.theme
     }
 
-    /// Provides direct access to the global aesthetic scales.
+    /// The colour, shape and size scales shared by the whole chart.
     pub const fn aesthetics(&self) -> &GlobalAesthetics {
         self.spec.aesthetics
     }

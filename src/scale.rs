@@ -173,7 +173,6 @@ impl Scale {
 
         match self {
             // Discrete scale.
-            //
             // Prefer matching the value as a category label. When it is
             // not a known label, fall back to reading it as a numeric
             // position (an integer category plus a fractional offset).
@@ -200,9 +199,7 @@ impl Scale {
                     } else {
                         label_values[code as usize]
                     };
-                    out.push(
-                        by_label.or_else(|| numeric[row].map(|f| scale_trait.normalize(f))),
-                    );
+                    out.push(by_label.or_else(|| numeric[row].map(|f| scale_trait.normalize(f))));
                 }
             }
 
@@ -521,14 +518,11 @@ impl ResolvedScale {
 
 impl Clone for ResolvedScale {
     fn clone(&self) -> Self {
-        // Step 1: Acquire a read lock on the current scale.
         let guard = self.0.read().unwrap();
 
-        // Step 2: Clone the Option<Arc<...>>.
         // This only increments the reference count of the Arc, which is very fast.
         let inner_clone = guard.clone();
 
-        // Step 3: Wrap the cloned reference in a brand new RwLock.
         Self(RwLock::new(inner_clone))
     }
 }

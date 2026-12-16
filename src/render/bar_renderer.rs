@@ -11,7 +11,9 @@ use crate::Precision;
 use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
-use crate::core::layer::{MarkRenderer, PathConfig, PathTopology, RenderBackend, TextConfig};
+use crate::core::layer::{
+    MarkRenderer, PathConfig, PathTopology, RectConfig, RenderBackend, TextConfig,
+};
 use crate::core::semantic::Element;
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
@@ -77,9 +79,7 @@ impl MarkRenderer for Chart<MarkBar> {
 
         // For stacking, we still need an accumulator. The transformed bar table
         // stores one row per x category, so the category code is the x index.
-        let x_categories = ds
-            .column(&x_enc.field)?
-            .category_codes_dropping_missing();
+        let x_categories = ds.column(&x_enc.field)?.category_codes_dropping_missing();
         let mut stack_acc = vec![0.0; x_categories.labels.len()];
 
         // Visual Parameters
@@ -121,9 +121,9 @@ impl MarkRenderer for Chart<MarkBar> {
             let y_val = y_values[idx];
             let x_code = x_categories.codes[idx];
             let x_str = if x_code == u32::MAX {
-                "null".to_string()
+                "null"
             } else {
-                x_categories.labels[x_code as usize].clone()
+                x_categories.labels[x_code as usize].as_str()
             };
             let sub_idx = sub_indices[idx];
             let n_groups = group_counts[idx];
@@ -135,7 +135,11 @@ impl MarkRenderer for Chart<MarkBar> {
                 let b = y_scale.normalize(y2_vals[idx]);
                 (a.min(b), a.max(b))
             } else if is_stacked {
-                let x_pos = if x_code == u32::MAX { 0 } else { x_code as usize };
+                let x_pos = if x_code == u32::MAX {
+                    0
+                } else {
+                    x_code as usize
+                };
                 let start = stack_acc[x_pos];
                 let end = start + y_val;
                 stack_acc[x_pos] = end;
@@ -189,62 +193,63 @@ impl MarkRenderer for Chart<MarkBar> {
             let left_n = x_center_n - final_bar_width_norm / 2.0;
             let right_n = x_center_n + final_bar_width_norm / 2.0;
 
-            // C: Geometric Construction (Same as before)
-            let rect_path = if is_pie_mode {
-                vec![
-                    (y_low_n, left_n),
-                    (y_low_n, right_n),
-                    (y_high_n, right_n),
-                    (y_high_n, left_n),
-                ]
-            } else {
-                vec![
-                    (left_n, y_low_n),
-                    (left_n, y_high_n),
-                    (right_n, y_high_n),
-                    (right_n, y_low_n),
-                ]
-            };
-
-            // Transform to pixels
-            let pixel_points: Vec<(Precision, Precision)> = if hints.needs_interpolation {
-                context
-                    .transform_path(&rect_path, true)
-                    .into_iter()
-                    .map(|(px, py)| (px as Precision, py as Precision))
-                    .collect()
-            } else {
-                rect_path
-                    .iter()
-                    .map(|&(nx, ny)| {
-                        let (px, py) = context.coord.transform(nx, ny, &context.panel);
-                        (px as Precision, py as Precision)
-                    })
-                    .collect()
-            };
-
-            // D: Drawing. Each bar stands for one category: annotate it with
-            // that category so `[data-value="2020"]` can address it.
             let series_label = series_field
                 .as_ref()
                 .and_then(|field| ds.get(field, idx).to_string());
-            backend.begin_element(Element::new(&x_str).with_series(series_label.as_deref()));
+            backend.begin_element(Element::new(x_str).with_series(series_label.as_deref()));
 
             let color_val = color_norms.as_ref().map(|cn| cn[idx].unwrap_or(f64::NAN));
             let final_color = crate::render::resolve_color(color_val, context, &mark_config.color);
+            let stroke = mark_config.stroke.unwrap_or(hints.default_bar_stroke);
+            let stroke_width = mark_config
+                .stroke_width
+                .unwrap_or(hints.default_bar_stroke_width)
+                as Precision;
 
-            backend.draw_path(PathConfig {
-                fill: final_color,
-                stroke: mark_config.stroke.unwrap_or(hints.default_bar_stroke),
-                stroke_width: mark_config
-                    .stroke_width
-                    .unwrap_or(hints.default_bar_stroke_width)
-                    as Precision,
-                opacity: mark_config.opacity as Precision,
-                dash: vec![],                    // Solid line by default
-                topology: PathTopology::Complex, // Use Stencil-and-cover algorithm when using WGPU
-                ..PathConfig::new(pixel_points)
-            });
+            if hints.needs_interpolation {
+                let rect_path = if is_pie_mode {
+                    vec![
+                        (y_low_n, left_n),
+                        (y_low_n, right_n),
+                        (y_high_n, right_n),
+                        (y_high_n, left_n),
+                    ]
+                } else {
+                    vec![
+                        (left_n, y_low_n),
+                        (left_n, y_high_n),
+                        (right_n, y_high_n),
+                        (right_n, y_low_n),
+                    ]
+                };
+                let pixel_points: Vec<(Precision, Precision)> = context
+                    .transform_path(&rect_path, true)
+                    .into_iter()
+                    .map(|(px, py)| (px as Precision, py as Precision))
+                    .collect();
+                backend.draw_path(PathConfig {
+                    fill: final_color,
+                    stroke,
+                    stroke_width,
+                    opacity: mark_config.opacity as Precision,
+                    dash: vec![],
+                    topology: PathTopology::Complex,
+                    ..PathConfig::new(pixel_points)
+                });
+            } else {
+                let (x1, y1) = context.coord.transform(left_n, y_low_n, &context.panel);
+                let (x2, y2) = context.coord.transform(right_n, y_high_n, &context.panel);
+                backend.draw_rect(RectConfig {
+                    x: x1.min(x2) as Precision,
+                    y: y1.min(y2) as Precision,
+                    width: (x1 - x2).abs() as Precision,
+                    height: (y1 - y2).abs() as Precision,
+                    fill: final_color,
+                    stroke,
+                    stroke_width,
+                    opacity: mark_config.opacity as Precision,
+                });
+            }
 
             // E: Labels for Pie
             if is_pie_mode {

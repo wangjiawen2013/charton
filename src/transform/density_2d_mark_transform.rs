@@ -15,7 +15,6 @@ impl<T: Mark> Chart<T> {
     pub(crate) fn transform_density_2d_data(mut self) -> Result<Self, ChartonError> {
         let missing = || ChartonError::Mark("density_2d mark configuration is missing".to_string());
 
-        // --- Step 1: Resolve the input columns exactly once -----------------
         let resolved = self
             .mark
             .as_ref()
@@ -55,7 +54,6 @@ impl<T: Mark> Chart<T> {
             d.inputs_resolved = true;
         }
 
-        // --- Step 2: Read back the resolved parameters ----------------------
         let (x, y, bandwidth, grid, padding) = {
             let d = self
                 .mark
@@ -71,7 +69,6 @@ impl<T: Mark> Chart<T> {
             )
         };
 
-        // --- Step 3: The statistic (public, reused) -------------------------
         // The grid columns are named `x`, `y` and `density` (the transform's
         // defaults).
         let density = Density2DTransform::new(x.clone(), y.clone())
@@ -80,7 +77,6 @@ impl<T: Mark> Chart<T> {
             .with_bandwidth(bandwidth);
         self = self.transform_density_2d(density)?;
 
-        // --- Step 4: The geometry (prepare heatmap cells) -------------------
         // Point the encoding at the grid columns and set the rect bin count to
         // the grid size, so every cell holds exactly one node and nothing is
         // merged. Scale types are known here (the grid is always numeric), so

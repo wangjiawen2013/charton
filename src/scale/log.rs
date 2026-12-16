@@ -253,11 +253,8 @@ impl ScaleTrait for LogScale {
         ScaleDomain::Continuous(min, max)
     }
 
-    /// Force-samples the domain into N points equidistant in log-space.
-    ///
-    /// This is crucial for creating accurate legends for log scales. If we
-    /// sampled linearly, the legend would not reflect the geometric
-    /// progression of the data.
+    /// Picks `n` ticks spaced evenly on the log scale, so a legend shows the
+    /// geometric progression of the data.
     fn sample_n(&self, n: usize) -> Vec<Tick> {
         let (min, max) = self.domain;
 

@@ -15,7 +15,6 @@ impl<T: Mark> Chart<T> {
     pub(crate) fn transform_density_data(mut self) -> Result<Self, ChartonError> {
         let missing = || ChartonError::Mark("density mark configuration is missing".to_string());
 
-        // --- Step 1: Resolve the input columns exactly once -----------------
         let resolved = self
             .mark
             .as_ref()
@@ -46,7 +45,6 @@ impl<T: Mark> Chart<T> {
             d.inputs_resolved = true;
         }
 
-        // --- Step 2: Read back the resolved parameters ----------------------
         let (value, group, bandwidth, kernel, trim, counts, cumulative) = {
             let d = self
                 .mark
@@ -64,7 +62,6 @@ impl<T: Mark> Chart<T> {
             )
         };
 
-        // --- Step 3: The statistic (public, reused) -------------------------
         // The curve is written to a private column, so a user column named
         // `density` cannot collide with it. The `x` encoding still names the
         // value column and does not need rewriting.
@@ -84,7 +81,6 @@ impl<T: Mark> Chart<T> {
         // The estimated curve is the y axis.
         self.encoding.y = Some(crate::encode::y::y(&density_out).with_label("density"));
 
-        // --- Step 4: The geometry (the same prep `mark_area` runs) ----------
         self = self.transform_area_data()?;
 
         Ok(self)

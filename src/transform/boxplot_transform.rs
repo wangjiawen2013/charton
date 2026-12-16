@@ -31,7 +31,6 @@ impl<T: Mark> Chart<T> {
         let y_col = self.data.column(y_name)?;
         let row_count = self.data.height();
 
-        // Prototype capture for type restoration
         let x_col_proto = x_col.clone();
         let mut color_col_proto: Option<ColumnVector> = None;
 
@@ -73,9 +72,7 @@ impl<T: Mark> Chart<T> {
             if x_code == u32::MAX {
                 continue;
             }
-            let c_code = color_categories
-                .as_ref()
-                .map_or(0, |codes| codes[i]);
+            let c_code = color_categories.as_ref().map_or(0, |codes| codes[i]);
             group_map.entry((x_code, c_code)).or_default().push(i);
         }
 
@@ -110,13 +107,8 @@ impl<T: Mark> Chart<T> {
                 );
                 f_sub_idx.push(c_val_f);
 
-                if let Some(indices) =
-                    group_map.get(&(x_idx as u32, c_idx as u32))
-                {
-                    let mut vals: Vec<f64> = indices
-                        .iter()
-                        .filter_map(|&i| y_values[i])
-                        .collect();
+                if let Some(indices) = group_map.get(&(x_idx as u32, c_idx as u32)) {
+                    let mut vals: Vec<f64> = indices.iter().filter_map(|&i| y_values[i]).collect();
                     vals.sort_unstable_by(|a, b| {
                         a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
                     });

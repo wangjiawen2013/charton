@@ -16,6 +16,7 @@ pub mod dataset;
 pub use column::{
     AnyValue, ColumnVector, FromColumnVector, IntoColumn, MISSING_CATEGORY, SemanticType,
 };
+pub(crate) use dataset::RowGroups;
 pub use dataset::{
     AggregateOp, Dataset, DatasetView, FacetPartition, GroupedIndices, RowAccessor, ToDataset,
     get_quantile,

@@ -3,14 +3,10 @@
 //! This module provides the core infrastructure for splitting charts into
 //! multiple panels based on data fields.
 //!
-//! # The two invariants
-//!
-//! A faceted chart is a single visual object, so its panels must all be the same
-//! size and must line up on shared row/column lines. Both invariants are met by
-//! laying the grid out on **tracks** rather than on equally divided cells:
-//! `FacetGridGeometry` owns one width per column and one height per row (axes
-//! and headers included), and every panel is placed at the intersection of a
-//! panel row and a panel column.
+//! All panels in a faceted chart have the same size and line up on shared rows
+//! and columns. To achieve that, `FacetGridGeometry` gives every column one
+//! width and every row one height (including axes and headers), and each panel
+//! sits where its row and column meet.
 //!
 //! # Who owns the axis space
 //!
@@ -205,8 +201,6 @@ impl FacetGridGeometry {
             .map(|(r, _)| metrics.bottom(r))
             .sum();
 
-        // --- Step 1: solve the panel size ------------------------------------
-        //
         // The horizontal axis is laid out as
         //   [y-axis] panel (gap panel)*
         // so it loses `left_tracks` axis tracks and one gap between each pair of
@@ -227,13 +221,9 @@ impl FacetGridGeometry {
         let plot_w = (panel_area_w / cols.max(1) as f64).max(MIN_FACET_PANEL);
         let plot_h = (panel_area_h / rows.max(1) as f64).max(MIN_FACET_PANEL);
 
-        // --- Step 2: accumulate track offsets --------------------------------
-        //
         // Column `c`'s panel starts after every y-axis track up to and including
         // column `c`, plus the `c` panels and `c` gaps that come before it:
-        //
         //   col_x[c] = container.x + Σ_{i<=c} [axis(i)] + c * (plot_w + spacing)
-        //
         // `consumed` is the running Σ above; it is advanced *before* the panel is
         // placed, because the axis track sits to the left of its own panel.
         let mut col_x = Vec::with_capacity(cols);
@@ -247,9 +237,7 @@ impl FacetGridGeometry {
 
         // Row `r`'s header starts after the x-axis tracks of the rows *above* r,
         // plus the `r` groups of (header + panel) and the `r` gaps before it:
-        //
         //   header_y[r] = container.y + Σ_{j<r} [axis(j)] + r * (header_h + plot_h + spacing)
-        //
         // `consumed` is the running Σ above; unlike the x case it is advanced
         // *after* the header, because an x-axis track sits below its own row.
         let mut header_y = Vec::with_capacity(rows);
@@ -479,7 +467,7 @@ impl FacetStrategy {
     }
 }
 
-/// Enables ergonomically setting strategy via string literals (e.g. `"free_x"`).
+/// Reads a strategy name such as `"free_x"`.
 impl From<&str> for FacetStrategy {
     fn from(s: &str) -> Self {
         match s.to_lowercase().as_str() {

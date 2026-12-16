@@ -22,7 +22,6 @@ impl<T: Mark> Chart<T> {
     pub(crate) fn transform_violin_data(mut self) -> Result<Self, ChartonError> {
         let missing = || ChartonError::Mark("violin mark configuration is missing".to_string());
 
-        // --- Step 1: Resolve the input columns exactly once -----------------
         // On a faceted re-run `inputs_resolved` is already `true`, so the
         // cached names are reused verbatim.
         let resolved = self
@@ -59,7 +58,6 @@ impl<T: Mark> Chart<T> {
             v.inputs_resolved = true;
         }
 
-        // --- Step 2: Read back the resolved parameters ----------------------
         let (value, center, group, bandwidth, trim, split, side, band_scale, width, span, overlap) = {
             let v = self
                 .mark
@@ -99,7 +97,6 @@ impl<T: Mark> Chart<T> {
             groupbys.push(g.clone());
         }
 
-        // --- Step 3: The statistic (public, reused) -------------------------
         let density = DensityTransform::new(value.clone())
             .with_as(value_out.clone(), density_out.clone())
             .with_groupbys(groupbys)
@@ -107,7 +104,6 @@ impl<T: Mark> Chart<T> {
             .with_trim(trim);
         self = self.transform_density(density)?;
 
-        // --- Step 4: The geometry (public, reused) --------------------------
         let mut band = BandTransform::new(value_out, density_out)
             .with_as(x_out.clone(), y_out.clone(), pg_out.clone())
             .with_scale(band_scale)
@@ -129,7 +125,6 @@ impl<T: Mark> Chart<T> {
         }
         self = self.transform_band(band)?;
 
-        // --- Step 5: Point the encoding at the generated columns ------------
         // The display labels keep the original column names on the axes even
         // though the encoded fields are now the generated `x`/`y`.
         let mut x_enc = crate::encode::x::x(&x_out);

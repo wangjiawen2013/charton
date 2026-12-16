@@ -16,7 +16,7 @@
 //! 2. A group also carries **identity** — which layer, which series, which mark
 //!    type, which axis. Identity is open-ended (it comes from the data), so it
 //!    becomes a `data-*` attribute rather than a class. Keeping data values out
-//!    of selectors avoids escaping problems and protects the hot path.
+//!    of selectors avoids escaping problems.
 //! 3. An [`Element`](crate::core::semantic::Element) annotates **one
 //!    observation**: the primitives drawn between `begin_element` and
 //!    `end_element` stand for a single tick label or bar. Its value is written on
@@ -31,10 +31,9 @@
 //! | PDF | a marked-content section per whole accessible unit, collected into a tag tree (see [`Structure`](crate::core::semantic::Structure)) |
 //! | raster, GPU | only the clip rectangle: roles cost them nothing |
 //!
-//! Scopes are deliberately coarse. Their number is O(ticks + layers), not
-//! O(points), so this stays compatible with the backends' streaming,
-//! allocation-free design; only the elements a stylesheet is likely to address
-//! individually (tick labels, bars) get a per-observation annotation.
+//! Scopes cover a whole part of the chart, not every point. Only elements a
+//! stylesheet is likely to address one by one (tick labels, bars) get their own
+//! annotation.
 
 use crate::coordinate::Rect;
 

@@ -8,10 +8,8 @@ use crate::scale::Scale;
 use std::collections::{HashMap, HashSet};
 
 impl<T: Mark> Chart<T> {
-    /// Prepares data for area charts by performing stacking and imputation.
-    ///
-    /// This implementation supports the latest physical ColumnVector types, ensuring
-    /// temporal metadata (TimeUnit, Timezone) is preserved through the transformation.
+    /// Reshapes rows into one band per x value and series, filling missing
+    /// series as zero for stacked modes and keeping the x column's type.
     pub(crate) fn transform_area_data(mut self) -> Result<Self, ChartonError> {
         let x_enc = self
             .encoding
@@ -38,7 +36,7 @@ impl<T: Mark> Chart<T> {
 
         let x_col = self.data.column(x_field)?;
 
-        // We clone the column header/metadata to restore physical types in Step 5
+        // Keep only the metadata needed to restore the x column type later.
         let x_prototype = x_col.type_prototype();
 
         let x_values = x_col.to_f64_options();
@@ -100,9 +98,7 @@ impl<T: Mark> Chart<T> {
                 None if matches!(mode, StackMode::None) => f64::NAN,
                 None => 0.0,
             };
-            let series = grid
-                .entry(x_key)
-                .or_insert_with(|| vec![None; group_count]);
+            let series = grid.entry(x_key).or_insert_with(|| vec![None; group_count]);
             series[group] = Some(y_val);
         }
 
@@ -130,10 +126,7 @@ impl<T: Mark> Chart<T> {
                 };
 
                 let series_values = grid.get(&x_key).unwrap();
-                let total: f64 = series_values
-                    .iter()
-                    .map(|value| value.unwrap_or(0.0))
-                    .sum();
+                let total: f64 = series_values.iter().map(|value| value.unwrap_or(0.0)).sum();
                 let offset = if matches!(mode, StackMode::Center) {
                     -total / 2.0
                 } else {
@@ -199,12 +192,10 @@ impl<T: Mark> Chart<T> {
 
         let mut new_ds = Dataset::new();
 
-        // Restore X column based on the physical prototype
         if is_continuous {
             let restored_x = match x_prototype {
                 ColumnVector::Datetime { timezone, .. } => ColumnVector::Datetime {
-                    // Apply round() to ensure values like 0.999... correctly snap back to
-                    // integers, minimizing precision loss during float-to-int conversion.
+                    // Round back to whole time units after float math.
                     data: final_x_f.into_iter().map(|v| v.round() as i64).collect(),
                     validity: None,
                     timezone,
@@ -221,7 +212,6 @@ impl<T: Mark> Chart<T> {
                     data: final_x_f.into_iter().map(|v| v.round() as i64).collect(),
                     validity: None,
                 },
-                // Fallback for all other numeric types to Float64 for coordinate precision
                 _ => ColumnVector::Float64 {
                     data: final_x_f,
                     validity: None,
@@ -230,7 +220,6 @@ impl<T: Mark> Chart<T> {
             new_ds.add_column(x_field, restored_x)?;
         } else {
             let restored_x = match x_prototype {
-                // If original was Categorical, re-encode to preserve memory and speed
                 ColumnVector::Categorical { values, .. } => {
                     let val_map: HashMap<&str, u32> = values
                         .iter()
@@ -249,7 +238,6 @@ impl<T: Mark> Chart<T> {
                         validity: None,
                     }
                 }
-                // Fallback to standard String vector
                 _ => ColumnVector::String {
                     data: final_x_s,
                     validity: None,
@@ -258,7 +246,6 @@ impl<T: Mark> Chart<T> {
             new_ds.add_column(x_field, restored_x)?;
         }
 
-        // Y-axis results of stacking are always Float64 coordinates
         new_ds.add_column(
             format!("{}_{}_min", TEMP_SUFFIX, y_field),
             ColumnVector::Float64 {
@@ -282,7 +269,6 @@ impl<T: Mark> Chart<T> {
         )?;
 
         if let Some(cf) = color_field {
-            // Note: If color_field is also Categorical, you could apply the same re-encoding logic here
             new_ds.add_column(
                 cf,
                 ColumnVector::String {

@@ -23,7 +23,6 @@ use crate::core::data::{ColumnVector, Dataset};
 use crate::error::ChartonError;
 use crate::mark::Mark;
 use crate::stats::kde::Kde;
-use std::collections::{HashMap, HashSet};
 
 // The density options and the estimator live in the statistics module so that
 // the density transform and the point layouts share one implementation. They
@@ -192,67 +191,28 @@ impl<T: Mark> Chart<T> {
         };
 
         let density_values = density_col.to_f64_options();
-
-        // Each group field is mapped to compact codes once, so the row loop
-        // compares small numbers instead of allocating a string per field.
-        let group_maps: Vec<_> = params
-            .groupby
-            .iter()
-            .map(|field| {
-                self.data
-                    .column(field)
-                    .map(|col| col.category_codes_with_missing())
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let group_key = |i: usize| -> Vec<u32> {
-            group_maps.iter().map(|map| map.codes[i]).collect()
-        };
-
-        let group_order: Vec<Vec<u32>> = if params.groupby.is_empty() {
-            vec![Vec::new()]
-        } else {
-            let mut seen = HashSet::new();
-            let mut order = Vec::new();
-            for i in 0..self.data.height() {
-                let key = group_key(i);
-                if seen.insert(key.clone()) {
-                    order.push(key);
-                }
-            }
-            order
-        };
-
-        let mut groups: HashMap<Vec<u32>, Vec<f64>> = HashMap::new();
-        let row_count = self.data.height();
-
-        if !params.groupby.is_empty() {
-            for i in 0..row_count {
-                let Some(value) = density_values[i] else {
-                    continue;
-                };
-                groups.entry(group_key(i)).or_default().push(value);
-            }
-        } else {
-            let all_obs: Vec<f64> = density_values.iter().flatten().copied().collect();
-            groups.insert(Vec::new(), all_obs);
-        }
+        let grouped = self.data.group_rows(
+            &params
+                .groupby
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        )?;
 
         let mut final_x = Vec::new();
         let mut final_y = Vec::new();
         // One output column per groupby field.
         let mut final_groups: Vec<Vec<String>> = vec![Vec::new(); params.groupby.len()];
 
-        for key in group_order {
-            let observations = match groups.get(&key) {
-                Some(obs) if !obs.is_empty() => obs,
-                _ => continue,
-            };
+        for (key, rows) in grouped.keys.iter().zip(&grouped.rows) {
+            let observations: Vec<f64> =
+                rows.iter().filter_map(|&row| density_values[row]).collect();
+            if observations.is_empty() {
+                continue;
+            }
 
-            // Trimmed mode evaluates each group over its own observed range, so
-            // two groups never share a grid and a violin ends at the data
-            // extremes instead of drawing a thin near-zero tail. Untrimmed mode
-            // reuses the one shared grid computed in STEP 0.
+            // Trimmed mode fits each group to its own value range. Otherwise
+            // every group uses the shared grid computed above.
             let eval_points: Vec<f64> = match &untrimmed_grid {
                 Some(grid) => grid.clone(),
                 None => {
@@ -294,7 +254,7 @@ impl<T: Mark> Chart<T> {
             final_x.extend(eval_points);
 
             for (field_index, &code) in key.iter().enumerate() {
-                let label = group_maps[field_index].labels[code as usize].clone();
+                let label = grouped.labels[field_index][code as usize].clone();
                 final_groups[field_index].extend(std::iter::repeat_n(label, STEPS));
             }
         }

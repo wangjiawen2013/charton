@@ -18,22 +18,8 @@ use crate::scale::{Expansion, Scale, ScaleDomain};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Generic Chart structure representing a single visualization layer.
-///
-/// This struct acts as a state machine. It begins in the `NoMark` state where
-/// data and visual encodings are defined. It can then be transitioned into a
-/// specific chart type (like `Chart<MarkPoint>`) or a faceted view.
-///
-/// # Type Parameters
-///
-/// * `T` - The mark type implementing the [Mark] trait. Defaults to `NoMark`,
-///   enabling the "Base Chart" pattern similar to Altair.
-///
-/// # Fields
-///
-/// * `data` - The underlying data source.
-/// * `encoding` - Mapping between data fields and visual channels (x, y, color, etc.).
-/// * `mark` - The specific visual mark configuration. Is `None` when `T` is `NoMark`.
+/// One layer of a chart: a table, the channels mapped to it, and the mark that
+/// draws it. Before a mark is chosen, `T` is `NoMark`.
 #[derive(Clone)]
 pub struct Chart<T: Mark = NoMark> {
     pub(crate) data: Dataset,
@@ -108,15 +94,7 @@ impl MarkStat {
 }
 
 impl Chart<NoMark> {
-    /// Create a new base chart instance with the provided Dataset.
-    ///
-    /// This is the standard entry point for the "Base Chart" pattern. It initializes
-    /// a `Chart<NoMark>` which can be configured with encodings and subsequently
-    /// converted into specific mark types or faceted.
-    ///
-    /// # Arguments
-    ///
-    /// * `source` - Anything that can be converted into a `Dataset`.
+    /// Starts a chart from a table or from any value that can become one.
     pub fn build<S>(source: S) -> Result<Self, ChartonError>
     where
         S: ToDataset,
@@ -329,61 +307,27 @@ impl<T: Mark + Default> Chart<T> {
 }
 
 impl<T: Mark> Chart<T> {
-    /// Apply encoding mappings to the chart.
-    ///
-    /// This method defines how data fields map to visual properties (channels).
-    /// If the chart is in the `NoMark` state, mappings are stored without immediate
-    /// validation to allow for late-binding of the mark type.
-    ///
-    /// If a specific mark type is already assigned (e.g., `Chart<MarkPoint>`), this
-    /// method will immediately trigger the validation pipeline, including:
-    /// 1. Mandatory channel checks (e.g., Bar charts need X and Y).
-    /// 2. Semantic type validation (e.g., Histogram X must be continuous).
-    /// 3. Statistical transformations for the mark (binning, aggregation for
-    ///    box plots, dodging lanes for points, ...).
-    ///
-    /// Missing values are not removed here: a null is handled per channel when
-    /// scales and marks resolve it, so a missing position drops its row while a
-    /// missing colour is kept as the reserved
-    /// [`MISSING_CATEGORY`](crate::core::data::MISSING_CATEGORY) level.
-    ///
-    /// # Arguments
-    ///
-    /// * `enc` - An encoding specification that implements [IntoEncoding].
-    ///
-    /// # Returns
-    ///
-    /// Returns a `Result` containing the updated Chart instance.
+    /// Maps data columns to visual channels. When a mark is already chosen, the
+    /// chart also checks the channels and runs the mark's data preparation.
+    /// Missing values are left in the table; each channel decides later whether
+    /// a missing cell drops the row or becomes a group labelled `"NA"`.
     pub fn encode<U>(mut self, enc: U) -> Result<Self, ChartonError>
     where
         U: IntoEncoding,
     {
-        // 1. Update the internal encoding mappings
         enc.apply(&mut self.encoding);
 
-        // 2. Check if we are in the base (NoMark) state.
-        // If so, we defer validation until a specific mark is assigned via .mark_xxx().
+        // Without a mark there is nothing to check yet.
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<NoMark>() {
             return Ok(self);
         }
 
-        // 3. If a specific mark is present, execute the validation and transformation pipeline.
         self.validate_and_transform()
     }
 
-    /// The core validation and data processing pipeline.
-    ///
-    /// This internal method orchestrates the transformation of raw data into a render-ready state
-    /// by following a strict sequence of operations:
-    ///
-    /// 1. **Identification**: Verifies the mark type and mandatory encoding channels.
-    /// 2. **Initial Resolution**: Infers data types for existing source columns.
-    /// 3. **Schema Validation**: Ensures source data matches mark requirements.
-    /// 4. **Transformation**: Executes mark-specific processing (binning, windows, etc.).
-    /// 5. **Final Resolution**: Resolves types for newly generated/transformed columns.
-    /// 6. **Visual Refinement**: Applies final aesthetic defaults (zero-baselines, padding).
+    /// Checks the channels, runs the mark's data preparation, resolves the
+    /// resulting scale types, and fills in visual defaults.
     pub(crate) fn validate_and_transform(mut self) -> Result<Self, ChartonError> {
-        // --- Step 1: Mark Identification ---
         let mark_type = self
             .mark
             .as_ref()
@@ -392,29 +336,17 @@ impl<T: Mark> Chart<T> {
 
         let stat = MarkStat::of(&mark_type, self.encoding.y2.is_some());
 
-        // Remember the rows as they are *before* the mark-implied statistic runs.
-        // A faceted chart re-runs the statistic on each panel's own subset of
-        // these rows, so no statistic can mix data across panels.
-        //
-        // Only marks that actually run a statistic keep the extra copy; a plain
-        // line, rule or text layer continues to hold a single dataset.
+        // Keep the rows from before the statistic so a faceted chart can run it
+        // again on each panel. Only marks with a statistic need this copy.
         if self.source_data.is_none() && stat != MarkStat::None {
             self.source_data = Some(self.data.clone());
         }
 
-        // --- Step 2: Mandatory Encoding Validation ---
         self.validate_mandatory_encodings(&mark_type)?;
 
-        // --- Step 3: First Pass Semantic Resolution ---
-        // Injects inferred or user-defined Scales into self.encoding
         self.resolve_semantic_types()?;
-
-        // --- Step 4: Scale-to-Mark Validation ---
-        // Checks that the mark (for example a bar or a violin) can work with the
-        // resolved scale on each channel (for example a discrete x axis).
         self.validate_scale_compatibility(&mark_type)?;
 
-        // --- Step 5: Statistical Transformations ---
         self.resolve_pre_transform_encodings()?;
 
         self = match stat {
@@ -432,20 +364,10 @@ impl<T: Mark> Chart<T> {
             MarkStat::None => self,
         };
 
-        // --- Step 6: Second Pass Semantic Resolution ---
-        // Resolve scales for generated columns (count, ecdf, etc.)
-        //
-        // NOTE: This pass also acts as the final guardrail for data-scale consistency.
-        // If a transform (in Step 5) was forced to coerce data into a Discrete format
-        // (e.g., to handle grouping), but the Scale resolved in Step 3/4 remains
-        // Continuous (Linear), this will trigger a type mismatch error.
-        //
-        // This ensures that we never render "dodged" marks (errorbars, or
-        // swarm points) on a continuous axis, as shifting their positions would
-        // invalidate the numerical meaning of the X-coordinate.
+        // Resolve the scales again for columns the statistic generated. If a
+        // mark now needs categories but the scale is still numeric, this reports
+        // the mismatch.
         self.resolve_semantic_types()?;
-
-        // --- Step 7: Visual Refinement ---
         self.apply_visual_defaults()?;
 
         Ok(self)
@@ -541,7 +463,7 @@ impl<T: Mark> Chart<T> {
                 SemanticType::Temporal => Scale::Temporal,
             };
 
-            // --- VALIDATION LOGIC ---
+            // Validation Logic
             if let Some(requested) = manual_scale {
                 match (col.semantic_type(), &requested) {
                     // ILLEGAL: String/Categorical data cannot be mapped to a continuous mathematical axis.
@@ -626,7 +548,7 @@ impl<T: Mark> Chart<T> {
     fn get_expected_scale_types(&self, mark_type: &str) -> HashMap<Channel, Vec<Scale>> {
         let mut expected = HashMap::new();
 
-        // --- GLOBAL CONSTRAINTS ---
+        // Global Constraints
         // Shape encoding is fundamentally categorical.
         expected.insert(Channel::Shape, vec![Scale::Discrete]);
 
@@ -639,7 +561,7 @@ impl<T: Mark> Chart<T> {
         // PathGroup encoding is always categorical (it identifies polygon membership).
         expected.insert(Channel::PathGroup, vec![Scale::Discrete]);
 
-        // --- MARK-SPECIFIC AXIS CONSTRAINTS ---
+        // Mark-Specific Axis Constraints
         match mark_type {
             "bar" | "boxplot" => {
                 // Standard Bar/Box: One axis must be discrete (categories),
@@ -751,12 +673,12 @@ impl<T: Mark> Chart<T> {
             ))
         };
 
-        // --- RESOLVE X-AXIS BINS ---
+        // Resolve X-Axis Bins
         if x_enc.bins.is_none() {
             x_enc.bins = Some(calculate_bins(&x_enc.field)?);
         }
 
-        // --- RESOLVE Y-AXIS BINS ---
+        // Resolve Y-Axis Bins
         // Y-axis binning is only necessary for 2D density plots (rect/heatmap).
         // For standard histograms, Y is the resulting count/frequency.
         if mt == "rect" && y_enc.bins.is_none() {
@@ -775,7 +697,6 @@ impl<T: Mark> Chart<T> {
         let x_enc = self.encoding.x.as_mut().unwrap();
         let y_enc = self.encoding.y.as_mut().unwrap();
 
-        // --- 1. STATISTICAL INTEGRITY & MAGNITUDE BASELINES ---
         // Marks representing magnitude (Bar, Area, Hist) should generally start
         // at zero. A *floating* bar does not: with a `y2` bound it spans an
         // interval (a candlestick body, a waterfall step), and forcing zero
@@ -835,7 +756,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- 2. HALF-STEP PADDING FOR DISCRETE AXES ---
         // Marks that place geometry around a category centre (bars, box plots,
         // rects, violins) and the path-family marks (open trajectories and
         // closed polygons) need half a category step on each side. The same
@@ -859,7 +779,6 @@ impl<T: Mark> Chart<T> {
             }
         }
 
-        // --- 3. FLUSH CONTINUOUS RECTANGLES (HEATMAPS) ---
         // Heatmaps on continuous scales should touch the edges of the plotting area.
         if mt == "rect" || mt == "density_2d" {
             if x_enc.scale_type != Some(Scale::Discrete) && x_enc.expansion.is_none() {
@@ -990,7 +909,7 @@ where
         })?;
 
         match active_scale {
-            // --- DISCRETE DOMAIN ---
+            // Discrete Domain
             // Triggered if Scale is Discrete (even if data is numeric).
             Scale::Discrete => {
                 // Colour is non-positional: a missing value is kept as the
@@ -1013,7 +932,7 @@ where
                 Ok(ScaleDomain::Discrete(labels))
             }
 
-            // --- TEMPORAL DOMAIN ---
+            // Temporal Domain
             // Triggered if Scale is Temporal. Returns a range (min, max) in Unix timestamps.
             Scale::Temporal => {
                 let (min_ts, max_ts) = primary_series.min_max();
@@ -1114,7 +1033,7 @@ where
                     global_max = p_max;
                 }
 
-                // --- HALF-BIN COMPENSATION ---
+                // Half-Bin Compensation
                 let bins = match channel {
                     Channel::X => self.encoding.x.as_ref().and_then(|e| e.bins),
                     Channel::Y => self.encoding.y.as_ref().and_then(|e| e.bins),
@@ -1130,7 +1049,7 @@ where
                     global_max += bin_width / 2.0;
                 }
 
-                // --- ZERO BASELINE ---
+                // Zero Baseline
                 if self.encoding.get_zero_by_channel(channel) {
                     global_min = global_min.min(0.0);
                     global_max = global_max.max(0.0);

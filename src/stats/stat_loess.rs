@@ -14,30 +14,24 @@ pub(crate) fn loess(x: &[f64], y: &[f64], bandwidth: f64) -> (Vec<f64>, Vec<f64>
 
     let mut smoothed_y = Vec::with_capacity(n);
 
-    // PERF: Reuse a single distance buffer to avoid O(N) allocations.
+    // Reuse one buffer for the distances of every point.
     let mut distances: Vec<(usize, f64)> = Vec::with_capacity(n);
 
     for i in 0..n {
         let target_x = x[i];
 
-        // 1. Calculate absolute distances from target_x to all other points.
         distances.clear();
         for (j, &val) in x.iter().enumerate() {
             distances.push((j, (val - target_x).abs()));
         }
 
-        // 2. PERF(Performance): Partial sort using Quickselect (select_nth_unstable_by).
-        // This finds the k-nearest neighbors in O(N) average time,
-        // significantly faster than a full O(N log N) sort.
-        // We use partial_cmp().unwrap_or because distances are non-NaN f64s.
+        // Put the nearest neighbours first without sorting all the rest.
         let (neighbors, _, _) = distances.select_nth_unstable_by(k - 1, |a, b| {
             a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)
         });
 
-        // 3. Determine the maximum distance in the neighborhood for weighting.
         let max_dist = neighbors.iter().map(|d| d.1).fold(0.0, f64::max);
 
-        // If all neighbors are at the same X, local regression is vertical (invalid).
         if max_dist == 0.0 {
             smoothed_y.push(y[i]);
             continue;
