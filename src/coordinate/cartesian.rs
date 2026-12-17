@@ -71,6 +71,39 @@ impl CoordinateTrait for Cartesian2D {
         )
     }
 
+    fn rect_panel_axes<'a>(
+        &'a self,
+        panel: &'a Rect,
+        x_explicit: Option<&'a [ExplicitTick]>,
+        y_explicit: Option<&'a [ExplicitTick]>,
+        theme: &'a Theme,
+    ) -> Option<crate::core::axis::PanelAxes<'a>> {
+        Some(crate::core::axis::PanelAxes::new(
+            self, panel, x_explicit, y_explicit, theme,
+        ))
+    }
+
+    fn render_axes_with(
+        &self,
+        backend: &mut dyn RenderBackend,
+        theme: &Theme,
+        panel: &Rect,
+        visibility: AxisVisibility,
+        axes: &crate::core::axis::PanelAxes<'_>,
+    ) -> Result<(), ChartonError> {
+        crate::render::axis_renderer::render_axes_with(backend, theme, panel, axes, visibility)
+    }
+
+    fn render_grid_lines_with(
+        &self,
+        backend: &mut dyn RenderBackend,
+        theme: &Theme,
+        panel: &Rect,
+        axes: &crate::core::axis::PanelAxes<'_>,
+    ) -> Result<(), ChartonError> {
+        crate::render::axis_renderer::render_grid_with(backend, theme, panel, axes)
+    }
+
     /// Transforms logical data coordinates [0, 1] into physical screen pixels.
     /// Use this for rendering Mark geometries; for Axis rendering, calculate positions
     /// directly from the panel boundaries to ensure the visual frame remains fixed.

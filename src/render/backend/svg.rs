@@ -1,6 +1,13 @@
+//! Writes drawing commands as SVG elements.
+//!
+//! Shape and rectangle runs that share one paint are wrapped in a parent `<g>`
+//! so repeated fill/stroke attributes are written once. Each shape stays its
+//! own element, preserving drawing order, `data-value` scopes, group structure,
+//! clip paths and gradients.
+//!
 use crate::Precision;
 use crate::core::layer::{
-    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RectRun, RenderBackend,
     ShapePlacement, ShapeRun, ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::{A11y, Element, Group, Role};
@@ -361,6 +368,32 @@ impl<'a> SvgBackend<'a> {
         let _ = self.body.write_str(" />\n");
     }
 
+    /// Writes one `<rect>`; `grouped` means the paint is on the parent `<g>`.
+    fn write_rect_element(
+        &mut self,
+        x: Precision,
+        y: Precision,
+        width: Precision,
+        height: Precision,
+        paint: &Paint,
+        grouped: bool,
+    ) {
+        let _ = self.body.write_str(r#"<rect x=""#);
+        write_num(self.body, x);
+        let _ = self.body.write_str(r#"" y=""#);
+        write_num(self.body, y);
+        let _ = self.body.write_str(r#"" width=""#);
+        write_num(self.body, width);
+        let _ = self.body.write_str(r#"" height=""#);
+        write_num(self.body, height);
+        self.body.push('"');
+        if !grouped {
+            write_paint_attrs(self.body, paint);
+        }
+        self.write_element_value();
+        let _ = self.body.write_str(" />\n");
+    }
+
     /// Writes one `<polygon>`, moved and scaled when `placement` is set.
     fn write_polygon_element(
         &mut self,
@@ -597,24 +630,36 @@ impl RenderBackend for SvgBackend<'_> {
         if fill.is_none() && stroke.is_none() {
             return;
         }
-
-        let _ = self.body.write_str(r#"<rect x=""#);
-        write_num(self.body, x);
-        let _ = self.body.write_str(r#"" y=""#);
-        write_num(self.body, y);
-        let _ = self.body.write_str(r#"" width=""#);
-        write_num(self.body, width);
-        let _ = self.body.write_str(r#"" height=""#);
-        write_num(self.body, height);
-        self.body.push('"');
+        self.close_paint();
         // The fill fades with the opacity; the outline stays solid, matching
         // the other backends.
-        write_paint_attrs(
-            self.body,
-            &Paint::of(fill, opacity, stroke, 1.0, stroke_width),
-        );
-        self.write_element_value();
-        let _ = self.body.write_str(" />\n");
+        let paint = Paint::of(fill, opacity, stroke, 1.0, stroke_width);
+        self.write_rect_element(x, y, width, height, &paint, false);
+    }
+
+    fn draw_rect_run(&mut self, run: &RectRun<'_>) {
+        if run.items.is_empty() {
+            return;
+        }
+        let paint = Paint::of(run.fill, run.opacity, run.stroke, 1.0, run.stroke_width);
+        if paint.fill.is_none() && paint.stroke.is_none() {
+            return;
+        }
+        let grouped = self.open_paint(&paint, run.items.len());
+        for (index, item) in run.items.iter().enumerate() {
+            let element = run
+                .elements
+                .and_then(|elements| elements.get(index))
+                .copied()
+                .flatten();
+            if let Some(element) = element {
+                self.begin_element(element);
+            }
+            self.write_rect_element(item.x, item.y, item.width, item.height, &paint, grouped);
+            if element.is_some() {
+                self.end_element();
+            }
+        }
     }
 
     fn draw_path(&mut self, config: PathConfig) {
@@ -842,6 +887,52 @@ mod tests {
                 opacity: placed.opacity,
                 items: &items,
             });
+        }
+
+        assert_eq!(primitive, run);
+    }
+
+    /// A one-item rectangle run must write exactly what `draw_rect` writes.
+    #[test]
+    fn one_item_rect_run_matches_draw_rect() {
+        let config = RectConfig {
+            x: 5.25,
+            y: 6.5,
+            width: 12.0,
+            height: 8.0,
+            fill: SingleColor::literal("#abcdef"),
+            stroke: SingleColor::literal("#111111"),
+            stroke_width: 1.0,
+            opacity: 0.75,
+        };
+        let placed = crate::core::layer::RectPlacement {
+            x: config.x,
+            y: config.y,
+            width: config.width,
+            height: config.height,
+        };
+
+        let mut primitive = String::new();
+        {
+            let mut sink = backend(&mut primitive);
+            sink.begin_element(Element::new("v"));
+            sink.draw_rect(config);
+            sink.end_element();
+        }
+
+        let mut run = String::new();
+        {
+            let mut sink = backend(&mut run);
+            sink.begin_element(Element::new("v"));
+            sink.draw_rect_run(&RectRun {
+                fill: SingleColor::literal("#abcdef"),
+                stroke: SingleColor::literal("#111111"),
+                stroke_width: 1.0,
+                opacity: 0.75,
+                items: &[placed],
+                elements: Some(&[Some(Element::new("v"))]),
+            });
+            sink.end_element();
         }
 
         assert_eq!(primitive, run);

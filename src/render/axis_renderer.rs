@@ -11,7 +11,7 @@
 
 use crate::Precision;
 use crate::coordinate::{AxisVisibility, CoordinateTrait, Rect};
-use crate::core::axis::{AxisSide, AxisView};
+use crate::core::axis::{AxisSide, AxisView, PanelAxes};
 use crate::core::layer::{LineConfig, PathConfig, PathTopology, RenderBackend, TextConfig};
 use crate::core::semantic::{AxisKind, Element, Group, Role};
 use crate::error::ChartonError;
@@ -32,6 +32,18 @@ pub fn render_axes(
     y_explicit: Option<&[ExplicitTick]>,
     visibility: AxisVisibility,
 ) -> Result<(), ChartonError> {
+    let axes = PanelAxes::new(coord, panel, x_explicit, y_explicit, theme);
+    render_axes_with(backend, theme, panel, &axes, visibility)
+}
+
+/// Draws both value axes from an already resolved [`PanelAxes`].
+pub(crate) fn render_axes_with(
+    backend: &mut dyn RenderBackend,
+    theme: &Theme,
+    panel: &Rect,
+    axes: &PanelAxes<'_>,
+    visibility: AxisVisibility,
+) -> Result<(), ChartonError> {
     for (side, visible) in [
         (AxisSide::Bottom, visibility.show_x),
         (AxisSide::Left, visibility.show_y),
@@ -40,7 +52,10 @@ pub fn render_axes(
             continue;
         }
 
-        let axis = AxisView::new(coord, side, panel, x_explicit, y_explicit, theme);
+        let axis = match side {
+            AxisSide::Bottom => axes.bottom(),
+            AxisSide::Left => axes.left(),
+        };
         let kind = match side {
             AxisSide::Bottom => AxisKind::X,
             AxisSide::Left => AxisKind::Y,
@@ -54,13 +69,13 @@ pub fn render_axes(
         draw_spine(backend, theme, panel, side)?;
         backend.end_group();
 
-        draw_ticks(backend, &axis)?;
+        draw_ticks(backend, axis)?;
 
         // The title is the axis' name; it is skipped when no title was set, so
         // no empty group is emitted.
         if !axis.title().is_empty() {
             backend.begin_group(&Group::new(Role::AxisTitle));
-            draw_title(backend, &axis)?;
+            draw_title(backend, axis)?;
             backend.end_group();
         }
 
@@ -257,14 +272,18 @@ pub(crate) fn render_grid(
     x_explicit: Option<&[ExplicitTick]>,
     y_explicit: Option<&[ExplicitTick]>,
 ) -> Result<(), ChartonError> {
-    let bottom = AxisView::new(
-        coord,
-        AxisSide::Bottom,
-        panel,
-        x_explicit,
-        y_explicit,
-        theme,
-    );
+    let axes = PanelAxes::new(coord, panel, x_explicit, y_explicit, theme);
+    render_grid_with(backend, theme, panel, &axes)
+}
+
+/// Draws the background grid from an already resolved [`PanelAxes`].
+pub(crate) fn render_grid_with(
+    backend: &mut dyn RenderBackend,
+    theme: &Theme,
+    panel: &Rect,
+    axes: &PanelAxes<'_>,
+) -> Result<(), ChartonError> {
+    let bottom = axes.bottom();
     for tick in bottom.ticks() {
         let (x, _) = bottom.tick_point(bottom.scale().normalize(tick.value));
         backend.draw_line(LineConfig {
@@ -279,7 +298,7 @@ pub(crate) fn render_grid(
         });
     }
 
-    let left = AxisView::new(coord, AxisSide::Left, panel, x_explicit, y_explicit, theme);
+    let left = axes.left();
     for tick in left.ticks() {
         let (_, y) = left.tick_point(left.scale().normalize(tick.value));
         backend.draw_line(LineConfig {

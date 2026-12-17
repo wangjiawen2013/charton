@@ -1,7 +1,15 @@
+//! Draws a chart directly into a PDF page through krilla.
+//!
+//! The backend writes shapes, text and groups straight to the page content.
+//! Consecutive opaque rectangles with the same fill can be merged into one
+//! compound path; translucent or stroked rectangles stay separate so their
+//! blending and joins are unchanged. Font faces are cached process-wide and
+//! reused across documents (each document still embeds only what it uses).
+//!
 use crate::Precision;
 use crate::core::font::{FontRequest, line_metrics, run_width, shape};
 use crate::core::layer::{
-    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RectRun, RenderBackend,
     ShapePlacement, ShapeRun, ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::{Group, Structure};
@@ -311,7 +319,7 @@ impl<'a, 'p> PdfBackend<'a, 'p> {
         {
             return Ok(entry.clone());
         }
-        let resolved = Arc::new(crate::core::font::resolve_pdf_fonts(family, request)?);
+        let resolved = crate::core::font::resolve_pdf_fonts(family, request)?;
         self.fonts
             .entry(family.to_string())
             .or_default()
@@ -493,6 +501,52 @@ impl RenderBackend for PdfBackend<'_, '_> {
         self.set_paint(fill, stroke);
         if let Some(path) = Self::rect_path(config.x, config.y, config.width, config.height) {
             self.surface.draw_path(&path);
+        }
+    }
+
+    fn draw_rect_run(&mut self, run: &RectRun<'_>) {
+        if run.items.is_empty() {
+            return;
+        }
+        let fill = Self::fill_with_rule(&run.fill, run.opacity, FillRule::NonZero);
+        let stroke = Self::stroke(
+            &run.stroke,
+            run.stroke_width,
+            1.0,
+            LineCap::Butt,
+            LineJoin::Miter,
+            &[],
+        );
+        if fill.is_none() && stroke.is_none() {
+            return;
+        }
+
+        // Opaque, fill-only rectangles of one colour overlap identically whether
+        // they are drawn one by one or as one non-zero compound path. Anything
+        // translucent or stroked stays on the per-rectangle path so blending and
+        // outline joins cannot change.
+        let opaque = run.opacity >= 1.0 && run.fill.rgba()[3] >= 1.0;
+        if opaque && stroke.is_none() && run.items.len() >= 2 {
+            let mut builder = PathBuilder::new();
+            let mut any = false;
+            for item in run.items {
+                if let Some(rect) = Rect::from_xywh(item.x, item.y, item.width, item.height) {
+                    builder.push_rect(rect);
+                    any = true;
+                }
+            }
+            if any && let Some(path) = builder.finish() {
+                self.set_paint(fill, None);
+                self.surface.draw_path(&path);
+                return;
+            }
+        }
+
+        self.set_paint(fill, stroke);
+        for item in run.items {
+            if let Some(path) = Self::rect_path(item.x, item.y, item.width, item.height) {
+                self.surface.draw_path(&path);
+            }
         }
     }
 

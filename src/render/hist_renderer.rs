@@ -1,10 +1,11 @@
 use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
-use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
+use crate::core::layer::{MarkRenderer, RectConfig, RectPlacement, RenderBackend};
 use crate::core::semantic::{Group, Role};
 use crate::error::ChartonError;
 use crate::mark::histogram::MarkHist;
+use crate::render::run_emitter::{RectRunEmitter, ShapeStyle};
 
 impl MarkRenderer for Chart<MarkHist> {
     fn render_marks(
@@ -115,9 +116,26 @@ impl MarkRenderer for Chart<MarkHist> {
         for (group_key, rects) in groups_render_data {
             // One scope per series: all bins of a series can be addressed together.
             backend.begin_group(&Group::new(Role::Series).series_opt(group_key.as_deref()));
+            let mut emitter: RectRunEmitter<'static> = RectRunEmitter::new();
             for config in rects {
-                backend.draw_rect(config);
+                emitter.push(
+                    backend,
+                    ShapeStyle::new(
+                        config.fill,
+                        config.stroke,
+                        config.stroke_width,
+                        config.opacity,
+                    ),
+                    RectPlacement {
+                        x: config.x,
+                        y: config.y,
+                        width: config.width,
+                        height: config.height,
+                    },
+                    None,
+                );
             }
+            emitter.flush(backend);
             backend.end_group();
         }
 

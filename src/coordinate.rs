@@ -2,6 +2,7 @@ pub mod cartesian;
 pub mod geo;
 pub mod polar;
 
+use crate::core::axis::PanelAxes;
 use crate::core::layer::RenderBackend;
 use crate::error::ChartonError;
 use crate::scale::{ExplicitTick, ScaleTrait};
@@ -97,6 +98,42 @@ pub trait CoordinateTrait: Send + Sync {
         x_explicit: Option<&[ExplicitTick]>,
         y_explicit: Option<&[ExplicitTick]>,
     ) -> Result<(), ChartonError>;
+
+    /// Resolves the rectangular panel's two value axes once so grid and axes
+    /// can share the same ticks. Non-rectangular systems return `None` and keep
+    /// their own axis pipeline.
+    fn rect_panel_axes<'a>(
+        &'a self,
+        _panel: &'a Rect,
+        _x_explicit: Option<&'a [ExplicitTick]>,
+        _y_explicit: Option<&'a [ExplicitTick]>,
+        _theme: &'a Theme,
+    ) -> Option<PanelAxes<'a>> {
+        None
+    }
+
+    /// Draws the axes using a previously resolved pair of panel axes.
+    fn render_axes_with(
+        &self,
+        svg: &mut dyn RenderBackend,
+        theme: &Theme,
+        panel: &Rect,
+        visibility: AxisVisibility,
+        _axes: &PanelAxes<'_>,
+    ) -> Result<(), ChartonError> {
+        self.render_axes(svg, theme, panel, None, None, visibility)
+    }
+
+    /// Draws the background grid using a previously resolved pair of panel axes.
+    fn render_grid_lines_with(
+        &self,
+        backend: &mut dyn RenderBackend,
+        theme: &Theme,
+        panel: &Rect,
+        _axes: &PanelAxes<'_>,
+    ) -> Result<(), ChartonError> {
+        self.render_grid_lines(backend, theme, panel, None, None)
+    }
 
     /// Turns a point in unit coordinates (0..1 on both axes) into a pixel
     /// position inside `panel`.

@@ -51,7 +51,7 @@ use crate::error::ChartonError;
 use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont};
 #[cfg(any(feature = "png", feature = "pdf"))]
 use fontdb::{Database, Family, ID, Query, Stretch, Style, Weight};
-#[cfg(feature = "png")]
+#[cfg(any(feature = "png", feature = "pdf"))]
 use std::collections::HashMap;
 
 /// Process-wide font database: every system font plus the bundled Inter face.
@@ -315,6 +315,9 @@ pub(crate) fn run_width(placements: &[ShapedGlyph]) -> f32 {
 /// fallbacks for characters the earlier faces cannot draw.
 #[cfg(feature = "png")]
 pub(crate) struct RasterFontStack {
+    /// Process-wide identity, stable even if two threads race to build the
+    /// same stack; glyph caches key on it instead of on an Arc address.
+    id: u64,
     faces: Vec<FontArc>,
 }
 
@@ -324,9 +327,19 @@ impl RasterFontStack {
     pub(crate) fn faces(&self) -> &[FontArc] {
         &self.faces
     }
+
+    /// A process-wide identity for this resolved stack.
+    pub(crate) const fn id(&self) -> u64 {
+        self.id
+    }
 }
 
 #[cfg(feature = "png")]
+static NEXT_RASTER_STACK_ID: AtomicU64 = AtomicU64::new(1);
+
+#[cfg(feature = "png")]
+use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(any(feature = "png", feature = "pdf"))]
 use std::sync::{Arc, RwLock};
 
 /// Resolved chains keyed by family stack and then face request, so a stack is
@@ -380,7 +393,10 @@ pub(crate) fn get_raster_fonts(
         )));
     }
 
-    let fonts = Arc::new(RasterFontStack { faces });
+    let fonts = Arc::new(RasterFontStack {
+        id: NEXT_RASTER_STACK_ID.fetch_add(1, Ordering::Relaxed),
+        faces,
+    });
     raster_stacks()
         .write()
         .unwrap()
@@ -417,7 +433,13 @@ fn load_pdf_font(id: ID) -> Option<(krilla::text::Font, FontArc)> {
 pub(crate) fn resolve_pdf_fonts(
     stack: &str,
     request: FontRequest,
-) -> Result<Vec<(krilla::text::Font, FontArc)>, ChartonError> {
+) -> Result<Arc<Vec<(krilla::text::Font, FontArc)>>, ChartonError> {
+    if let Some(by_request) = pdf_stacks().read().unwrap().get(stack)
+        && let Some(fonts) = by_request.get(&request)
+    {
+        return Ok(fonts.clone());
+    }
+
     let fonts: Vec<(krilla::text::Font, FontArc)> = resolve_candidates(stack, request)?
         .into_iter()
         .filter_map(load_pdf_font)
@@ -427,7 +449,30 @@ pub(crate) fn resolve_pdf_fonts(
             "matched fonts for the family stack {stack:?} could not be loaded"
         )));
     }
+
+    let fonts = Arc::new(fonts);
+    pdf_stacks()
+        .write()
+        .unwrap()
+        .entry(stack.to_string())
+        .or_default()
+        .insert(request, fonts.clone());
     Ok(fonts)
+}
+
+/// Resolved PDF chains keyed by family stack and face request. Parsing the
+/// fallback chain is expensive and the parsed handles are document-independent,
+/// so they are shared across documents; each document still subsets and embeds
+/// only the glyphs it uses.
+#[cfg(feature = "pdf")]
+type PdfStacks = HashMap<String, HashMap<FontRequest, Arc<Vec<(krilla::text::Font, FontArc)>>>>;
+
+#[cfg(feature = "pdf")]
+static PDF_STACKS: OnceLock<RwLock<PdfStacks>> = OnceLock::new();
+
+#[cfg(feature = "pdf")]
+fn pdf_stacks() -> &'static RwLock<PdfStacks> {
+    PDF_STACKS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
 #[cfg(all(test, any(feature = "png", feature = "pdf")))]
@@ -473,6 +518,14 @@ mod tests {
             FontRequest::from_css("nonsense", "slanted"),
             FontRequest::NORMAL
         );
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn pdf_font_chains_are_cached() {
+        let first = resolve_pdf_fonts(DEFAULT_FONT_STACK, FontRequest::NORMAL).unwrap();
+        let second = resolve_pdf_fonts(DEFAULT_FONT_STACK, FontRequest::NORMAL).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
     }
 
     /// The chain starts on the bundled face when nothing else is requested, and

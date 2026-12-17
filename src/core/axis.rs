@@ -233,6 +233,47 @@ impl<'a> AxisView<'a> {
     }
 }
 
+/// Both physical sides of a rectangular panel, resolved once.
+///
+/// Layout measurement, grid lines and the axes themselves all read the same
+/// ticks and band geometry. Building the two views once and sharing them keeps
+/// a categorical axis from resolving and thinning its tick list several times
+/// per panel.
+pub struct PanelAxes<'a> {
+    bottom: AxisView<'a>,
+    left: AxisView<'a>,
+}
+
+impl<'a> PanelAxes<'a> {
+    pub(crate) fn new(
+        coord: &'a dyn CoordinateTrait,
+        panel: &'a Rect,
+        x_explicit: Option<&'a [ExplicitTick]>,
+        y_explicit: Option<&'a [ExplicitTick]>,
+        theme: &'a Theme,
+    ) -> Self {
+        Self {
+            bottom: AxisView::new(
+                coord,
+                AxisSide::Bottom,
+                panel,
+                x_explicit,
+                y_explicit,
+                theme,
+            ),
+            left: AxisView::new(coord, AxisSide::Left, panel, x_explicit, y_explicit, theme),
+        }
+    }
+
+    pub(crate) const fn bottom(&self) -> &AxisView<'a> {
+        &self.bottom
+    }
+
+    pub(crate) const fn left(&self) -> &AxisView<'a> {
+        &self.left
+    }
+}
+
 /// The depth of an axis band and the offsets of the things inside it.
 ///
 /// All offsets are measured from the axis spine (the panel edge) outwards, so

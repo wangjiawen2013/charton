@@ -181,7 +181,20 @@ impl LabelFit {
     /// closer along the axis than its own width without being thinned: its long
     /// dimension is not what would hit the neighbour.
     fn fits(&self, scale: &dyn ScaleTrait, ticks: &[Tick], available: f64) -> bool {
-        if ticks.len() <= 1 {
+        self.fits_with_step(scale, ticks, 1, available)
+    }
+
+    /// Checks every pair that survives keeping every `step`th tick, without
+    /// building the thinned list. This is what lets a categorical axis find
+    /// its spacing in place instead of cloning the whole tick list per step.
+    fn fits_with_step(
+        &self,
+        scale: &dyn ScaleTrait,
+        ticks: &[Tick],
+        step: usize,
+        available: f64,
+    ) -> bool {
+        if ticks.len() <= step {
             return true;
         }
 
@@ -192,19 +205,25 @@ impl LabelFit {
         let same_line_gap = self.font_size * LABEL_GAP_IN_FONTS;
         let line_gap = self.font_size * LINE_GAP_IN_FONTS;
 
-        ticks.windows(2).all(|pair| {
-            let distance = tick_gap(scale, &pair[0], &pair[1], available);
+        let mut first_index = 0;
+        while first_index + step < ticks.len() {
+            let second_index = first_index + step;
+            let distance = tick_gap(scale, &ticks[first_index], &ticks[second_index], available);
             let (dx, dy) = (axis_x * distance, axis_y * distance);
             let along = (dx * along_text.0 + dy * along_text.1).abs();
             let across = (dx * across_text.0 + dy * across_text.1).abs();
 
-            let first = label_box(&pair[0].label, self.font_size);
-            let second = label_box(&pair[1].label, self.font_size);
+            let first = label_box(&ticks[first_index].label, self.font_size);
+            let second = label_box(&ticks[second_index].label, self.font_size);
             let same_line_clear = along >= first.width.max(second.width) + same_line_gap;
             let parallel_clear = across >= first.ink_height.max(second.ink_height) + line_gap;
 
-            same_line_clear || parallel_clear
-        })
+            if !(same_line_clear || parallel_clear) {
+                return false;
+            }
+            first_index = second_index;
+        }
+        true
     }
 }
 
@@ -330,9 +349,8 @@ fn fit_discrete(
     // that survive it fit; the loop is cheap because each step visits only the
     // labels it keeps, and an axis rarely needs a large step.
     for step in 2..ticks.len() {
-        let thinned: Vec<Tick> = ticks.iter().step_by(step).cloned().collect();
-        if layout.fits(scale, &thinned, available) {
-            return thinned;
+        if layout.fits_with_step(scale, &ticks, step, available) {
+            return ticks.iter().step_by(step).cloned().collect();
         }
     }
 

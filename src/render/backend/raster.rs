@@ -1,14 +1,29 @@
+//! Draws a chart into an RGBA pixel buffer (PNG output).
+//!
+//! The backend keeps the common drawing operations fast without changing what
+//! they mean:
+//!
+//! - solid axis-aligned rectangles are filled and stroked analytically;
+//! - repeated markers reuse a pre-rendered stamp, so a scatter only touches the
+//!   pixels each marker actually covers;
+//! - dense solid polylines are painted as a union of round-capped segments
+//!   instead of building one huge stroked path;
+//! - text reuses cached glyph outlines and small coverage masks;
+//! - anything unusual (rotation, soft clip edges, dashes, long segments) falls
+//!   back to tiny-skia, so these fast routes change speed, not appearance.
+//!
 use crate::Precision;
 use crate::core::font::{em_scale, line_metrics, run_width, shape};
 use crate::core::layer::{
-    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RenderBackend, ShapeId,
-    ShapePlacement, ShapeRun, ShapeTemplate, TextConfig,
+    GradientRectConfig, LineConfig, PathConfig, PathTopology, RectConfig, RectRun, RenderBackend,
+    ShapeId, ShapePlacement, ShapeRun, ShapeTemplate, TextConfig,
 };
 use crate::core::semantic::Group;
 use crate::error::ChartonError;
 use crate::visual::color::SingleColor;
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock, RwLock};
 use tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect as SkiaRect,
     Stroke, Transform,
@@ -35,6 +50,10 @@ pub struct RasterBackend<'a> {
     clip_stack: Vec<Option<ClipRect>>,
     /// Shapes and pre-drawn copies reused during this drawing.
     shapes: ShapeCache,
+    /// Scratch coverage buffer and touched-pixel list for direct dense
+    /// polyline stroking. Sized lazily, reused across paths in one drawing.
+    path_mask: Vec<u8>,
+    path_touched: Vec<u32>,
 }
 
 impl<'a> RasterBackend<'a> {
@@ -47,6 +66,8 @@ impl<'a> RasterBackend<'a> {
             mask: None,
             clip_stack: Vec::new(),
             shapes: ShapeCache::new(),
+            path_mask: Vec::new(),
+            path_touched: Vec::new(),
         }
     }
 
@@ -312,6 +333,318 @@ impl<'a> RasterBackend<'a> {
         }
     }
 
+    /// Strokes a dense, simple polyline directly through a reusable coverage
+    /// mask instead of building a stroked path.
+    ///
+    /// This is the generic path primitive's fast route for solid, axis-aligned
+    /// open strokes with many short segments (line charts, trajectories, path
+    /// marks). Each segment contributes a capsule (the round-join/round-cap
+    /// stroke region); the union is accumulated in a scratch mask and blended
+    /// once, so transparency never double-blends at joins. Large segments or
+    /// complex work fall back to the general stroker.
+    fn try_dense_polyline_stroke(
+        &mut self,
+        subpaths: &[Vec<(Precision, Precision)>],
+        stroke: &SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+    ) -> bool {
+        const MIN_POINTS: usize = 64;
+        const MAX_SEGMENT_CELLS: f64 = 65_536.0;
+        const MAX_TOTAL_CELLS: f64 = 8_000_000.0;
+
+        let total_points: usize = subpaths.iter().map(Vec::len).sum();
+        if total_points < MIN_POINTS {
+            return false;
+        }
+        if stroke.is_none() || stroke_width <= 0.0 {
+            return false;
+        }
+        let transform = self.transform;
+        if transform.kx != 0.0
+            || transform.ky != 0.0
+            || transform.sx <= 0.0
+            || (transform.sx - transform.sy).abs() > f32::EPSILON * transform.sx.max(1.0)
+        {
+            return false;
+        }
+
+        let sx = transform.sx;
+        let sy = transform.sy;
+        let tx = transform.tx;
+        let ty = transform.ty;
+        let radius = stroke_width * sx / 2.0;
+        let cover = radius + 0.5;
+
+        // One prepass: device bounds and a work estimate. Reject unusual
+        // geometry so the general path stroker keeps handling long segments.
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut total_cells = 0.0_f64;
+        for points in subpaths {
+            let mut previous: Option<(f32, f32)> = None;
+            for &(lx, ly) in points {
+                let x = lx * sx + tx;
+                let y = ly * sy + ty;
+                if !x.is_finite() || !y.is_finite() {
+                    return false;
+                }
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+                if let Some((x0, y0)) = previous {
+                    let cells_x = ((x - x0).abs() + 2.0 * cover).ceil().max(1.0) as f64;
+                    let cells_y = ((y - y0).abs() + 2.0 * cover).ceil().max(1.0) as f64;
+                    let cells = cells_x * cells_y;
+                    if cells > MAX_SEGMENT_CELLS {
+                        return false;
+                    }
+                    total_cells += cells;
+                    if total_cells > MAX_TOTAL_CELLS {
+                        return false;
+                    }
+                }
+                previous = Some((x, y));
+            }
+        }
+        if !min_x.is_finite() {
+            return false;
+        }
+        let decision = self.clip_decision(Bounds {
+            left: min_x - radius,
+            top: min_y - radius,
+            right: max_x + radius,
+            bottom: max_y + radius,
+        });
+        if decision == Clip::Cull {
+            return true;
+        }
+        if decision != Clip::Inside {
+            return false;
+        }
+
+        let pixmap_width = self.pixmap.width() as i32;
+        let pixmap_height = self.pixmap.height() as i32;
+        let width_usize = pixmap_width as usize;
+        let mask_len = width_usize * pixmap_height as usize;
+        if self.path_mask.len() < mask_len {
+            self.path_mask.resize(mask_len, 0);
+        }
+        self.path_touched.clear();
+
+        // Rasterise the union of capsules into the scratch mask.
+        for points in subpaths {
+            let mut previous: Option<(f32, f32)> = None;
+            for &(lx, ly) in points {
+                let x1 = lx * sx + tx;
+                let y1 = ly * sy + ty;
+                if let Some((x0, y0)) = previous {
+                    let seg_min_x = x0.min(x1) - cover;
+                    let seg_max_x = x0.max(x1) + cover;
+                    let seg_min_y = y0.min(y1) - cover;
+                    let seg_max_y = y0.max(y1) + cover;
+                    let px0 = (seg_min_x.floor() as i32).max(0);
+                    let px1 = (seg_max_x.ceil() as i32).min(pixmap_width);
+                    let py0 = (seg_min_y.floor() as i32).max(0);
+                    let py1 = (seg_max_y.ceil() as i32).min(pixmap_height);
+                    if px0 >= px1 || py0 >= py1 {
+                        previous = Some((x1, y1));
+                        continue;
+                    }
+                    let dx = x1 - x0;
+                    let dy = y1 - y0;
+                    let len2 = dx * dx + dy * dy;
+                    let inv_len2 = if len2 > 0.0 { 1.0 / len2 } else { 0.0 };
+                    for py in py0..py1 {
+                        let cy = py as f32 + 0.5;
+                        let row = py as usize * width_usize;
+                        for px in px0..px1 {
+                            let cx = px as f32 + 0.5;
+                            let t = if len2 > 0.0 {
+                                (((cx - x0) * dx + (cy - y0) * dy) * inv_len2).clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                            let qx = x0 + t * dx;
+                            let qy = y0 + t * dy;
+                            let dist_x = cx - qx;
+                            let dist_y = cy - qy;
+                            let distance = (dist_x * dist_x + dist_y * dist_y).sqrt();
+                            let coverage = (cover - distance).clamp(0.0, 1.0);
+                            if coverage <= 0.0 {
+                                continue;
+                            }
+                            let value = (coverage * 255.0 + 0.5) as u8;
+                            if value == 0 {
+                                continue;
+                            }
+                            let index = row + px as usize;
+                            let slot = &mut self.path_mask[index];
+                            if *slot == 0 {
+                                self.path_touched.push(index as u32);
+                            }
+                            if value > *slot {
+                                *slot = value;
+                            }
+                        }
+                    }
+                }
+                previous = Some((x1, y1));
+            }
+        }
+
+        // Composite the accumulated coverage once with the stroke's paint.
+        let solid = Solid::new(stroke.rgba(), opacity);
+        if solid.alpha == 0 {
+            for &index in &self.path_touched {
+                self.path_mask[index as usize] = 0;
+            }
+            self.path_touched.clear();
+            return true;
+        }
+        let table = StampPaint::new(&solid);
+        let Self {
+            pixmap,
+            path_mask,
+            path_touched,
+            ..
+        } = self;
+        let data = pixmap.data_mut();
+        for &index in path_touched.iter() {
+            let index = index as usize;
+            let coverage = path_mask[index];
+            path_mask[index] = 0;
+            if coverage == 0 {
+                continue;
+            }
+            let (source, alpha) = table.source(coverage as usize);
+            if alpha == 0 {
+                continue;
+            }
+            let offset = index * 4;
+            let target = &mut data[offset..offset + 4];
+            if alpha == 255 {
+                target[0] = source[0] as u8;
+                target[1] = source[1] as u8;
+                target[2] = source[2] as u8;
+                target[3] = 255;
+                continue;
+            }
+            let inverse = 255 - alpha;
+            for (channel, source) in source.iter().enumerate() {
+                target[channel] =
+                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
+            }
+            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+        }
+        path_touched.clear();
+        true
+    }
+
+    /// Draws one rectangle with paint state already resolved by the caller.
+    fn draw_rect_prepared(&mut self, config: RectConfig, paint: &RectPaint) {
+        if paint.fill_color.is_none() && paint.stroke_color.is_none() {
+            return;
+        }
+        let Some(rect) = SkiaRect::from_xywh(config.x, config.y, config.width, config.height)
+        else {
+            return;
+        };
+
+        let bounds = Bounds {
+            left: config.x * self.transform.sx,
+            top: config.y * self.transform.sy,
+            right: (config.x + config.width) * self.transform.sx,
+            bottom: (config.y + config.height) * self.transform.sy,
+        };
+        let decision = self.clip_decision(bounds);
+        if decision == Clip::Cull {
+            return;
+        }
+
+        // A solid rectangle inside the clip can use a cached stamp when one is
+        // ready. Large or arbitrary-sized rectangles fall through to the direct
+        // raster path below.
+        if paint.fill_color.is_some()
+            && paint.stroke_color.is_none()
+            && decision == Clip::Inside
+            && let Some(outline) = self.outline_index(ShapeKey::Rect, unit_square)
+        {
+            let transform = self.transform;
+            let width = config.width * transform.sx;
+            let height = config.height * transform.sy;
+            let solid = paint
+                .fill_solid
+                .as_ref()
+                .expect("a present fill colour has a solid");
+            let centre_x = (config.x + config.width / 2.0) * transform.sx;
+            let centre_y = (config.y + config.height / 2.0) * transform.sy;
+            let Self { pixmap, shapes, .. } = self;
+            if let Some(stamp) = shapes.stamp(ShapeKey::Rect, width, height, outline) {
+                let (x, px) = phase_of(centre_x);
+                let (y, py) = phase_of(centre_y);
+                blit(pixmap, stamp, py * PHASES + px, x, y, solid);
+                return;
+            }
+        }
+
+        // Axis-aligned solid rectangles are rasterised analytically with the
+        // same coverage model as tiny-skia, without building a path per shape.
+        if decision == Clip::Inside && self.transform.kx == 0.0 && self.transform.ky == 0.0 {
+            let t = self.transform;
+            let ax = config.x * t.sx + t.tx;
+            let bx = (config.x + config.width) * t.sx + t.tx;
+            let ay = config.y * t.sy + t.ty;
+            let by = (config.y + config.height) * t.sy + t.ty;
+            let (left, right) = (ax.min(bx), ax.max(bx));
+            let (top, bottom) = (ay.min(by), ay.max(by));
+            if let Some(solid) = &paint.fill_solid {
+                fill_solid_device_rect(self.pixmap, left, top, right, bottom, solid);
+            }
+            if paint.stroke_color.is_some()
+                && config.stroke_width > 0.0
+                && let Some(solid) = &paint.stroke_solid
+            {
+                let half_x = config.stroke_width * t.sx / 2.0;
+                let half_y = config.stroke_width * t.sy / 2.0;
+                stroke_solid_device_rect(
+                    self.pixmap,
+                    left,
+                    top,
+                    right,
+                    bottom,
+                    half_x,
+                    half_y,
+                    solid,
+                );
+            }
+            return;
+        }
+
+        if let Some(color) = paint.fill_color {
+            let mut skia_paint = Paint::default();
+            skia_paint.set_color(color);
+            skia_paint.anti_alias = true;
+            let clip = Self::clip_ref(decision, &self.mask);
+            self.pixmap
+                .fill_rect(rect, &skia_paint, self.transform, clip);
+        }
+
+        if let Some(color) = paint.stroke_color {
+            let style = Stroke {
+                width: config.stroke_width,
+                line_join: LineJoin::Miter,
+                ..Default::default()
+            };
+            let path = PathBuilder::from_rect(rect);
+            let clip = Self::clip_ref(decision, &self.mask);
+            stroke_path(self.pixmap, &path, color, &style, self.transform, clip);
+        }
+    }
+
     /// Converts a `SingleColor` and a `Precision` opacity into a tiny-skia `Color`.
     /// Returns `None` if the color is set to "none".
     #[inline]
@@ -423,6 +756,9 @@ struct Stamp {
     /// Offset from the shape position to the cached copy's top-left pixel.
     left: i32,
     top: i32,
+    /// Full cached-copy extent, used to select the unchecked blit loop.
+    width: i32,
+    height: i32,
     /// Covered pixels for each offset, packed as `dy << 16 | dx << 8 | coverage`.
     /// Only covered pixels are stored, so copying skips the empty area around
     /// a marker.
@@ -436,7 +772,15 @@ struct Stamp {
 /// All shapes and cached copies kept during one drawing.
 struct ShapeCache {
     outlines: Vec<Outline>,
-    stamps: HashMap<StampKey, Stamp>,
+    /// Stamp keys mapped to slots in `stamp_store`.
+    stamps: HashMap<StampKey, usize>,
+    /// Built stamps. Slots stay stable for the whole drawing, so a repeated
+    /// size can bypass the map lookup.
+    stamp_store: Vec<Option<Stamp>>,
+    /// Free slots left by evicted stamps, reused before growing the store.
+    free_slots: Vec<usize>,
+    /// The stamp resolved by the previous copy, keyed by shape size.
+    last_stamp: Option<(StampKey, usize)>,
     /// Request counts for sizes that do not have a cached copy yet.
     hits: HashMap<StampKey, u32>,
     stamp_bytes: usize,
@@ -478,6 +822,9 @@ impl ShapeCache {
         Self {
             outlines: Vec::new(),
             stamps: HashMap::new(),
+            stamp_store: Vec::new(),
+            free_slots: Vec::new(),
+            last_stamp: None,
             hits: HashMap::new(),
             stamp_bytes: 0,
             tick: 0,
@@ -505,13 +852,26 @@ impl ShapeCache {
             return None;
         }
 
-        let key = StampKey {
+        let stamp_key = StampKey {
             shape: key,
             width: quantised_width,
             height: quantised_height,
         };
-        self.prepare_stamp(key, outline, quantised_width, quantised_height);
-        self.stamps.get(&key)
+        if let Some((last_key, index)) = self.last_stamp
+            && last_key == stamp_key
+            && self.stamp_store.get(index).is_some_and(Option::is_some)
+        {
+            self.tick = self.tick.wrapping_add(1);
+            let tick = self.tick;
+            if let Some(stamp) = self.stamp_store.get_mut(index).and_then(Option::as_mut) {
+                stamp.last_used = tick;
+            }
+            return self.stamp_store.get(index).and_then(Option::as_ref);
+        }
+        self.prepare_stamp(stamp_key, outline, quantised_width, quantised_height);
+        let index = *self.stamps.get(&stamp_key)?;
+        self.last_stamp = Some((stamp_key, index));
+        self.stamp_store.get(index).and_then(Option::as_ref)
     }
 
     /// Updates a stamp's use count and builds it once it has been drawn often
@@ -527,7 +887,9 @@ impl ShapeCache {
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
 
-        if let Some(stamp) = self.stamps.get_mut(&key) {
+        if let Some(&index) = self.stamps.get(&key)
+            && let Some(stamp) = self.stamp_store.get_mut(index).and_then(Option::as_mut)
+        {
             stamp.last_used = tick;
             return;
         }
@@ -554,7 +916,15 @@ impl ShapeCache {
         };
         stamp.last_used = tick;
         self.stamp_bytes = self.stamp_bytes.saturating_add(stamp.bytes);
-        self.stamps.insert(key, stamp);
+        let index = if let Some(free) = self.free_slots.pop() {
+            self.stamp_store[free] = Some(stamp);
+            free
+        } else {
+            self.stamp_store.push(Some(stamp));
+            self.stamp_store.len() - 1
+        };
+        self.stamps.insert(key, index);
+        self.last_stamp = Some((key, index));
         self.evict_over_budget(key);
     }
 
@@ -565,13 +935,25 @@ impl ShapeCache {
                 .stamps
                 .iter()
                 .filter(|(entry_key, _)| **entry_key != keep)
-                .min_by_key(|(_, stamp)| stamp.last_used)
-                .map(|(&entry_key, _)| entry_key);
+                .filter_map(|(entry_key, &index)| {
+                    self.stamp_store
+                        .get(index)
+                        .and_then(Option::as_ref)
+                        .map(|stamp| (*entry_key, stamp.last_used))
+                })
+                .min_by_key(|(_, last_used)| *last_used)
+                .map(|(entry_key, _)| entry_key);
             let Some(oldest) = oldest else {
                 break;
             };
-            if let Some(removed) = self.stamps.remove(&oldest) {
-                self.stamp_bytes -= removed.bytes;
+            if let Some(index) = self.stamps.remove(&oldest) {
+                if let Some(removed) = self.stamp_store.get_mut(index).and_then(Option::take) {
+                    self.stamp_bytes -= removed.bytes;
+                    self.free_slots.push(index);
+                }
+                if self.last_stamp.is_some_and(|(key, _)| key == oldest) {
+                    self.last_stamp = None;
+                }
             }
         }
     }
@@ -633,6 +1015,8 @@ fn build_stamp(outline: &Outline, width: f32, height: f32) -> Option<Stamp> {
     Some(Stamp {
         left,
         top,
+        width: stamp_width,
+        height: stamp_height,
         pixels: phases,
         bytes,
         last_used: 0,
@@ -748,6 +1132,32 @@ fn blit<P: CoveragePaint>(
     let width = pixmap.width() as i32;
     let height = pixmap.height() as i32;
     let data = pixmap.data_mut();
+    let stride = width as usize;
+
+    // Most copies lie fully inside the canvas; the unchecked loop skips two
+    // bounds comparisons per covered pixel.
+    let fully_inside =
+        x0 >= 0 && y0 >= 0 && x0 + stamp.width <= width && y0 + stamp.height <= height;
+    if fully_inside {
+        for &pixel in &stamp.pixels[phase] {
+            let dx = ((pixel >> 8) & 0xff) as i32;
+            let dy = ((pixel >> 16) & 0xff) as i32;
+            let px = (x0 + dx) as usize;
+            let py = (y0 + dy) as usize;
+            let coverage = (pixel & 0xff) as usize;
+            let (source, alpha) = paint.source(coverage);
+            let inverse = 255 - alpha;
+            let index = (py * stride + px) * 4;
+            let target = &mut data[index..index + 4];
+            for (channel, source) in source.iter().enumerate() {
+                target[channel] =
+                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
+            }
+            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+        }
+        return;
+    }
+
     for &pixel in &stamp.pixels[phase] {
         let dx = ((pixel >> 8) & 0xff) as i32;
         let dy = ((pixel >> 16) & 0xff) as i32;
@@ -766,6 +1176,61 @@ fn blit<P: CoveragePaint>(
                 (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
         }
         target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+    }
+}
+
+/// Draws a cached glyph mask at an integer pixel origin.
+fn blit_glyph_mask(
+    pixmap: &mut Pixmap,
+    mask: &CachedGlyphMask,
+    base_x: i32,
+    base_y: i32,
+    paint: &StampPaint,
+) {
+    let x0 = base_x + mask.left;
+    let y0 = base_y + mask.top;
+    let width = pixmap.width() as i32;
+    let height = pixmap.height() as i32;
+    let stride = width as usize;
+    let data = pixmap.data_mut();
+    let fully_inside = x0 >= 0 && y0 >= 0 && x0 + mask.width <= width && y0 + mask.height <= height;
+    if fully_inside {
+        for &pixel in &mask.pixels {
+            let dx = ((pixel >> 8) & 0xff) as i32;
+            let dy = ((pixel >> 16) & 0xff) as i32;
+            let px = (x0 + dx) as usize;
+            let py = (y0 + dy) as usize;
+            let coverage = (pixel & 0xff) as usize;
+            let (source, alpha) = paint.source(coverage);
+            let inverse = 255 - alpha;
+            let index = (py * stride + px) * 4;
+            let target = &mut data[index..index + 4];
+            for (channel, source) in source.iter().enumerate() {
+                target[channel] =
+                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
+            }
+            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+        }
+    } else {
+        for &pixel in &mask.pixels {
+            let dx = ((pixel >> 8) & 0xff) as i32;
+            let dy = ((pixel >> 16) & 0xff) as i32;
+            let px = x0 + dx;
+            let py = y0 + dy;
+            if px < 0 || py < 0 || px >= width || py >= height {
+                continue;
+            }
+            let coverage = (pixel & 0xff) as usize;
+            let (source, alpha) = paint.source(coverage);
+            let inverse = 255 - alpha;
+            let index = (py as usize * width as usize + px as usize) * 4;
+            let target = &mut data[index..index + 4];
+            for (channel, source) in source.iter().enumerate() {
+                target[channel] =
+                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
+            }
+            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+        }
     }
 }
 
@@ -858,6 +1323,394 @@ fn stroke_path(
     pixmap.stroke_path(path, &paint, stroke, transform, clip);
 }
 
+/// The colours and cached solids for one rectangle paint, prepared once per
+/// rectangle or once per run.
+struct RectPaint {
+    fill_color: Option<Color>,
+    stroke_color: Option<Color>,
+    fill_solid: Option<Solid>,
+    stroke_solid: Option<Solid>,
+}
+
+impl RectPaint {
+    fn new(
+        fill: &SingleColor,
+        stroke: &SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+    ) -> Self {
+        let color_of = |color: &SingleColor, factor: Precision| -> Option<Color> {
+            if color.is_none() {
+                return None;
+            }
+            let rgba = color.rgba();
+            Color::from_rgba(rgba[0], rgba[1], rgba[2], rgba[3] * factor)
+        };
+        let fill_color = color_of(fill, opacity);
+        let stroke_color = if stroke_width > 0.0 {
+            color_of(stroke, 1.0)
+        } else {
+            None
+        };
+        Self {
+            fill_solid: fill_color.map(|_| Solid::new(fill.rgba(), opacity)),
+            stroke_solid: stroke_color.map(|_| Solid::new(stroke.rgba(), 1.0)),
+            fill_color,
+            stroke_color,
+        }
+    }
+}
+
+/// Blends one pixel of a solid colour with a coverage value (0..=255).
+#[inline]
+fn blend_pixel(
+    data: &mut [u8],
+    width: usize,
+    height: usize,
+    px: i32,
+    py: i32,
+    solid: &Solid,
+    coverage: u32,
+) {
+    if coverage == 0 {
+        return;
+    }
+    debug_assert!(px >= 0 && py >= 0 && px < width as i32 && py < height as i32);
+    let (source, alpha) = solid.source(coverage as usize);
+    if alpha == 0 {
+        return;
+    }
+    let index = (py as usize * width + px as usize) * 4;
+    let target = &mut data[index..index + 4];
+    if alpha == 255 {
+        target[0] = source[0] as u8;
+        target[1] = source[1] as u8;
+        target[2] = source[2] as u8;
+        target[3] = 255;
+        return;
+    }
+    let inverse = 255 - alpha;
+    for (channel, src) in source.iter().enumerate() {
+        target[channel] =
+            (*src + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
+    }
+    target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+}
+
+/// Fraction of pixel `p` covered by the interval `[a, b]`.
+#[inline]
+fn span_coverage(a: f32, b: f32, p: i32) -> f32 {
+    let left = a.max(p as f32);
+    let right = b.min(p as f32 + 1.0);
+    (right - left).clamp(0.0, 1.0)
+}
+
+#[inline]
+fn span_coverage_u8(a: f32, b: f32, p: i32) -> u32 {
+    (span_coverage(a, b, p) * 255.0 + 0.5) as u32
+}
+
+/// Fills an axis-aligned device-space rectangle with analytic coverage.
+fn fill_solid_device_rect(
+    pixmap: &mut Pixmap,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+    solid: &Solid,
+) {
+    if !(left.is_finite() && top.is_finite() && right.is_finite() && bottom.is_finite()) {
+        return;
+    }
+    if right <= left || bottom <= top {
+        return;
+    }
+    let width = pixmap.width() as i32;
+    let height = pixmap.height() as i32;
+    let x0 = (left.floor() as i32).max(0);
+    let x1 = (right.ceil() as i32).min(width);
+    let y0 = (top.floor() as i32).max(0);
+    let y1 = (bottom.ceil() as i32).min(height);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+
+    let data = pixmap.data_mut();
+    for px in x0..x1 {
+        let cx = span_coverage_u8(left, right, px);
+        if cx == 0 {
+            continue;
+        }
+        for py in y0..y1 {
+            let cy = span_coverage_u8(top, bottom, py);
+            if cy == 0 {
+                continue;
+            }
+            let coverage = (cx * cy + 127) / 255;
+            blend_pixel(
+                data,
+                width as usize,
+                height as usize,
+                px,
+                py,
+                solid,
+                coverage,
+            );
+        }
+    }
+}
+
+/// Strokes an axis-aligned rectangle as the ring between its outer and inner
+/// device-space bounds.
+#[allow(clippy::too_many_arguments)]
+fn stroke_solid_device_rect(
+    pixmap: &mut Pixmap,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+    half_x: f32,
+    half_y: f32,
+    solid: &Solid,
+) {
+    if half_x <= 0.0 || half_y <= 0.0 || right <= left || bottom <= top {
+        return;
+    }
+    let ol = left - half_x;
+    let ot = top - half_y;
+    let or = right + half_x;
+    let ob = bottom + half_y;
+    let il = left + half_x;
+    let ir = right - half_x;
+    let it = top + half_y;
+    let ib = bottom - half_y;
+    let has_hole = ir > il && ib > it;
+    if !has_hole {
+        fill_solid_device_rect(pixmap, ol, ot, or, ob, solid);
+        return;
+    }
+
+    let width = pixmap.width() as i32;
+    let height = pixmap.height() as i32;
+    let x0 = (ol.floor() as i32).max(0);
+    let x1 = (or.ceil() as i32).min(width);
+    let y0 = (ot.floor() as i32).max(0);
+    let y1 = (ob.ceil() as i32).min(height);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let inner_full_x0 = (il.ceil() as i32).max(x0);
+    let inner_full_x1 = (ir.floor() as i32).min(x1);
+
+    let data = pixmap.data_mut();
+    let blend = |data: &mut [u8], px: i32, py: i32, cy_out: u32, cy_in: u32| {
+        let cx_out = span_coverage_u8(ol, or, px);
+        let cov_out = (cx_out * cy_out + 127) / 255;
+        if cov_out == 0 {
+            return;
+        }
+        let cov_in = if cy_in > 0 {
+            let cx_in = span_coverage_u8(il, ir, px);
+            (cx_in * cy_in + 127) / 255
+        } else {
+            0
+        };
+        let coverage = cov_out.saturating_sub(cov_in);
+        blend_pixel(
+            data,
+            width as usize,
+            height as usize,
+            px,
+            py,
+            solid,
+            coverage,
+        );
+    };
+
+    for py in y0..y1 {
+        let cy_out = span_coverage_u8(ot, ob, py);
+        if cy_out == 0 {
+            continue;
+        }
+        let cy_in = span_coverage_u8(it, ib, py);
+        if cy_in == 255 && inner_full_x0 < inner_full_x1 {
+            for px in x0..inner_full_x0 {
+                blend(data, px, py, cy_out, cy_in);
+            }
+            for px in inner_full_x1..x1 {
+                blend(data, px, py, cy_out, cy_in);
+            }
+        } else {
+            for px in x0..x1 {
+                blend(data, px, py, cy_out, cy_in);
+            }
+        }
+    }
+}
+
+/// Identity of one rasterised glyph outline: resolved font chain, face in
+/// that chain, glyph id and the exact pixel scale.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+struct GlyphKey {
+    stack: u64,
+    face: usize,
+    glyph: u16,
+    scale_x: u32,
+    scale_y: u32,
+}
+
+/// A glyph outline built once and reused by every later text draw.
+struct CachedGlyph {
+    path: Path,
+    bounds: Bounds,
+}
+
+/// Bound on cached glyph outlines so many one-off fonts/sizes cannot grow the
+/// process-wide cache without limit.
+const GLYPH_CACHE_LIMIT: usize = 8192;
+
+static GLYPH_CACHE: OnceLock<RwLock<HashMap<GlyphKey, Arc<CachedGlyph>>>> = OnceLock::new();
+
+fn glyph_cache() -> &'static RwLock<HashMap<GlyphKey, Arc<CachedGlyph>>> {
+    GLYPH_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Key for one glyph outline.
+const fn glyph_key(
+    stack: u64,
+    face_index: usize,
+    glyph_id: ab_glyph::GlyphId,
+    scale: PxScale,
+) -> GlyphKey {
+    GlyphKey {
+        stack,
+        face: face_index,
+        glyph: glyph_id.0,
+        scale_x: scale.x.to_bits(),
+        scale_y: scale.y.to_bits(),
+    }
+}
+
+/// Returns the cached outline for one glyph, building it on first use.
+fn cached_glyph(
+    key: GlyphKey,
+    font: &FontArc,
+    glyph_id: ab_glyph::GlyphId,
+    scale: PxScale,
+) -> Option<Arc<CachedGlyph>> {
+    if let Some(hit) = glyph_cache().read().unwrap().get(&key) {
+        return Some(hit.clone());
+    }
+
+    let path = build_glyph_path(font, glyph_id, scale)?;
+    let local = path.bounds();
+    let entry = Arc::new(CachedGlyph {
+        path,
+        bounds: Bounds {
+            left: local.left(),
+            top: local.top(),
+            right: local.right(),
+            bottom: local.bottom(),
+        },
+    });
+    let mut cache = glyph_cache().write().unwrap();
+    if cache.len() >= GLYPH_CACHE_LIMIT {
+        cache.clear();
+    }
+    cache.insert(key, entry.clone());
+    Some(entry)
+}
+
+/// Identity of a glyph rasterised at one subpixel phase and one canvas scale.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+struct GlyphMaskKey {
+    glyph: GlyphKey,
+    phase: u8,
+    canvas_x: u32,
+    canvas_y: u32,
+}
+
+/// One glyph's analytic coverages, ready to blit at an integer pixel origin.
+struct CachedGlyphMask {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+    pixels: Vec<u32>,
+}
+
+const GLYPH_MASK_CACHE_LIMIT: usize = 8192;
+/// Glyphs larger than this are drawn through the outline path directly.
+const GLYPH_MASK_MAX_AREA: i64 = 262_144;
+
+static GLYPH_MASK_CACHE: OnceLock<RwLock<HashMap<GlyphMaskKey, Arc<CachedGlyphMask>>>> =
+    OnceLock::new();
+
+fn glyph_mask_cache() -> &'static RwLock<HashMap<GlyphMaskKey, Arc<CachedGlyphMask>>> {
+    GLYPH_MASK_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Returns the cached coverage mask for one glyph at one subpixel phase,
+/// rasterising it with tiny-skia on first use.
+fn cached_glyph_mask(
+    key: GlyphMaskKey,
+    glyph: &CachedGlyph,
+    sx: f32,
+    sy: f32,
+    phase_x: usize,
+    phase_y: usize,
+) -> Option<Arc<CachedGlyphMask>> {
+    if let Some(hit) = glyph_mask_cache().read().unwrap().get(&key) {
+        return Some(hit.clone());
+    }
+
+    let fx = phase_x as f32 / PHASES as f32;
+    let fy = phase_y as f32 / PHASES as f32;
+    let b = glyph.bounds;
+    let left = (b.left * sx + fx).floor() as i32 - 1;
+    let top = (b.top * sy + fy).floor() as i32 - 1;
+    let right = (b.right * sx + fx).ceil() as i32 + 1;
+    let bottom = (b.bottom * sy + fy).ceil() as i32 + 1;
+    let width = right - left;
+    let height = bottom - top;
+    if width <= 0 || height <= 0 || i64::from(width) * i64::from(height) > GLYPH_MASK_MAX_AREA {
+        return None;
+    }
+
+    let mut pixmap = Pixmap::new(width as u32, height as u32)?;
+    let mut paint = Paint::default();
+    paint.set_color(Color::WHITE);
+    paint.anti_alias = true;
+    let transform =
+        Transform::from_translate(-left as f32 + fx, -top as f32 + fy).pre_scale(sx, sy);
+    pixmap.fill_path(&glyph.path, &paint, FillRule::Winding, transform, None);
+
+    let mut pixels = Vec::new();
+    let (chunks, _) = pixmap.data().as_chunks::<4>();
+    for (index, rgba) in chunks.iter().enumerate() {
+        if rgba[3] == 0 {
+            continue;
+        }
+        let dx = index as i32 % width;
+        let dy = index as i32 / width;
+        pixels.push(((dy as u32) << 16) | ((dx as u32) << 8) | u32::from(rgba[3]));
+    }
+
+    let entry = Arc::new(CachedGlyphMask {
+        left,
+        top,
+        width,
+        height,
+        pixels,
+    });
+    let mut cache = glyph_mask_cache().write().unwrap();
+    if cache.len() >= GLYPH_MASK_CACHE_LIMIT {
+        cache.clear();
+    }
+    cache.insert(key, entry.clone());
+    Some(entry)
+}
+
 impl<'a> RenderBackend for RasterBackend<'a> {
     // Groups.
 
@@ -934,76 +1787,37 @@ impl<'a> RenderBackend for RasterBackend<'a> {
     }
 
     fn draw_rect(&mut self, config: RectConfig) {
-        if config.fill.is_none() && config.stroke.is_none() {
+        let paint = RectPaint::new(
+            &config.fill,
+            &config.stroke,
+            config.stroke_width,
+            config.opacity,
+        );
+        self.draw_rect_prepared(config, &paint);
+    }
+
+    fn draw_rect_run(&mut self, run: &RectRun<'_>) {
+        if run.items.is_empty() {
             return;
         }
-        let Some(rect) = SkiaRect::from_xywh(config.x, config.y, config.width, config.height)
-        else {
-            return;
-        };
-
-        let bounds = Bounds {
-            left: config.x * self.transform.sx,
-            top: config.y * self.transform.sy,
-            right: (config.x + config.width) * self.transform.sx,
-            bottom: (config.y + config.height) * self.transform.sy,
-        };
-        let decision = self.clip_decision(bounds);
-        if decision == Clip::Cull {
+        let paint = RectPaint::new(&run.fill, &run.stroke, run.stroke_width, run.opacity);
+        if paint.fill_color.is_none() && paint.stroke_color.is_none() {
             return;
         }
-
-        // Fill follows the opacity; the outline stays opaque. A zero stroke
-        // width means no outline.
-        let fill = self.to_skia_color(&config.fill, config.opacity);
-        let stroke = if config.stroke_width > 0.0 {
-            self.to_skia_color(&config.stroke, 1.0)
-        } else {
-            None
-        };
-        if fill.is_none() && stroke.is_none() {
-            return;
-        }
-
-        // A solid rectangle inside the clip can use a cached stamp. Large,
-        // stroked or clipped rectangles are drawn directly.
-        if fill.is_some() && stroke.is_none() && decision == Clip::Inside {
-            let Some(outline) = self.outline_index(ShapeKey::Rect, unit_square) else {
-                return;
-            };
-            let transform = self.transform;
-            let width = config.width * transform.sx;
-            let height = config.height * transform.sy;
-            let solid = Solid::new(config.fill.rgba(), config.opacity);
-            // A rectangle is placed by its centre, like every other template.
-            let centre_x = (config.x + config.width / 2.0) * transform.sx;
-            let centre_y = (config.y + config.height / 2.0) * transform.sy;
-            let Self { pixmap, shapes, .. } = self;
-            if let Some(stamp) = shapes.stamp(ShapeKey::Rect, width, height, outline) {
-                let (x, px) = phase_of(centre_x);
-                let (y, py) = phase_of(centre_y);
-                blit(pixmap, stamp, py * PHASES + px, x, y, &solid);
-                return;
-            }
-        }
-
-        if let Some(color) = fill {
-            let mut paint = Paint::default();
-            paint.set_color(color);
-            paint.anti_alias = true;
-            let clip = Self::clip_ref(decision, &self.mask);
-            self.pixmap.fill_rect(rect, &paint, self.transform, clip);
-        }
-
-        if let Some(color) = stroke {
-            let style = Stroke {
-                width: config.stroke_width,
-                line_join: LineJoin::Miter,
-                ..Default::default()
-            };
-            let path = PathBuilder::from_rect(rect);
-            let clip = Self::clip_ref(decision, &self.mask);
-            stroke_path(self.pixmap, &path, color, &style, self.transform, clip);
+        for item in run.items {
+            self.draw_rect_prepared(
+                RectConfig {
+                    x: item.x,
+                    y: item.y,
+                    width: item.width,
+                    height: item.height,
+                    fill: run.fill,
+                    stroke: run.stroke,
+                    stroke_width: run.stroke_width,
+                    opacity: run.opacity,
+                },
+                &paint,
+            );
         }
     }
 
@@ -1078,6 +1892,18 @@ impl<'a> RenderBackend for RasterBackend<'a> {
         let has_fill = closed && !config.fill.is_none();
         if config.subpaths.iter().all(|points| points.is_empty())
             || (!has_fill && config.stroke.is_none())
+        {
+            return;
+        }
+        if matches!(config.topology, PathTopology::Simple)
+            && !has_fill
+            && config.dash.is_empty()
+            && self.try_dense_polyline_stroke(
+                &config.subpaths,
+                &config.stroke,
+                config.stroke_width,
+                config.opacity,
+            )
         {
             return;
         }
@@ -1162,55 +1988,85 @@ impl<'a> RenderBackend for RasterBackend<'a> {
             .iter()
             .map(|face| em_scale(face, config.font_size))
             .collect();
+        let stack_id = stack.id();
+        let axis_aligned_text = config.angle == 0.0
+            && self.transform.kx == 0.0
+            && self.transform.ky == 0.0
+            && self.transform.sx > 0.0
+            && self.transform.sy > 0.0;
+        let text_solid = Solid::new(config.color.rgba(), config.opacity);
+        let text_paint = StampPaint::new(&text_solid);
 
         for placement in &placements {
             current_x += placement.kern;
 
-            if let Some(path) = build_glyph_path(
-                &faces[placement.face],
-                placement.glyph,
-                scales[placement.face],
-            ) {
+            let scale = scales[placement.face];
+            let key = glyph_key(stack_id, placement.face, placement.glyph, scale);
+            if let Some(glyph) = cached_glyph(key, &faces[placement.face], placement.glyph, scale) {
                 // Rotation first, then move the glyph to its pen position.
                 let glyph_transform = global_transform.pre_translate(current_x, draw_y);
 
                 // A glyph is its own primitive for clipping: one inside the
                 // panel needs no mask, one outside is dropped, and only a
                 // glyph on the edge pays for the anti-aliased clip.
-                let bounds = {
-                    let local = path.bounds();
-                    let mut left = f32::INFINITY;
-                    let mut top = f32::INFINITY;
-                    let mut right = f32::NEG_INFINITY;
-                    let mut bottom = f32::NEG_INFINITY;
-                    for (x, y) in [
-                        (local.left(), local.top()),
-                        (local.right(), local.top()),
-                        (local.right(), local.bottom()),
-                        (local.left(), local.bottom()),
-                    ] {
-                        let mut corner = tiny_skia::Point::from_xy(x, y);
-                        glyph_transform.map_point(&mut corner);
-                        left = left.min(corner.x);
-                        top = top.min(corner.y);
-                        right = right.max(corner.x);
-                        bottom = bottom.max(corner.y);
-                    }
-                    Bounds {
-                        left,
-                        top,
-                        right,
-                        bottom,
-                    }
+                let local = glyph.bounds;
+                let mut left = f32::INFINITY;
+                let mut top = f32::INFINITY;
+                let mut right = f32::NEG_INFINITY;
+                let mut bottom = f32::NEG_INFINITY;
+                for (x, y) in [
+                    (local.left, local.top),
+                    (local.right, local.top),
+                    (local.right, local.bottom),
+                    (local.left, local.bottom),
+                ] {
+                    let mut corner = tiny_skia::Point::from_xy(x, y);
+                    glyph_transform.map_point(&mut corner);
+                    left = left.min(corner.x);
+                    top = top.min(corner.y);
+                    right = right.max(corner.x);
+                    bottom = bottom.max(corner.y);
+                }
+                let bounds = Bounds {
+                    left,
+                    top,
+                    right,
+                    bottom,
                 };
                 let decision = self.clip_decision(bounds);
                 if decision == Clip::Cull {
                     current_x += placement.advance;
                     continue;
                 }
+
+                if axis_aligned_text && decision == Clip::Inside {
+                    let mut origin = tiny_skia::Point::from_xy(0.0, 0.0);
+                    glyph_transform.map_point(&mut origin);
+                    let (base_x, phase_x) = phase_of(origin.x);
+                    let (base_y, phase_y) = phase_of(origin.y);
+                    let mask_key = GlyphMaskKey {
+                        glyph: key,
+                        phase: (phase_y * PHASES + phase_x) as u8,
+                        canvas_x: self.transform.sx.to_bits(),
+                        canvas_y: self.transform.sy.to_bits(),
+                    };
+                    if let Some(mask) = cached_glyph_mask(
+                        mask_key,
+                        &glyph,
+                        self.transform.sx,
+                        self.transform.sy,
+                        phase_x,
+                        phase_y,
+                    ) {
+                        blit_glyph_mask(self.pixmap, &mask, base_x, base_y, &text_paint);
+                        current_x += placement.advance;
+                        continue;
+                    }
+                }
+
                 let Self { pixmap, mask, .. } = self;
                 pixmap.fill_path(
-                    &path,
+                    &glyph.path,
                     &paint,
                     tiny_skia::FillRule::Winding,
                     glyph_transform,
@@ -1600,6 +2456,206 @@ mod circle_tests {
         assert!(
             worst <= 1,
             "a stamped rectangle should match tiny-skia within a level, got {worst}"
+        );
+    }
+
+    /// Repeated text draws share one built glyph outline.
+    #[test]
+    fn glyph_outlines_are_cached() {
+        let stack = crate::core::font::get_raster_fonts(
+            "sans-serif",
+            crate::core::font::FontRequest::NORMAL,
+        )
+        .unwrap();
+        let face = &stack.faces()[0];
+        let scale = em_scale(face, 16.0);
+        let glyph = face.glyph_id('A');
+        let key = glyph_key(stack.id(), 0, glyph, scale);
+        let first = cached_glyph(key, face, glyph, scale).unwrap();
+        let second = cached_glyph(key, face, glyph, scale).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(!first.path.bounds().is_empty());
+    }
+
+    /// Repeated text draws reuse the rasterised glyph mask as well as its
+    /// outline.
+    #[test]
+    fn glyph_masks_are_cached() {
+        let stack = crate::core::font::get_raster_fonts(
+            "sans-serif",
+            crate::core::font::FontRequest::NORMAL,
+        )
+        .unwrap();
+        let face = &stack.faces()[0];
+        let scale = em_scale(face, 16.0);
+        let glyph_id = face.glyph_id('A');
+        let key = glyph_key(stack.id(), 0, glyph_id, scale);
+        let glyph = cached_glyph(key, face, glyph_id, scale).unwrap();
+        let mask_key = GlyphMaskKey {
+            glyph: key,
+            phase: 0,
+            canvas_x: 1.0f32.to_bits(),
+            canvas_y: 1.0f32.to_bits(),
+        };
+        let first = cached_glyph_mask(mask_key, &glyph, 1.0, 1.0, 0, 0).unwrap();
+        let second = cached_glyph_mask(mask_key, &glyph, 1.0, 1.0, 0, 0).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(!first.pixels.is_empty());
+    }
+
+    /// Dense polyline stroking stays visually close to tiny-skia's general
+    /// stroker for both hairline and thick widths.
+    #[test]
+    fn dense_polyline_stroke_matches_tiny_skia() {
+        let points: Vec<(Precision, Precision)> = (0..200)
+            .map(|i| {
+                let x = 10.0 + i as f32 * 0.5;
+                let y = 40.0 + (i as f32 * 0.11).sin() * 22.0;
+                (x, y)
+            })
+            .collect();
+        for width in [1.0f32, 2.0] {
+            let mut actual = Pixmap::new(120, 80).unwrap();
+            {
+                let mut backend = RasterBackend::new(&mut actual, 1.0);
+                backend.draw_path(PathConfig {
+                    subpaths: vec![points.clone()],
+                    fill: SingleColor::none(),
+                    stroke: RED,
+                    stroke_width: width,
+                    opacity: 1.0,
+                    dash: vec![],
+                    topology: PathTopology::Simple,
+                });
+            }
+            let mut reference = Pixmap::new(120, 80).unwrap();
+            {
+                let mut pb = PathBuilder::new();
+                pb.move_to(points[0].0, points[0].1);
+                for p in &points[1..] {
+                    pb.line_to(p.0, p.1);
+                }
+                let path = pb.finish().unwrap();
+                let mut paint = Paint::default();
+                paint.set_color(Color::from_rgba(1.0, 0.0, 0.0, 1.0).unwrap());
+                paint.anti_alias = true;
+                reference.stroke_path(
+                    &path,
+                    &paint,
+                    &Stroke {
+                        width,
+                        line_join: LineJoin::Round,
+                        line_cap: LineCap::Round,
+                        ..Default::default()
+                    },
+                    Transform::identity(),
+                    None,
+                );
+            }
+            let mut worst = 0i32;
+            let mut sum = 0i64;
+            for (a, b) in actual.data().iter().zip(reference.data()) {
+                let diff = (i32::from(*a) - i32::from(*b)).abs();
+                worst = worst.max(diff);
+                sum += i64::from(diff);
+            }
+            let mean = sum as f64 / actual.data().len() as f64;
+            assert!(
+                mean < 2.0,
+                "dense stroke w={width} mean channel diff {mean} too high (worst {worst})"
+            );
+        }
+    }
+
+    /// The analytic rectangle fill matches tiny-skia's direct fill apart from
+    /// rounding at partially covered edges.
+    #[test]
+    fn analytic_rect_fill_matches_tiny_skia() {
+        let (x, y, width, height) = (5.25f32, 6.75f32, 12.5f32, 9.5f32);
+        let mut actual = Pixmap::new(40, 40).unwrap();
+        {
+            let mut backend = RasterBackend::new(&mut actual, 1.0);
+            backend.draw_rect(RectConfig {
+                x,
+                y,
+                width,
+                height,
+                fill: RED,
+                stroke: SingleColor::none(),
+                stroke_width: 0.0,
+                opacity: 0.5,
+            });
+        }
+
+        let mut reference = Pixmap::new(40, 40).unwrap();
+        {
+            let mut paint = Paint::default();
+            paint.set_color(Color::from_rgba(1.0, 0.0, 0.0, 0.5).unwrap());
+            paint.anti_alias = true;
+            reference.fill_rect(
+                SkiaRect::from_xywh(x, y, width, height).unwrap(),
+                &paint,
+                Transform::identity(),
+                None,
+            );
+        }
+
+        let mut worst = 0i32;
+        for (a, b) in actual.data().iter().zip(reference.data()) {
+            worst = worst.max((i32::from(*a) - i32::from(*b)).abs());
+        }
+        assert!(
+            worst <= 1,
+            "analytic fill should match tiny-skia within a level, got {worst}"
+        );
+    }
+
+    /// An axis-aligned stroked rectangle matches tiny-skia's general stroker.
+    #[test]
+    fn analytic_rect_stroke_matches_tiny_skia() {
+        let (x, y, width, height) = (6.25f32, 7.75f32, 14.5f32, 10.5f32);
+        let stroke_width = 1.5f32;
+        let mut actual = Pixmap::new(40, 40).unwrap();
+        {
+            let mut backend = RasterBackend::new(&mut actual, 1.0);
+            backend.draw_rect(RectConfig {
+                x,
+                y,
+                width,
+                height,
+                fill: SingleColor::none(),
+                stroke: RED,
+                stroke_width,
+                opacity: 1.0,
+            });
+        }
+
+        let mut reference = Pixmap::new(40, 40).unwrap();
+        {
+            let mut paint = Paint::default();
+            paint.set_color(Color::from_rgba(1.0, 0.0, 0.0, 1.0).unwrap());
+            paint.anti_alias = true;
+            let path = PathBuilder::from_rect(SkiaRect::from_xywh(x, y, width, height).unwrap());
+            reference.stroke_path(
+                &path,
+                &paint,
+                &Stroke {
+                    width: stroke_width,
+                    line_join: LineJoin::Miter,
+                    ..Default::default()
+                },
+                Transform::identity(),
+                None,
+            );
+        }
+
+        let mut worst = 0i32;
+        for (a, b) in actual.data().iter().zip(reference.data()) {
+            worst = worst.max((i32::from(*a) - i32::from(*b)).abs());
+        }
+        assert!(
+            worst <= 2,
+            "analytic stroke should match tiny-skia within two levels, got {worst}"
         );
     }
 

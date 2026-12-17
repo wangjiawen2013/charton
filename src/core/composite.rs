@@ -20,6 +20,7 @@ use crate::scale::{
 };
 use crate::theme::{Theme, TitleAnchor};
 use crate::visual::color::SingleColor;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// A complete specification for a visual channel before the final Scale object is created.
@@ -313,7 +314,7 @@ impl LayeredChart {
         // Domain and numeric-position accumulators.
         let mut cont_min = f64::INFINITY;
         let mut cont_max = f64::NEG_INFINITY;
-        let mut all_labels: Vec<String> = Vec::new();
+        let mut label_batches: Vec<Vec<String>> = Vec::new();
         let mut temp_min: i64 = i64::MAX;
         let mut temp_max: i64 = i64::MIN;
         let mut pos_min = f64::INFINITY;
@@ -359,18 +360,10 @@ impl LayeredChart {
                     cont_max = cont_max.max(max);
                 }
                 ScaleDomain::Discrete(labels) => {
-                    for label in labels {
-                        if !all_labels.contains(&label) {
-                            all_labels.push(label);
-                        }
-                    }
+                    label_batches.push(labels);
                 }
                 ScaleDomain::DiscretePositions { labels, extent } => {
-                    for label in labels {
-                        if !all_labels.contains(&label) {
-                            all_labels.push(label);
-                        }
-                    }
+                    label_batches.push(labels);
                     if extent.0.is_finite() && extent.1.is_finite() {
                         pos_min = pos_min.min(extent.0);
                         pos_max = pos_max.max(extent.1);
@@ -417,6 +410,28 @@ impl LayeredChart {
             },
             _ => return Ok(None), // No data and no override
         };
+
+        // Merge the categorical labels of every participating layer, keeping
+        // the order in which they first appear. A single layer already has a
+        // unique list, so the common case moves it without copying or hashing.
+        let mut all_labels = Vec::new();
+        let mut batches = label_batches.into_iter();
+        if let Some(first) = batches.next() {
+            all_labels = first;
+            let mut seen: Option<HashSet<String>> = None;
+            for batch in batches {
+                if all_labels.is_empty() {
+                    all_labels = batch;
+                    continue;
+                }
+                let seen = seen.get_or_insert_with(|| all_labels.iter().cloned().collect());
+                for label in batch {
+                    if seen.insert(label.clone()) {
+                        all_labels.push(label);
+                    }
+                }
+            }
+        }
 
         // B. Resolve the data field
         let field = inferred_field.unwrap_or_else(|| format!("{:?}", channel));
@@ -1347,18 +1362,42 @@ impl LayeredChart {
             self.render_facet_header(backend, panel.header_rect, panel.rect, &panel.info.label)?;
         }
 
+        let show_x = panel.info.show_x_axis && self.show_x_axis.unwrap_or(true);
+        let show_y = panel.info.show_y_axis && self.show_y_axis.unwrap_or(true);
+        let draws_axes = self.theme.show_axes
+            && self.layers.iter().any(|l| l.requires_axes())
+            && (show_x || show_y);
+
+        // Resolve the rectangular panel's axes once; the grid and the drawn
+        // axes below read the same tick lists and band geometry. A chart with
+        // neither grid nor visible axes does not pay for a tick resolution.
+        let rect_axes = if should_show_grid || draws_axes {
+            coord.rect_panel_axes(
+                &panel.rect,
+                self.x_ticks.as_deref(),
+                self.y_ticks.as_deref(),
+                &self.theme,
+            )
+        } else {
+            None
+        };
+
         // Grid lines.
         //    The grid only restates the tick positions, so it is a decorative
         //    scope: a stylesheet can hide or fade it as a whole.
         if should_show_grid {
             backend.begin_group(&Group::new(Role::Grid));
-            coord.render_grid_lines(
-                backend,
-                &self.theme,
-                &panel.rect,
-                self.x_ticks.as_deref(),
-                self.y_ticks.as_deref(),
-            )?;
+            if let Some(axes) = &rect_axes {
+                coord.render_grid_lines_with(backend, &self.theme, &panel.rect, axes)?;
+            } else {
+                coord.render_grid_lines(
+                    backend,
+                    &self.theme,
+                    &panel.rect,
+                    self.x_ticks.as_deref(),
+                    self.y_ticks.as_deref(),
+                )?;
+            }
             backend.end_group();
         }
 
@@ -1377,20 +1416,25 @@ impl LayeredChart {
 
         // Axes.
         if self.theme.show_axes && self.layers.iter().any(|l| l.requires_axes()) {
-            coord.render_axes(
-                backend,
-                &self.theme,
-                &panel.rect,
-                self.x_ticks.as_deref(),
-                self.y_ticks.as_deref(),
-                crate::coordinate::AxisVisibility {
-                    // Two independent reasons to hide an axis meet here: the
-                    // facet strategy (one axis per column/row of a grid) and the
-                    // view's own switch (a marginal strip). Either one hides it.
-                    show_x: panel.info.show_x_axis && self.show_x_axis.unwrap_or(true),
-                    show_y: panel.info.show_y_axis && self.show_y_axis.unwrap_or(true),
-                },
-            )?;
+            let visibility = crate::coordinate::AxisVisibility {
+                // Two independent reasons to hide an axis meet here: the
+                // facet strategy (one axis per column/row of a grid) and the
+                // view's own switch (a marginal strip). Either one hides it.
+                show_x,
+                show_y,
+            };
+            if let Some(axes) = &rect_axes {
+                coord.render_axes_with(backend, &self.theme, &panel.rect, visibility, axes)?;
+            } else {
+                coord.render_axes(
+                    backend,
+                    &self.theme,
+                    &panel.rect,
+                    self.x_ticks.as_deref(),
+                    self.y_ticks.as_deref(),
+                    visibility,
+                )?;
+            }
         }
 
         Ok(())

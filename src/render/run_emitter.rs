@@ -1,16 +1,19 @@
-//! Groups repeated copies of a shape into runs.
+//! Groups repeated drawing primitives into batched runs.
 //!
-//! Use this when drawing the same shape many times, such as points, ticks or
-//! legend keys. Each shape is built once, and neighbouring copies with the same
-//! shape and colour are sent to the backend together as one [`ShapeRun`].
+//! Use this when drawing the same shape or rectangle many times, such as
+//! points, ticks, bars or legend keys. Each shape template is built once, and
+//! neighbouring copies with the same paint are sent to the backend together as
+//! one [`ShapeRun`] or [`RectRun`].
 //!
-//! Copies are kept in the order they were added. Reordering them would change
-//! which mark is on top and how see-through marks overlap.
+//! Copies always stay in the order they were added, because reordering would
+//! change which mark is on top and how see-through marks overlap.
 
 use crate::Precision;
 use crate::core::layer::{
-    PathTopology, RenderBackend, ShapeId, ShapePlacement, ShapeRun, ShapeTemplate,
+    PathTopology, RectPlacement, RectRun, RenderBackend, ShapeId, ShapePlacement, ShapeRun,
+    ShapeTemplate,
 };
+use crate::core::semantic::Element;
 use crate::visual::color::SingleColor;
 
 /// The colour and outline shared by every copy in a run.
@@ -194,6 +197,76 @@ impl RunEmitter {
     }
 }
 
+/// Collects neighbouring rectangles with the same paint into runs.
+///
+/// This is the rectangle counterpart of [`RunEmitter`]. It preserves drawing
+/// order by flushing whenever the paint changes, and keeps the optional
+/// per-rectangle element scope alongside each placement so semantic SVG output
+/// stays unchanged.
+pub(crate) struct RectRunEmitter<'a> {
+    pending: Option<ShapeStyle>,
+    items: Vec<RectPlacement>,
+    elements: Vec<Option<Element<'a>>>,
+    has_elements: bool,
+}
+
+impl<'a> RectRunEmitter<'a> {
+    pub(crate) const fn new() -> Self {
+        Self {
+            pending: None,
+            items: Vec::new(),
+            elements: Vec::new(),
+            has_elements: false,
+        }
+    }
+
+    /// Adds one rectangle with its paint and optional element identity.
+    pub(crate) fn push(
+        &mut self,
+        backend: &mut dyn RenderBackend,
+        style: ShapeStyle,
+        placement: RectPlacement,
+        element: Option<Element<'a>>,
+    ) {
+        if self.pending != Some(style) {
+            self.flush(backend);
+            self.pending = Some(style);
+        }
+        self.items.push(placement);
+        self.has_elements |= element.is_some();
+        self.elements.push(element);
+    }
+
+    /// Sends the collected run to the backend, if any.
+    pub(crate) fn flush(&mut self, backend: &mut dyn RenderBackend) {
+        let Some(style) = self.pending.take() else {
+            return;
+        };
+        if self.items.is_empty() {
+            self.elements.clear();
+            self.has_elements = false;
+            return;
+        }
+
+        let items = std::mem::take(&mut self.items);
+        let elements = std::mem::take(&mut self.elements);
+        backend.draw_rect_run(&RectRun {
+            fill: style.fill,
+            stroke: style.stroke,
+            stroke_width: style.stroke_width,
+            opacity: style.opacity,
+            items: &items,
+            elements: self.has_elements.then_some(elements.as_slice()),
+        });
+
+        self.items = items;
+        self.items.clear();
+        self.elements = elements;
+        self.elements.clear();
+        self.has_elements = false;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +278,7 @@ mod tests {
     #[derive(Default)]
     struct Runs {
         runs: Vec<(bool, usize)>,
+        rect_runs: Vec<(usize, Vec<String>)>,
     }
 
     impl RenderBackend for Runs {
@@ -213,6 +287,22 @@ mod tests {
                 matches!(run.template, ShapeTemplate::Circle),
                 run.items.len(),
             ));
+        }
+        fn draw_rect_run(&mut self, run: &crate::core::layer::RectRun<'_>) {
+            let elements = run
+                .elements
+                .map(|elements| {
+                    elements
+                        .iter()
+                        .map(|element| {
+                            element
+                                .map(|element| element.value.to_string())
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            self.rect_runs.push((run.items.len(), elements));
         }
         fn draw_rect(&mut self, _: RectConfig) {}
         fn draw_path(&mut self, _: PathConfig) {}
@@ -283,6 +373,41 @@ mod tests {
         emitter.flush(&mut backend);
         assert_eq!(builds.get(), 1);
         assert_eq!(backend.runs, vec![(false, 5)]);
+    }
+
+    #[test]
+    fn rectangles_with_one_paint_form_one_run_and_keep_their_elements() {
+        let mut backend = Runs::default();
+        let mut emitter = RectRunEmitter::new();
+        for i in 0..3 {
+            emitter.push(
+                &mut backend,
+                style("#ff0000"),
+                RectPlacement {
+                    x: i as Precision,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                },
+                Some(Element::new(if i == 1 { "b" } else { "a" })),
+            );
+        }
+        emitter.push(
+            &mut backend,
+            style("#0000ff"),
+            RectPlacement {
+                x: 3.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            },
+            None,
+        );
+        emitter.flush(&mut backend);
+        assert_eq!(backend.rect_runs.len(), 2);
+        assert_eq!(backend.rect_runs[0].0, 3);
+        assert_eq!(backend.rect_runs[0].1, vec!["a", "b", "a"]);
+        assert_eq!(backend.rect_runs[1].0, 1);
     }
 
     #[test]

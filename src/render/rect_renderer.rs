@@ -1,9 +1,10 @@
 use crate::Precision;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
-use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
+use crate::core::layer::{MarkRenderer, RectPlacement, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::rect::MarkRect;
+use crate::render::run_emitter::{RectRunEmitter, ShapeStyle};
 
 impl MarkRenderer for Chart<MarkRect> {
     /// Draws one rectangle per row, in row order.
@@ -55,44 +56,38 @@ impl MarkRenderer for Chart<MarkRect> {
         // Determine the fixed pixel dimensions of a single tile based on bin configuration
         let (rect_width, rect_height) = self.calculate_rect_size(context);
 
-        // Map normalized data to screen-space RectConfig objects
-        let render_configs: Vec<RectConfig> = (0..row_count)
-            .filter_map(|i| {
-                let x_n = x_norms[i]?;
-                let y_n = y_norms[i]?;
-
-                // 1. Coordinate Transformation: Get the center point of the rectangle
-                let (px, py) = context.coord.transform(x_n, y_n, &context.panel);
-
-                // 2. Aesthetic Resolution: Resolve fill color from scale or fallback
-                let fill = crate::render::resolve_color(
-                    color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
-                    context,
-                    &mark_config.color,
-                );
-
-                // 3. Rect Boundary Calculation: Offset from center to top-left
-                //    corner. `cell_padding` grows the cell so neighbouring
-                //    tiles overlap and no seam shows through.
-                let pad = mark_config.cell_padding;
-                Some(RectConfig {
+        // Stream the tiles through one rectangle run emitter. Sequential
+        // submission keeps the drawing order identical to the data order.
+        let mut emitter: RectRunEmitter<'static> = RectRunEmitter::new();
+        let pad = mark_config.cell_padding;
+        let width = (rect_width + 2.0 * pad) as Precision;
+        let height = (rect_height + 2.0 * pad) as Precision;
+        let stroke = mark_config.stroke;
+        let stroke_width = mark_config.stroke_width as Precision;
+        let opacity = mark_config.opacity as Precision;
+        for i in 0..row_count {
+            let (Some(x_n), Some(y_n)) = (x_norms[i], y_norms[i]) else {
+                continue;
+            };
+            let (px, py) = context.coord.transform(x_n, y_n, &context.panel);
+            let fill = crate::render::resolve_color(
+                color_norms.as_ref().map(|n| n[i].unwrap_or(f64::NAN)),
+                context,
+                &mark_config.color,
+            );
+            emitter.push(
+                backend,
+                ShapeStyle::new(fill, stroke, stroke_width, opacity),
+                RectPlacement {
                     x: (px - rect_width / 2.0 - pad) as Precision,
                     y: (py - rect_height / 2.0 - pad) as Precision,
-                    width: (rect_width + 2.0 * pad) as Precision,
-                    height: (rect_height + 2.0 * pad) as Precision,
-                    fill,
-                    stroke: mark_config.stroke,
-                    stroke_width: mark_config.stroke_width as Precision,
-                    opacity: mark_config.opacity as Precision,
-                })
-            })
-            .collect();
-
-        // Final rendering pass to the backend. Sequential execution ensures
-        // that the drawing order matches the data order (stable Z-indexing).
-        for config in render_configs {
-            backend.draw_rect(config);
+                    width,
+                    height,
+                },
+                None,
+            );
         }
+        emitter.flush(backend);
 
         Ok(())
     }

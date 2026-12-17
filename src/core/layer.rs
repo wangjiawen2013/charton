@@ -161,6 +161,34 @@ pub struct RectConfig {
     pub opacity: Precision,
 }
 
+/// One rectangle in a [`RectRun`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RectPlacement {
+    pub x: Precision,
+    pub y: Precision,
+    pub width: Precision,
+    pub height: Precision,
+}
+
+/// Many rectangles drawn with one paint.
+///
+/// The rectangle counterpart of [`ShapeRun`]: marks that emit a flat stream of
+/// rectangles hand them over together so a backend can prepare the paint once,
+/// batch the geometry, or hoist the paint onto a parent group. Drawing order,
+/// overlap order and per-item element identities are preserved exactly as if
+/// the rectangles had been drawn one by one with [`RenderBackend::draw_rect`].
+///
+/// `elements`, when present, runs parallel to `items`; `None` in a slot means
+/// that rectangle has no element scope of its own.
+pub struct RectRun<'a> {
+    pub fill: SingleColor,
+    pub stroke: SingleColor,
+    pub stroke_width: Precision,
+    pub opacity: Precision,
+    pub items: &'a [RectPlacement],
+    pub elements: Option<&'a [Option<Element<'a>>]>,
+}
+
 pub struct LineConfig {
     pub x1: Precision,
     pub y1: Precision,
@@ -319,6 +347,38 @@ pub trait RenderBackend {
 
     /// Draws a rectangle with optional fill and stroke.
     fn draw_rect(&mut self, config: RectConfig);
+
+    /// Draws a run of rectangles that share one paint.
+    ///
+    /// The default implementation forwards every item through `draw_rect`,
+    /// preserving element scopes and order, so every backend supports runs
+    /// without changes. Backends may override it to batch the geometry or
+    /// hoist the shared paint.
+    fn draw_rect_run(&mut self, run: &RectRun<'_>) {
+        for (index, item) in run.items.iter().enumerate() {
+            let element = run
+                .elements
+                .and_then(|elements| elements.get(index))
+                .copied()
+                .flatten();
+            if let Some(element) = element {
+                self.begin_element(element);
+            }
+            self.draw_rect(RectConfig {
+                x: item.x,
+                y: item.y,
+                width: item.width,
+                height: item.height,
+                fill: run.fill,
+                stroke: run.stroke,
+                stroke_width: run.stroke_width,
+                opacity: run.opacity,
+            });
+            if element.is_some() {
+                self.end_element();
+            }
+        }
+    }
 
     /// Draws a path made of open lines or closed outlines.
     fn draw_path(&mut self, config: PathConfig);

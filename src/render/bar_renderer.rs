@@ -12,13 +12,14 @@ use crate::TEMP_SUFFIX;
 use crate::chart::Chart;
 use crate::core::context::PanelContext;
 use crate::core::layer::{
-    MarkRenderer, PathConfig, PathTopology, RectConfig, RenderBackend, TextConfig,
+    MarkRenderer, PathConfig, PathTopology, RectConfig, RectPlacement, RenderBackend, TextConfig,
 };
 use crate::core::semantic::Element;
 use crate::encode::y::StackMode;
 use crate::error::ChartonError;
 use crate::mark::bar::MarkBar;
 use crate::position::Position;
+use crate::render::run_emitter::{RectRunEmitter, ShapeStyle};
 use crate::scale::mapper::VisualMapper;
 use crate::visual::color::SingleColor;
 
@@ -116,7 +117,18 @@ impl MarkRenderer for Chart<MarkBar> {
             1.0
         };
 
-        // No more group_by! We process rows as a flat stream.
+        // Element labels borrow from the category lists for the whole loop so a
+        // rectangle run can carry per-bar identities without allocating one
+        // string per bar inside the draw loop.
+        let series_labels: Option<Vec<Option<String>>> = series_field.as_ref().map(|field| {
+            (0..row_count)
+                .map(|idx| ds.get(field, idx).to_string())
+                .collect()
+        });
+        let mut rect_emitter: RectRunEmitter<'_> = RectRunEmitter::new();
+
+        // Draw rows in their original order so overlapping bars keep their
+        // z-order.
         for idx in 0..row_count {
             let y_val = y_values[idx];
             let x_code = x_categories.codes[idx];
@@ -128,7 +140,7 @@ impl MarkRenderer for Chart<MarkBar> {
             let sub_idx = sub_indices[idx];
             let n_groups = group_counts[idx];
 
-            // A: Resolve Y-Bounds
+            // Resolve the bar's vertical span in normalized coordinates.
             let (y_low_n, y_high_n) = if let Some(y2_vals) = &y2_values {
                 // Floating bar: span the two bounds (in either order).
                 let a = y_scale.normalize(y_val);
@@ -164,7 +176,7 @@ impl MarkRenderer for Chart<MarkBar> {
                 )
             };
 
-            // B: Resolve X-Position using Helper Columns
+            // Resolve the bar's horizontal lane and width.
             let position = Position::Dodge {
                 spacing: eff_spacing,
             };
@@ -193,10 +205,10 @@ impl MarkRenderer for Chart<MarkBar> {
             let left_n = x_center_n - final_bar_width_norm / 2.0;
             let right_n = x_center_n + final_bar_width_norm / 2.0;
 
-            let series_label = series_field
+            let series_label = series_labels
                 .as_ref()
-                .and_then(|field| ds.get(field, idx).to_string());
-            backend.begin_element(Element::new(x_str).with_series(series_label.as_deref()));
+                .and_then(|labels| labels[idx].as_deref());
+            let element = Element::new(x_str).with_series(series_label);
 
             let color_val = color_norms.as_ref().map(|cn| cn[idx].unwrap_or(f64::NAN));
             let final_color = crate::render::resolve_color(color_val, context, &mark_config.color);
@@ -205,70 +217,94 @@ impl MarkRenderer for Chart<MarkBar> {
                 .stroke_width
                 .unwrap_or(hints.default_bar_stroke_width)
                 as Precision;
+            let opacity = mark_config.opacity as Precision;
+            let style = ShapeStyle::new(final_color, stroke, stroke_width, opacity);
 
-            if hints.needs_interpolation {
-                let rect_path = if is_pie_mode {
-                    vec![
-                        (y_low_n, left_n),
-                        (y_low_n, right_n),
-                        (y_high_n, right_n),
-                        (y_high_n, left_n),
-                    ]
+            if hints.needs_interpolation || is_pie_mode {
+                // Path-based geometry and pie labels need their own element
+                // scope, so flush the pending rectangle run first to keep the
+                // drawing order unchanged.
+                rect_emitter.flush(backend);
+                backend.begin_element(element);
+                if hints.needs_interpolation {
+                    let rect_path = if is_pie_mode {
+                        vec![
+                            (y_low_n, left_n),
+                            (y_low_n, right_n),
+                            (y_high_n, right_n),
+                            (y_high_n, left_n),
+                        ]
+                    } else {
+                        vec![
+                            (left_n, y_low_n),
+                            (left_n, y_high_n),
+                            (right_n, y_high_n),
+                            (right_n, y_low_n),
+                        ]
+                    };
+                    let pixel_points: Vec<(Precision, Precision)> = context
+                        .transform_path(&rect_path, true)
+                        .into_iter()
+                        .map(|(px, py)| (px as Precision, py as Precision))
+                        .collect();
+                    backend.draw_path(PathConfig {
+                        fill: final_color,
+                        stroke,
+                        stroke_width,
+                        opacity,
+                        dash: vec![],
+                        topology: PathTopology::Complex,
+                        ..PathConfig::new(pixel_points)
+                    });
                 } else {
-                    vec![
-                        (left_n, y_low_n),
-                        (left_n, y_high_n),
-                        (right_n, y_high_n),
-                        (right_n, y_low_n),
-                    ]
-                };
-                let pixel_points: Vec<(Precision, Precision)> = context
-                    .transform_path(&rect_path, true)
-                    .into_iter()
-                    .map(|(px, py)| (px as Precision, py as Precision))
-                    .collect();
-                backend.draw_path(PathConfig {
-                    fill: final_color,
-                    stroke,
-                    stroke_width,
-                    opacity: mark_config.opacity as Precision,
-                    dash: vec![],
-                    topology: PathTopology::Complex,
-                    ..PathConfig::new(pixel_points)
-                });
+                    let (x1, y1) = context.coord.transform(left_n, y_low_n, &context.panel);
+                    let (x2, y2) = context.coord.transform(right_n, y_high_n, &context.panel);
+                    backend.draw_rect(RectConfig {
+                        x: x1.min(x2) as Precision,
+                        y: y1.min(y2) as Precision,
+                        width: (x1 - x2).abs() as Precision,
+                        height: (y1 - y2).abs() as Precision,
+                        fill: final_color,
+                        stroke,
+                        stroke_width,
+                        opacity,
+                    });
+                }
+
+                // Pie charts print percentage labels inside each slice.
+                if is_pie_mode {
+                    self.render_pie_label(
+                        y_val,
+                        global_total,
+                        y_low_n,
+                        y_high_n,
+                        left_n,
+                        right_n,
+                        y_enc.normalize,
+                        context,
+                        backend,
+                        opacity,
+                    )?;
+                }
+
+                backend.end_element();
             } else {
                 let (x1, y1) = context.coord.transform(left_n, y_low_n, &context.panel);
                 let (x2, y2) = context.coord.transform(right_n, y_high_n, &context.panel);
-                backend.draw_rect(RectConfig {
-                    x: x1.min(x2) as Precision,
-                    y: y1.min(y2) as Precision,
-                    width: (x1 - x2).abs() as Precision,
-                    height: (y1 - y2).abs() as Precision,
-                    fill: final_color,
-                    stroke,
-                    stroke_width,
-                    opacity: mark_config.opacity as Precision,
-                });
-            }
-
-            // E: Labels for Pie
-            if is_pie_mode {
-                self.render_pie_label(
-                    y_val,
-                    global_total,
-                    y_low_n,
-                    y_high_n,
-                    left_n,
-                    right_n,
-                    y_enc.normalize,
-                    context,
+                rect_emitter.push(
                     backend,
-                    mark_config.opacity as Precision,
-                )?;
+                    style,
+                    RectPlacement {
+                        x: x1.min(x2) as Precision,
+                        y: y1.min(y2) as Precision,
+                        width: (x1 - x2).abs() as Precision,
+                        height: (y1 - y2).abs() as Precision,
+                    },
+                    Some(element),
+                );
             }
-
-            backend.end_element();
         }
+        rect_emitter.flush(backend);
 
         Ok(())
     }
