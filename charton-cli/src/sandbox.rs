@@ -1,10 +1,7 @@
 //! Path confinement for the MCP server.
 //!
-//! The command line is trusted: a person typed those paths. A server's paths
-//! come from a model, so each one is resolved against one *root* — the whole
-//! file system region the server may touch — and refused if it escapes. Reading
-//! is allowed inside it; writing also needs `--allow-write`, and the target
-//! directory must already exist.
+//! All reads and writes resolve against one root directory. Writing also needs
+//! `--allow-write`.
 use std::path::{Path, PathBuf};
 
 use crate::errors::CliError;
@@ -46,8 +43,8 @@ impl Sandbox {
 
     /// Resolve a path the caller asked for, refusing anything outside the root.
     ///
-    /// The path is canonicalised *before* the check, so `../` and symlinks cannot
-    /// be used to climb out.
+    /// The path is canonicalised before the check, so `../` and symlinks cannot
+    /// escape the root.
     ///
     /// # Errors
     ///
@@ -80,10 +77,9 @@ impl Sandbox {
 
     /// Resolve a path to write to.
     ///
-    /// Writing is off unless the server was started with `--allow-write`, and the
-    /// target's directory must already exist inside the root — the sandbox never
-    /// creates directories, because `mkdir -p` on model-provided input is how
-    /// surprises happen.
+    /// Writing is disabled unless the server started with `--allow-write`. The
+    /// target directory must already exist inside the root; the sandbox never
+    /// creates directories.
     ///
     /// # Errors
     ///

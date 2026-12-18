@@ -1,229 +1,130 @@
 # The command line
 
-`charton` turns a table into a chart without a Rust toolchain. It is one static
-binary: no Node, no Python, no container.
+`charton` is the command-line front end for the Charton plotting engine. It
+reads a table, builds a chart document, validates and renders it. The complete
+flag list is in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md).
 
-The **complete reference** — every flag, the mark list, input/output rules, the
-MCP tools and the raw protocol — is the
-[CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md).
-This chapter is the design behind it: why the mark is the subcommand, how a
-chart is built, and what the exit codes promise.
-
-## One command per mark, plus five others
+## Commands
 
 ```text
-charton <mark> [INPUT] ...      a table and a few flags
-charton recipe <name> ...       a named chart, from the columns it needs
-charton render <SPEC> ...       a chart document
-charton validate <SPEC> ...     check before you draw
-charton schema                  the dialect, for editors and agents
-charton mcp                     the agent server
+charton <mark> [INPUT] ...      draw a mark from a table
+charton recipe <name> ...       draw a named chart recipe
+charton render <SPEC> ...       draw a chart document
+charton validate <SPEC> ...     validate a chart document
+charton schema                  print the JSON Schema
+charton mcp                     run the MCP stdio server
 ```
 
-The mark is the subcommand — `point`, `line`, `bar`, `hist`, `violin`, … — and
-each one declares only the flags it reads, so `charton bar --help` stays about
-bars. Every channel flag names a *column*: the flag is the channel, the value is
-the field, exactly as in a document. A fixed value moves one level up, to the
-mark (`--mark-color`, `--mark-size`, `--opacity`) or to a Charton parameter
-(`--mark-width`, `--layout`, `--density-bandwidth`).
+Mark subcommands (`point`, `line`, `bar`, `hist`, `violin`, ...) are generated
+from the shared vocabulary table. Each command shows only the flags its mark
+supports. Channel flags name columns (`-x month`); fixed style values live under
+the mark (`--mark-color red`, `--mark-width 0.6`).
 
-The two ways of combining marks are flags too: `--layer` stacks another mark on
-the same axes, and `--transform` rewrites the table before the mark draws. A
-chart nobody named — a candlestick, a ridgeline, a raincloud — is a composition
-of those, never a missing command. Both take JSON, or a quoted `@file` (in
-PowerShell a bare `@name` is splatting):
+Five flags have short forms: `-x`, `-y`, `-c` (`--color`), `-o` (`--output`),
+`-t` (`--title`).
+
+## Composing charts
+
+`--layer` adds another mark on the same axes:
 
 ```sh
-charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer "@layer.json"
-charton area assets/data.csv -x value -y density --transform "@transform.json"
+charton line assets/data.csv -x t -y v --layer point
+charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip \
+  --layer '{"mark":"point","y":"y2011"}'
 ```
 
-A composition saved with `--emit-spec` renders from its document:
+`--transform` changes the table before drawing:
 
 ```sh
-charton render spec.json -o chart.svg
+charton area assets/data.csv -x value -y density \
+  --transform '{"op":"density","field":"score","as":["value","density"]}'
 ```
 
-A record can also be written inline with bare keys and values. A file is safer
-for commas, quotes, or values that look like numbers or booleans, because the
-quote-free form has lost the markers that made them strings. Save files as
-UTF-8; Windows PowerShell 5.1's `>` and `Out-File` default to UTF-16, so use an
-editor or `Set-Content -Encoding utf8`.
+Both flags accept a JSON record, a list of records or `@file.json`. Records can
+also use bare keys and values (`{mark:point,y:y2011}`). Use a UTF-8 file for
+records containing commas, quotes or numeric-looking text. In PowerShell, quote
+the path (`"@layer.json"`), because a bare `@name` is parsed as splatting. Use
+`Set-Content -Encoding utf8` on PowerShell 5.1, which otherwise writes UTF-16.
 
-Some of those compositions have a name, and `charton recipe <name>` draws one
-from the columns it reads (`charton recipe list` shows them all). A recipe is a
-document template — data, not a code path — so `--emit-spec` prints the document
-it expanded to, and a new named chart is a row in a table.
+Recipes expand to ordinary documents:
 
-Five flags carry a short form — `-x`, `-y`, `-c` (`--color`), `-o` (`--output`),
-`-t` (`--title`) — and no other flag has a short letter, so a short flag means
-one thing. The rules behind the names are in
-[One Vocabulary Across Surfaces](../concepts/vocabulary.md).
-
-When a chart outgrows the flags, it becomes a document. `render` takes that
-document — a path, or `-` for stdin, the same way a mark command takes a table —
-and `validate` checks it without drawing. `schema` is the same dialect as a JSON
-Schema, for an editor or an agent. `mcp` serves `schema`, `validate` and `render`
-to an agent over stdio, so the same dialect stays reachable when nobody is at a
-shell.
-
-What the flags cover is everything that changes the chart *type* or its readable
-furniture:
-
-| Choice | Flags |
-|---|---|
-| Pie, donut, rose | `--coord polar` with `--inner-radius` |
-| A map | `polygon --coord geo`, reading a GeoJSON input |
-| Stacked bars and areas | `--stack none\|zero\|normalize\|center` |
-| Another summary than `sum` | `--aggregate sum\|mean\|median\|min\|max\|count` |
-| Histogram bins | `--bins <N>` |
-| Density grid, contour levels | `--grid-size <N>`, `--levels <N>` (both also accept `--bins`) |
-| Small multiples | `--facet-wrap <COLUMN>` with `--facet-columns <N>`, and `--facet-strategy fixed\|free\|free-x\|free-y` |
-| Axis titles, formats, ticks | `--x-label`, `--x-format`, `--x-ticks`, `--tick-count`, … |
-| Axis bounds and scale types | `--x-min`/`--x-max`, `--y-min`/`--y-max`, `--x-scale`, `--y-scale` |
-| Legend, grid, background, palette | `--legend`, `--grid`/`--no-grid`, `--background`, `--color-map` |
-| Per-mark styling | `--mark-color`, `--opacity`, `--stroke`, `--mark-width`, `--layout`, … |
-
-[The flags, one by one](../concepts/vocabulary.md#the-flags-one-by-one) is the
-full, generated table of every flag, the marks that read it, and the document
-field it fills.
+```sh
+charton recipe list
+charton recipe candlestick assets/ohlc.csv \
+  --date date --low low --high high --open open --close close --color direction
+```
 
 ## One build path
 
-A mark command does not have its own renderer. Its flags build the `Spec` a
-person would have written, and that spec goes through the same validation and
-lowering as `render`:
+Every drawing command builds a chart document and passes it through the same
+validator and renderer as `charton render`:
 
 ```text
 charton <mark> flags ──► Spec ──┐
-                                ├──► validate ──► lower ──► SVG/PNG/PDF
-chart.json ────────────► Spec ──┘
+                                ├──► validate ──► lower ──► SVG/PNG/PDF/terminal
+chart.json ───────────► Spec ───┘
 ```
 
-That is why `--emit-spec` is meaningful: the document **is** the chart that was
-drawn, not a description of a parallel code path.
+Therefore `--emit-spec` writes exactly the chart that was drawn:
 
-```bash
-charton bar sales.csv -x month -y revenue --emit-spec chart.json -o a.svg
+```sh
+charton bar assets/sales.csv -x region -y revenue --emit-spec chart.json -o a.svg
 charton render chart.json -o b.svg
-cmp a.svg b.svg        # identical
+cmp a.svg b.svg
 ```
 
-It is also why a document emitted from stdin records `"url": "-"` and replays
-through a pipe:
-
-```bash
-cat sales.csv | charton point - -x month -y revenue --emit-spec chart.json -o a.svg
-cat sales.csv | charton render chart.json -o b.svg
-```
-
-One semantic consequence is worth spelling out: the mark commands are Charton's
-flag front-end, so `bar` and `area` sum repeated x cells. The document dialect is
-a Vega-Lite subset and never infers that sum on its own — Vega-Lite would draw one
-mark per row. `--emit-spec` therefore writes `"aggregate": "sum"` explicitly,
-which keeps the document honest and makes
-`render(emit-spec(charton bar))` equal to `charton bar`. A ranged bar (`--y2`) is
-per-row in both dialects and is not aggregated.
-
-The rule behind both: **one meaning, one build path**. The CLI is not a second
-semantics system beside the library.
+For `bar` and `area`, mark commands sum repeated x values. The document format
+does not infer that, so the command writes `"aggregate": "sum"` explicitly. A
+ranged bar with `--y2` is not aggregated.
 
 ## Input and output
 
-The short version:
+Input formats:
 
-- Input is CSV, TSV, JSON (an array of rows, or NDJSON), GeoJSON or stdin.
-  Column typing is per column, not per cell; date strings stay categorical. A
-  GeoJSON FeatureCollection is the geometry source for a `polygon` mark under
-  `--coord geo`.
-- A document's `data.url` is a local path, resolved against the document's
-  directory. Remote URLs are refused. A `.geojson` path (or a `.json`
-  FeatureCollection) is loaded for a `polygon` mark under `charton.coord: geo`.
-- Output is chosen by extension: `.svg`, `.png`, `.pdf`. `-o` writes that file;
-  without `-o`, a terminal draws the chart inline and a pipe writes the default
-  `chart.svg`; `--raw` writes the chart to stdout (PNG bytes with `--png`);
-  `--force` overwrites.
-- Diagnostics go to stderr, artifacts to stdout. `--raw` pipes cleanly.
+- CSV and TSV tables with a header row;
+- JSON arrays of row objects or NDJSON;
+- GeoJSON FeatureCollections for `polygon --coord geo`;
+- tables or documents from stdin (`-`).
 
-A chart stays in the terminal by default when stdout is a terminal, drawn by a
-renderer that asks nothing of it: `text` writes block fills, box-drawing rules,
-braille line art and the labels' own characters. `kitty`, `iterm2` and `sixel`
-are sharper where a terminal implements them. A style after `--inline` chooses
-the renderer for one command (`--inline kitty`); bare `--inline` uses
-`CHARTON_INLINE_STYLE`, and `text` when neither names a style. How `text` maps
-each primitive to characters, and what it trades away for that, is in
-[Rendering Backends](../concepts/rendering.md#the-terminal-backend-drawing-on-the-character-grid).
+Columns are typed per column: a numeric column is continuous, text is
+categorical. A single text value makes the whole column text.
 
-The chart is drawn in 24-bit colour on the terminal's own background: labels,
-axes and a mark left at its default colour use the terminal's own foreground, so
-they read on a light or a dark screen; series keep the theme's palette.
-`--theme auto|light|dark` chooses the preset explicitly; `auto` follows the
-destination, and `COLORFGBG` chooses the light or dark palette only when neither
-the command nor the document names a theme (drawing inline assumes dark when it
-is silent, a saved file assumes light). The precedence is `--theme` > the
-document's `theme` > `auto`. `-o` saves a file and draws nothing; `--inline`
-draws the chart, and composes with `-o`.
+Output rules:
 
-The full tables are in the [CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#input).
+- `-o FILE` saves SVG, PNG or PDF based on the extension.
+- `--inline [STYLE]` draws in the terminal and can be combined with `-o`.
+- `--raw` writes SVG to stdout; `--raw --png` writes PNG bytes.
+- With no output option, a terminal draws the chart and a pipe writes
+  `chart.svg`.
+- `--force` overwrites an existing file.
+- Diagnostics go to stderr; `--raw` and `--emit-spec -` leave stdout clean.
 
-## Nushell
+Inline renderer styles: `text` (default), `kitty`, `iterm2`, `sixel`,
+`halfblock`. `CHARTON_INLINE_STYLE` sets the default.
 
-A Nushell pipeline is a table, and `charton` reads one table shape from stdin, so
-the only step is to serialize it: `to json` writes the rows as an array of
-objects, and `charton <mark> -` reads them.
+Theme precedence is `--theme` > document `theme` > automatic destination theme.
+`auto` uses the terminal background or `COLORFGBG` for saved files.
 
-```nu
-ls | select name size | to json | charton bar - -x name -y size
-open sales.csv | to json | charton line - -x month -y revenue -o revenue.svg
-```
+## Scripting
 
-Use `to json`, not `to csv`: `to csv` writes each cell's *display* form, so a
-filesize becomes `118.2 kB` and a date `Tue, 24 Nov 2026 22:24:51 +0800 (2 weeks
-ago)`. `118.2 kB` is text, so the column is categorical and `-y size` refuses to
-sum it; `to json` keeps the number. A date stays text either way, because JSON
-has no date type, so it sorts as ISO labels rather than as a continuous time
-axis.
-
-Output follows the CLI's rules unchanged: a terminal gets the chart inline,
-`-o` saves it, and `--raw` hands the SVG back to the pipeline
-(`… | charton point - … --raw | save chart.svg`). A document emitted from a
-pipeline records `"url": "-"`, so it replays through one too:
-`open next.csv | to json | charton render chart.json -o next.svg`.
-
-## Exit codes
+Exit codes:
 
 | Code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | A bug in Charton (the message says so, and asks for a report) |
-| 2 | The command line was wrong |
-| 3 | The data could not be read or parsed |
-| 4 | The document is invalid, or disagrees with the data |
-| 5 | Building, rendering or writing failed |
+| 1 | Internal error |
+| 2 | Command-line error |
+| 3 | Data read or parse error |
+| 4 | Invalid chart document |
+| 5 | Render or write error |
 
-Exit code 4 is a linter outcome, not a crash: `validate --json` prints the
-report on stdout and leaves the exit code to the caller.
+```sh
+for spec in charts/*.json; do
+  charton validate "$spec" --data assets/data.csv --json > /dev/null || exit 1
+done
 
-## Troubleshooting
+charton bar assets/sales.csv -x region -y revenue --raw | rsvg-convert -o bars.png
+```
 
-| Symptom | Try |
-|---|---|
-| The chart looks like coloured noise | `--inline halfblock` samples the bitmap per cell. Use `--inline text`, or unset `CHARTON_INLINE_STYLE`. |
-| The chart is garbled or invisible inline | `kitty`, `iterm2` and `sixel` are not supported by every terminal. Use `--inline text`. |
-| The PNG is soft | `--scale 2` (or more) raises the raster density. |
-| Labels overlap | A wider canvas (`--width 1200`), smaller text (`--font-scale 1`), or fewer ticks in a document. |
-| `… already exists; pass --force to overwrite it` | Add `--force`, or pick another name. |
-| `no input: pass a CSV, JSON or GeoJSON file, or pipe data on stdin` | No file was given and stdin is a terminal. |
-| `unexpected argument '--cell-padding'` | Flags are per-mark: the mark does not read this one. The error names the marks that do. |
-| ``bar` needs a categorical `x`; `x` is continuous`` (exit 4) | A bar is drawn over a band. Use a category column, `hist`, or `bin` in a document. |
-| `found record with 4 fields, but the previous record has 3 fields` | The CSV is ragged; fix the file (exit 3). |
-| Empty charts or missing points | A column may have been read as text because one cell was a word. `charton mcp` + `profile_data` shows what was read. |
-| `unknown mark 'quantile_box'` | A quantile box is a transform, not a mark: `charton recipe violin-box`, or a `quantile-box` layer in a document. |
-| `unknown transform 'densitiy'` | The five Charton ops are `density`, `density-2d`, `contour`, `band` and `quantile-box`; `window` is written in Vega-Lite's spelling. |
-
-## What it deliberately does not do
-
-- No flag per core capability. Complex charts are documents.
-- No expression evaluation, ever. A document is data, not a program.
-- No `profile`, `init` or `examples` subcommands yet; `profile_data` exists as an
-  MCP tool.
+On Windows, prefer `-o file.svg` over PowerShell redirection, which may encode
+text as UTF-16.

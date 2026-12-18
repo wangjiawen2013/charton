@@ -263,25 +263,30 @@ impl PathConfig {
             && points.first() != points.last()
     }
 
-    /// The outline dash pattern, flattened for a GPU shader.
+    /// The normalized dash pattern, yielded without allocating.
     ///
     /// It follows the SVG `stroke-dasharray` rules: negative lengths are
     /// clamped to zero, an odd number of entries is repeated once so the
     /// pattern always alternates dash/gap, and a pattern with no positive entry
-    /// is returned empty (a solid stroke). SVG and the raster backend apply
-    /// these rules themselves, so this exists for the WGPU path shader.
-    #[cfg_attr(not(any(feature = "wgpu", test)), allow(dead_code))]
+    /// yields nothing (a solid stroke). The WGPU and raster backends apply
+    /// these rules themselves; the iterator is shared so the GPU path writes
+    /// the pattern straight into its flat storage buffer.
+    #[cfg(any(feature = "wgpu", test))]
+    pub(crate) fn normalized_dash_iter(
+        dash: &[Precision],
+    ) -> impl Iterator<Item = Precision> + '_ {
+        let active = !dash.is_empty() && dash.iter().any(|&value| value > 0.0);
+        let copies = if active {
+            if dash.len() % 2 == 1 { 2 } else { 1 }
+        } else {
+            0
+        };
+        (0..copies).flat_map(move |_| dash.iter().map(|&value| value.max(0.0)))
+    }
+
+    #[cfg(test)]
     pub(crate) fn normalized_dash(&self) -> Vec<f32> {
-        let values: Vec<f32> = self.dash.iter().map(|&d| d.max(0.0)).collect();
-        if values.iter().all(|&v| v <= 0.0) {
-            return Vec::new();
-        }
-        if values.len() % 2 == 1 {
-            let mut doubled = values.clone();
-            doubled.extend_from_slice(&values);
-            return doubled;
-        }
-        values
+        Self::normalized_dash_iter(&self.dash).collect()
     }
 }
 

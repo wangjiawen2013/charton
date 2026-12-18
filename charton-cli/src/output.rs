@@ -1,8 +1,7 @@
-//! Writing the rendered bytes.
+//! Render charts to files or stdout.
 //!
-//! A chart goes to a file chosen by `-o`, whose extension decides the format,
-//! or to stdout through `--raw`. Nothing here writes a log line, so a pipe stays
-//! clean.
+//! `-o` chooses an image format by extension (`.svg`, `.png`, `.pdf`).
+//! `--raw` writes SVG or PNG bytes to stdout. Text outputs use [`write_text`].
 use std::path::{Path, PathBuf};
 
 use charton::core::composite::LayeredChart;
@@ -37,13 +36,11 @@ impl Format {
 
 /// Check that `-o` names a file this build can write.
 ///
-/// `-` is rejected: stdout is `--raw`'s to own, and one stream cannot carry both
-/// a terminal frame and a document.
+/// `-` is rejected because stdout belongs to `--raw`.
 ///
 /// # Errors
 ///
-/// Fails when the extension is not one we render, or when the file exists and
-/// `--force` was not given.
+/// Fails when the extension is unsupported or the file exists without `--force`.
 pub fn resolve(output: Option<&Path>, force: bool) -> Result<(PathBuf, Format), CliError> {
     let Some(output) = output else {
         return resolve(Some(Path::new(DEFAULT_OUTPUT)), force);

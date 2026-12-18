@@ -34,7 +34,7 @@ edition = "2024"
 [dependencies]
 charton = { version = "0.9", features = ["wgpu", "png"] }
 winit = "0.29"
-wgpu = "29"
+wgpu = "31"
 pollster = "0.4"
 ```
 
@@ -399,7 +399,7 @@ Notice how `charton_renderer.render(&chart, 800, 600, 1.0).unwrap()` is called i
 
 ### Why this compromise? (The WGPU Dependency Hell)
 
-This GPU → CPU → GPU roundtrip is an intentional architectural trade-off. In the Rust ecosystem, sharing a GPU context requires both the host application and the rendering library to depend on the exact same version of `wgpu`. By returning raw CPU bytes (`Vec<u8>`) instead of a GPU texture, Charton acts as a completely isolated black box. You can use `wgpu v0.29` in your app while Charton internally uses `wgpu v0.28`, and they will never conflict.
+This GPU → CPU → GPU roundtrip is an intentional architectural trade-off. In the Rust ecosystem, sharing a GPU context requires both the host application and the rendering library to depend on the exact same version of `wgpu`. By returning raw CPU bytes (`Vec<u8>`) instead of a GPU texture, Charton acts as a completely isolated black box. You can use a different `wgpu` version in your app from the one Charton links against, and they will never conflict.
 
 ### The Performance Tip
 

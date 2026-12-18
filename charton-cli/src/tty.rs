@@ -1,19 +1,7 @@
-//! How big the terminal is, without a dependency.
+//! Terminal size detection for inline charts.
 //!
-//! An inline chart is drawn into the user's shell, so the cell budget has to
-//! come from the terminal itself. Two platform calls cover every target the
-//! release pipeline ships:
-//!
-//! - unix: `ioctl(TIOCGWINSZ)` on stdout's descriptor;
-//! - windows: `GetConsoleScreenBufferInfo` on the console output handle.
-//!
-//! Both are the *only* things the `terminal_size` crate did for us, and both
-//! fail when stdout is not a terminal — a pipe, a file, a CI log. That is the
-//! normal case for this program, so the failure path is not an error: the chart
-//! falls back to [`FALLBACK_COLS`]×[`FALLBACK_ROWS`]. `COLUMNS`/`LINES` are
-//! deliberately not consulted, because a chart piped into a file must be the
-//! same size in every shell that runs it — which is also what keeps the inline
-//! tests in `tests/cli.rs` (stdout captured, i.e. a pipe) deterministic.
+//! Uses `ioctl(TIOCGWINSZ)` on Unix and `GetConsoleScreenBufferInfo` on Windows.
+//! Pipes and files fall back to the default 100x30 cell size.
 
 use charton::terminal::{FALLBACK_COLS, FALLBACK_ROWS};
 

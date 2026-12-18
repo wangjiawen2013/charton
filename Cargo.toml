@@ -52,7 +52,7 @@ fontdb = { version = "0.23", optional = true }
 arrow-array = { version = "58.1", default-features = false, optional = true }
 arrow-schema = { version = "58.1", default-features = false, optional = true }
 arrow-select = { version = "58.1", default-features = false, optional = true }
-wgpu = { version = "29", optional = true }
+wgpu = { version = "31", optional = true }
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
 # PNG encode/decode for the terminal renderers.
 png = { version = "0.18", optional = true }

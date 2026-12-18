@@ -1088,7 +1088,7 @@ pub struct MarkParams {
     /// Which half of a violin to draw: `left`, `right` or `both`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<BandSideSpec>,
-    /// How a violin's width is scaled: `global` or `per-category`.
+    /// How a violin's width is scaled: `global` or `per-group`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<BandScaleSpec>,
     /// How far neighbouring violins may overlap.
@@ -1893,7 +1893,8 @@ pub struct Config {
     /// Rotate x tick labels by this many degrees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_angle: Option<f64>,
-    /// Canvas margins as `[top, right, bottom, left]`, in pixels.
+    /// Canvas margins as `[top, right, bottom, left]`, as fractions of the
+    /// canvas width/height (the same units as the theme's own margins).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margins: Option<[f64; 4]>,
 }

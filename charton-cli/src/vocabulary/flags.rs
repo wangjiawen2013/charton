@@ -1,21 +1,7 @@
-//! The flag vocabulary of `charton <mark>`.
+//! The complete flag table for `charton <mark>`.
 //!
-//! This file is the single source of truth for four consumers:
-//!
-//! - **clap**: [`crate::cli::root_command`] builds one subcommand per mark from
-//!   these rows, so `charton bar --help` lists exactly the flags a bar reads and
-//!   nothing else.
-//! - **the spec builder**: `commands::mark` reads each flag through [`Kind`] and
-//!   writes it at [`Flag::document`].
-//! - **the published table**: [`crate::vocabulary::coverage_section`] renders the
-//!   same rows into `docs/src/concepts/vocabulary.md`.
-//! - **the tests**: every row's `sample` is driven and read back at its pointer,
-//!   so "the flag reaches the document" is checked for all of them, not for the
-//!   ones someone remembered.
-//!
-//! Adding a capability means adding a row *and* a document field. A flag that
-//! changes only how the process delivers the image (the canvas, the renderer)
-//! has an empty pointer, and there are exactly eleven of those.
+//! Flags with an empty document pointer affect delivery only (output size,
+//! renderer, theme, and similar options).
 
 use super::Flag;
 
@@ -101,11 +87,11 @@ pub const FLAGS: &[Flag] = &[
     Flag::value("stack", None, "/encoding/y/stack", &["bar", "area"])
         .doc("Stacking across colour: none | zero | normalize | center")
         .sample("normalize")
-        .values(&["none", "zero", "normalize", "center", "stacked"]),
+        .values(&["none", "zero", "normalize", "center"]),
     Flag::value("aggregate", None, "/encoding/y/aggregate", &["bar", "area", "line", "point"])
         .doc("Summarise y per x group: sum | mean | median | min | max | count")
         .sample("mean")
-        .values(&["sum", "mean", "median", "min", "max", "count", "avg", "average"]),
+        .values(&["sum", "mean", "median", "min", "max", "count", "average"]),
     Flag::switch("normalize", None, "/charton/params/normalize", &["bar", "hist"])
         .doc("Turn counts into proportions")
         .sample("true")
@@ -118,14 +104,10 @@ pub const FLAGS: &[Flag] = &[
         .sample("8"),
     Flag::int("grid-size", None, "/charton/params/gridSize", &["density_2d"])
         .doc("Cells per axis in a two-dimensional density grid")
-        .sample("40")
-        .alias(&["bins"])
-        .note("--bins is another spelling"),
+        .sample("40"),
     Flag::int("levels", None, "/charton/params/levels", &["contour"])
         .doc("Number of iso-lines")
-        .sample("6")
-        .alias(&["bins"])
-        .note("--bins is another spelling"),
+        .sample("6"),
 
     // --- Mark-level parameters ---------------------------------------------
     Flag::number("density-bandwidth", None, "/charton/params/bandwidth", &["density", "violin"])
@@ -150,12 +132,39 @@ pub const FLAGS: &[Flag] = &[
     Flag::number("cell-padding", None, "/charton/params/cellPadding", &["rect", "density_2d"])
         .doc("Heatmap cell padding in device pixels")
         .sample("0.5"),
-    Flag::number("mark-width", None, "/charton/params/markWidth", &["bar", "point", "boxplot", "errorbar", "violin"])
+    Flag::number("mark-width", None, "/charton/params/markWidth", &["bar", "point", "tick", "boxplot", "errorbar", "violin"])
         .doc("Band width as a fraction of the available slot")
         .sample("0.6"),
     Flag::number("cap-length", None, "/charton/params/capLength", &["errorbar"])
         .doc("Error bar cap length in device pixels")
         .sample("6"),
+    Flag::number("spacing", None, "/charton/params/spacing", &["point", "bar", "errorbar", "boxplot"])
+        .doc("Extra space between side-by-side marks, in device pixels")
+        .sample("2"),
+    Flag::number("span", None, "/charton/params/span", &["point", "bar", "errorbar", "boxplot", "violin"])
+        .doc("Fraction of the available slot a mark group spans")
+        .sample("0.7"),
+    Flag::number("band-size", None, "/charton/params/bandSize", &["tick"])
+        .doc("Tick length in device pixels")
+        .sample("8"),
+    Flag::switch("trim", None, "/charton/params/trim", &["density", "violin"])
+        .doc("Trim the density curve to the observed range")
+        .sample("true"),
+    Flag::value("side", None, "/charton/params/side", &["violin"])
+        .doc("Violin half to draw: both | left | right")
+        .sample("right")
+        .values(&["both", "left", "right"]),
+    Flag::value("violin-scale", None, "/charton/params/scale", &["violin"])
+        .doc("Violin width scale: global | per-group")
+        .sample("per-group")
+        .values(&["global", "per-group"])
+        .note("distinct from the delivery flag --scale"),
+    Flag::number("overlap", None, "/charton/params/overlap", &["violin"])
+        .doc("How far neighbouring violins may overlap")
+        .sample("1.2"),
+    Flag::switch("split", None, "/charton/params/split", &["violin"])
+        .doc("Split a violin into two halves, one per colour group")
+        .sample("true"),
     Flag::switch("no-center", None, "/charton/params/center", &["errorbar"])
         .doc("Hide the error bar's centre mark")
         .writes(false)
@@ -316,13 +325,25 @@ pub const FLAGS: &[Flag] = &[
         .doc("Canvas background colour, overriding the theme's")
         .sample("white")
         .note("a named colour, #hex, or rgb()/hsl()/hwb()/oklab()/oklch()"),
+    Flag::value("palette", None, "/config/palette", ALL)
+        .doc("Categorical colour palette, e.g. tab10 | set2 | accent")
+        .sample("set2")
+        .values(&[
+            "tab10", "tab20", "set1", "set2", "set3", "pastel1", "pastel2", "dark2", "accent",
+        ]),
     Flag::value("color-map", None, "/config/colorMap", ALL)
         .doc("Continuous colour map, e.g. viridis")
-        .sample("magma"),
+        .sample("magma")
+        .values(&[
+            "viridis", "inferno", "magma", "plasma", "cividis", "blues", "greens", "greys",
+            "oranges", "purples", "reds", "bugn", "bupu", "gnbu", "orrd", "pubugn", "pubu",
+            "pured", "rdpu", "ylgnbu", "ylgn", "ylorbr", "ylorrd", "rainbow", "jet", "hot",
+            "cool",
+        ]),
     Flag::numbers("margins", None, "/config/margins", ALL)
         .doc("Canvas margins as top,right,bottom,left, as fractions of the canvas")
         .sample("0.05,0.03,0.08,0.06")
-        .note("four comma-separated fractions"),
+        .note("four comma-separated fractions of the canvas"),
 
     // --- Mark styling -------------------------------------------------------
     Flag::value("mark-color", None, "/mark/color", ALL)

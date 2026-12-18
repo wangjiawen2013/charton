@@ -1,15 +1,7 @@
-//! Drawing a finished chart in the terminal.
+//! Terminal rendering for `--inline`.
 //!
-//! The delivery policy has already decided *whether* to draw (see
-//! [`crate::commands::Delivery`]); this module only renders into a terminal it
-//! has been told to use. It resolves which renderer to use — `--inline STYLE`,
-//! else `CHARTON_INLINE_STYLE`, else the text renderer — and hands the chart to
-//! [`charton::terminal::frame_for_chart`], which every entry point shares, so the
-//! CLI and the MCP server cannot draw the same chart differently.
-//!
-//! A style named on the command line is for that one command; the environment is
-//! the per-machine default. The text renderer is the fallback because it needs
-//! nothing from the terminal.
+//! Renderer choice: `--inline STYLE`, then `CHARTON_INLINE_STYLE`, then the
+//! default `text` renderer.
 
 use std::io::Write;
 
@@ -60,13 +52,13 @@ pub fn show(
         .map_err(CliError::render)?;
 
     let mut out = std::io::stdout().lock();
-    frame
-        .write_to(&mut out)
-        .and_then(|()| out.flush())
-        .map_err(|error| {
-            CliError::render(format!(
-                "cannot write the {} chart to the terminal: {error}",
-                renderer.name()
-            ))
-        })
+    match frame.write_to(&mut out).and_then(|()| out.flush()) {
+        Ok(()) => Ok(()),
+        // A reader that stopped early (`| head`) is not an error, matching `--raw`.
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        Err(error) => Err(CliError::render(format!(
+            "cannot write the {} chart to the terminal: {error}",
+            renderer.name()
+        ))),
+    }
 }

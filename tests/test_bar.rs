@@ -1,3 +1,7 @@
+mod common;
+
+use charton::core::layer::Layer;
+use charton::encode::Channel;
 use charton::prelude::*;
 use std::error::Error;
 use std::fs;
@@ -109,5 +113,45 @@ fn floating_bar_does_not_force_zero() -> Result<(), Box<dyn Error>> {
         "floating bar should not force zero"
     );
     assert!(svg.contains(">100</text>"), "expected an interval tick");
+    Ok(())
+}
+
+
+/// A negative bar must reach the horizontal axis at the bottom of the panel,
+/// just as a positive bar rests on it. The old directional padding put the 5%
+/// buffer below the most negative value, leaving a visible gap above the axis.
+#[test]
+fn a_negative_bar_touches_the_horizontal_axis() -> Result<(), Box<dyn Error>> {
+    let ds = Dataset::new()
+        .with_column("x", vec!["a", "b", "c"])?
+        .with_column("y", vec![-1.0, -5.0, -3.0])?;
+    let chart = Chart::build(&ds)?.mark_bar()?.encode((
+        alt::x("x"),
+        alt::y("y"),
+    ))?;
+    let expansion = chart
+        .get_expand(Channel::Y)
+        .expect("a bar fixes its y expansion");
+    assert_eq!(
+        expansion.mult.0, 0.0,
+        "the bottom of the domain must not be padded away from the x-axis"
+    );
+    assert!(expansion.mult.1 > 0.0, "leave headroom above the bars");
+
+    let svg = chart.to_svg()?;
+    let (_, panel_y, _, panel_height) = common::plot_rect(&svg);
+    let axis_y = panel_y + panel_height;
+    let body = common::plot_body(&svg);
+    let bottoms: Vec<f64> = body
+        .lines()
+        .filter(|line| line.starts_with("<rect") && line.contains("data-value="))
+        .map(|line| common::attr(line, "y") + common::attr(line, "height"))
+        .collect();
+    assert!(!bottoms.is_empty(), "expected bars in the plot body");
+    let deepest = bottoms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        (deepest - axis_y).abs() < 1e-6,
+        "the most negative bar ({deepest}) must reach the x-axis ({axis_y})"
+    );
     Ok(())
 }

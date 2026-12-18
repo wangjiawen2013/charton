@@ -1,521 +1,290 @@
 # charton-cli
 
-`charton` turns a table into a chart — in the terminal, or saved as SVG, PNG or
-PDF — with no Rust toolchain, no Node and no Python. It is the command-line front
-end of the [charton](https://github.com/wangjiawen2013/charton) engine: one
-static binary that runs in many shells, or under an AI agent.
-
-On the command line, a chart takes three steps:
-
-1. Give it a table — CSV, TSV, JSON or GeoJSON, as a file or through a pipe.
-2. Use a drawing command on that table, for example
-   `charton point data.csv -x a -y b`.
-3. You get a chart: drawn in the terminal, or saved with `-o chart.svg`
-   (`.png` and `.pdf` work too).
-
-<p align="center">
-  <img src="assets/shell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
-</p>
-
----
+`charton` is the command-line interface for the Charton plotting engine. It turns
+a table (CSV, TSV, JSON or GeoJSON) into a chart in the terminal or saves it as
+SVG, PNG or PDF.
 
 ## Install
 
-Prebuilt binaries — Linux x64 (static musl), Windows x64, Apple Silicon:
+Prebuilt binaries are published for Linux x64, Windows x64 and Apple Silicon:
 
 ```sh
-# Linux / macOS
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf \
+  https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
 ```
 
 ```powershell
-# Windows
 irm https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.ps1 | iex
 ```
 
-Or, with Rust installed:
+With Rust installed:
 
 ```sh
 cargo install charton-cli
 ```
 
-Install, then check: `charton --version`, and `charton point --help` for the
-flags of one mark.
+Check the installation with `charton --version` and `charton point --help`.
 
----
-
-## The four levels
-
-Chart types are endless; the pieces are not. One command per mark, plus two
-ways to combine them — `--layer` and `--transform`. Rarer charts (ridgeline,
-candlestick, waterfall) are built from those pieces, so the command list never
-grows. Most charts are Level 1.
-
-| Level | You use | When you reach for it |
-|---|---|---|
-| 1. Marks | `charton point`, `charton hist`, … | almost always — start here |
-| 2. Compose | `--layer` | one mark is not enough |
-| 3. Transform | `--transform` | no mark computes the numbers you need |
-| 4. Compose + transform | `--layer` + `--transform` | a complete recipe |
-
----
-
-## Level 1 — Marks
-
-A mark is one way of drawing your rows, and each mark is a subcommand. There are
-two kinds:
-
-- Plain marks draw each row as it is: one row in, one shape out. `-x` and
-  `-y` name columns you already have.
-- Computing marks do the maths first — a count, a density curve, a
-  five-number summary — and draw the result. `-y` is often a column they make
-  for you.
-
-| Kind | Marks |
-|---|---|
-| Plain | `point` `line` `path` `polygon` `bar` `area` `rect` `rule` `text` `tick` |
-| Computing | `hist` `boxplot` `violin` `errorbar` `density` `density_2d` `contour` |
-
-### Quick start
-
-The mark is the subcommand and `-x` / `-y` name the columns. The essentials:
+## Quick start
 
 ```sh
-# Draw inline
+# Draw in the terminal
 charton line assets/data.csv -x date -y value
 
-# Or pipe the rows in — the data path is `-`
+# Read from a pipe
 cat assets/data.csv | charton line - -x date -y value
 
-# Save instead — the format follows the extension
+# Save to a file (format comes from the extension)
 charton point assets/data.csv -x a -y b -o chart.svg
-charton bar assets/data.csv -x group -y score -o chart.png
+charton bar assets/data.csv -x category -y amount -o chart.png
 
-# Or return the image to the pipeline
+# Write image bytes to stdout
 charton point assets/data.csv -x a -y b --raw | head -n 3
 charton point assets/data.csv -x a -y b --raw --png | gzip > chart.png.gz
 ```
 
-Everything else is optional:
+The examples use files from `assets/`. Run them from `charton-cli/`.
+
+## Marks
+
+Each mark is a subcommand. `-x` and `-y` name columns in the input table.
+
+| Kind | Marks |
+|---|---|
+| Plain | `point` `line` `bar` `area` `rect` `rule` `text` `tick` `path` `polygon` |
+| Computing | `hist` `boxplot` `violin` `errorbar` `density` `density_2d` `contour` |
+
+Common options:
 
 ```sh
-# Colour / group, stack, aggregate
-charton bar assets/sales.csv -x region -y revenue -c quarter --stack stacked
+# Colour / grouping, stacking, aggregation
+charton bar assets/sales.csv -x region -y revenue -c quarter --stack zero
 charton bar assets/sales.csv -x region -y revenue --aggregate mean
 
-# Points and lines: a beeswarm, one line per group
+# Point layouts and grouped lines
 charton point assets/data.csv -x group -y score --layout beeswarm
 charton line assets/data.csv -x t -y v -c group
 
-# Computing marks: a density curve, a violin, a histogram, a boxplot
+# Computing marks
 charton density assets/data.csv -x score -c group --opacity 0.5
 charton violin assets/data.csv -x category -y score -c group
 charton hist assets/grid.csv -x x --bins 20
 charton boxplot assets/data.csv -x group -y score
 
-# Ranges: a floating bar, and error bars from the raw rows
+# Ranges and error bars
 charton bar assets/range.csv -x month -y low --y2 high
 charton errorbar assets/data.csv -x category -y score
 
-# A heatmap (the cell's value is its colour), contour, and a 2-D density
+# Heatmap, contour and 2-D density
 charton rect assets/grid.csv -x x -y y -c z
 charton contour assets/grid.csv -x x -y y --z z
 charton density_2d assets/data.csv -x a -y b
 
-# Polar: pie / donut (omit -x so y is the slice size), rose (x is the angle)
+# Polar charts: pie/donut (omit -x) and rose (x is the angle)
 charton bar assets/data.csv -y amount -c category --coord polar --inner-radius 0.5
 charton bar assets/data.csv -x category -y amount --coord polar
 
-# Facets, a map, and labels next to points
+# Facets, maps and text labels
 charton point assets/data.csv -x a -y b --facet-wrap group
 charton polygon assets/world.geojson --coord geo -c POP_EST
 charton text assets/data.csv -x a -y b --text category
 ```
 
-Run the examples from `charton-cli/`; `assets/` holds the tables they read.
+Every flag is documented in `charton <mark> --help`. A fixed style value uses the
+mark namespace (`--mark-color red`), while a channel flag names a column
+(`-c group`). Only five flags have short forms: `-x`, `-y`, `-c` (`--color`),
+`-o` (`--output`) and `-t` (`--title`).
 
----
+## Layers (`--layer`)
 
-## Level 2 — Compose marks (`--layer`)
-
-When one mark is not enough, stack another on top. `--layer` takes a mark name —
-which keeps every setting — or a JSON object that changes only what it names,
-and it can be repeated.
+`--layer` adds another mark on the same axes. It accepts a mark name or a JSON
+record, inline or from `@file`, and can be repeated.
 
 ```sh
-# a line with its points on top
+# Line with points
 charton line assets/data.csv -x t -y v --layer point
 
-# a rule with a dot at each end: a dumbbell (--flip makes it horizontal)
-charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer '{"mark":"point","y":"y2011"}' --layer '{"mark":"point","y":"y2021"}'
+# Dumbbell: a rule with a dot at each end
+charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip \
+  --layer '{"mark":"point","y":"y2011"}' \
+  --layer '{"mark":"point","y":"y2021"}'
 
-# a low-high wick under a floating body: a candlestick
-charton rule assets/ohlc.csv -x date -y low --y2 high -c direction --layer '{"mark":"bar","y":"open","y2":"close"}'
+# Candlestick: a low-high rule under an open-close bar
+charton rule assets/ohlc.csv -x date -y low --y2 high -c direction \
+  --layer '{"mark":"bar","y":"open","y2":"close"}'
 ```
 
-Each layer is a small chart of its own: in the saved JSON it sits in a `layer`
-list, the first entry being the main mark, with its columns under `encoding`.
-A layer only takes what its mark can draw, so the dumbbell's points do not
-inherit the rule's `y2`.
-
-### Records inline or from a file
-
-`--layer` and `--transform` take a JSON record. A record can be written on the
-command line or named with `@file`. Both strict JSON and the same record with
-bare keys and values are accepted: bare text is read as a string, while numbers
-and `true`/`false`/`null` keep their JSON meaning.
-
-Quote the file path, because shells differ on a leading `@` (PowerShell reads a
-bare `@name` as splatting):
-
-`layer.json`:
+A layer record uses document field names: `mark`, `encoding` (or channel
+shorthands such as `x`, `y`, `y2`, `color`, `path-group`) and `transform`.
+It can be written inline or in a UTF-8 file:
 
 ```json
 { "mark": "point", "y": "y2011" }
 ```
 
-`transform.json`:
-
-```json
-{ "op": "density", "field": "score", "as": ["value", "density"] }
-```
-
 ```sh
 charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer "@layer.json"
-charton area assets/data.csv -x value -y density --transform "@transform.json"
 ```
 
-A file is the safer choice when a record contains commas, quotes, or values
-that look like numbers or booleans: the quote-free form has lost the markers
-that made them strings. Save the file as UTF-8; in Windows PowerShell 5.1, `>`
-and `Out-File` default to UTF-16, so use an editor or
-`Set-Content -Encoding utf8`.
+Inline records may be strict JSON or the quote-free form accepted on shells that
+strip quotes (`{mark:point,y:y2011}`). Use `@file` for values containing commas,
+quotes or numeric-looking text.
 
-A whole composition can be emitted to a document and rendered from there — no
-shell quoting involved:
+## Transforms (`--transform`)
+
+`--transform` changes the table before the mark is drawn. Pass a JSON record, a
+list of records or `@file`; repeat the flag to chain transforms in order.
 
 ```sh
-charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer "@layer.json" --emit-spec spec.json
-charton render spec.json -o dumbbell.svg
+charton area assets/data.csv -x value -y density \
+  --transform '{"op":"density","field":"score","as":["value","density"]}'
 ```
 
-Other one-liners at this level:
+Available transforms:
 
-```sh
-# range: a single rule; slope: a line with its points; lollipop: a stem + dot
-charton rule assets/range.csv -x month -y low --y2 high --flip
-charton line assets/slope.csv -x period -y rate -c country --layer point
-charton rule assets/lollipop.csv -x language -y share --flip --layer '{"mark":"point","y":"share"}'
-```
-
-That covers anything that is "the same rows, several shapes".
-
----
-
-## Level 3 — Transform the table (`--transform`)
-
-Some numbers are not in your table yet: a smooth curve, a running total, a
-quartile box. `--transform` computes them first and the mark draws the result.
-Give it one JSON object, a list of them, or `@file.json`; repeat the flag and the
-steps run in the order given.
-
-```sh
-# score (raw values) --density--> value + density (curve points)
-charton area assets/data.csv -x value -y density --transform '{"op":"density","field":"score","as":["value","density"]}'
-```
-
-Ten transforms, and these are all of them:
-
-| Transform | What it does | Adds (default `as`) |
+| Transform | Effect | Default `as` |
 |---|---|---|
-| `filter` | Keeps the rows a predicate accepts | the same table, fewer rows |
-| `fold` | Turns columns into a `key`/`value` pair | `key`, `value` |
-| `aggregate` | Collapses rows into one per group | the `as` names |
-| `bin` | Writes the edges of each row's bin | `bin_<field>`, `bin_<field>_end` |
-| `window` | A running total or a rank; one row in, one row out | the `as` name |
-| `density` | A smooth curve of where the values cluster | `<field>`, `density` |
-| `density-2d` | The same for two columns at once | `x`, `y`, `density` |
-| `contour` | Lines of equal value on a grid | `x`, `y`, `path_group` |
-| `band` | A ribbon as wide as another column (half a violin, a ridge) | `x`, `y`, `path_group` |
-| `quantile-box` | A box around the middle half of the values | `x`, `y`, `path_group` |
+| `filter` | Keep rows matching a predicate | same columns |
+| `fold` | Turn columns into `key`/`value` pairs | `key`, `value` |
+| `aggregate` | Collapse rows into one per group | `as` names |
+| `bin` | Add bin start/end columns | `bin_<field>`, `bin_<field>_end` |
+| `window` | Add a running total or rank column | `as` name |
+| `density` | Estimate a 1-D density curve | `<field>`, `density` |
+| `density-2d` | Estimate a 2-D density grid | `x`, `y`, `density` |
+| `contour` | Trace contour lines on a grid | `x`, `y`, `path_group` |
+| `band` | Turn a curve and width into a ribbon | `x`, `y`, `path_group` |
+| `quantile-box` | Draw the inter-quartile box outline | `x`, `y`, `path_group` |
 
-The first five are written Vega-Lite's way (`{"window": [...]}`); the last five
-carry `op` (`{"op": "density", ...}`), and one list can mix both. Each takes its
-own keys, and a wrong one is an error that lists what it accepts:
-
-```text
-at fields: unknown field `fields`, expected one of `op`, `field`, `as`, `group-by`, `bandwidth`, `kernel`, `cumulative`, `counts`, `trim`
-```
-
-An ECDF is a `cume_dist` window drawn as a step line (a running total is
-`cumulative_sum`), and folding is how a wide table becomes a chart with a legend:
+Vega-Lite transforms use their own key (`{"window": [...]}`). Charton transforms
+use an `op` field (`{"op": "density", ...}`).
 
 ```sh
-# an ECDF: a cume_dist window, drawn step by step
-charton line assets/data.csv -x score -y ecdf -c group --interpolation step --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
+# ECDF using a cume_dist window
+charton line assets/data.csv -x score -y ecdf -c group --interpolation step \
+  --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
 
-# a wide table: fold two columns into key/value, then colour by key
-charton point assets/dumbbell.csv -x country -y value -c year --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
+# Fold two columns into key/value pairs
+charton point assets/dumbbell.csv -x country -y value -c year \
+  --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
 ```
 
----
+## Recipes
 
-## Level 4 — Compose and transform (recipes)
-
-Some charts need both: more than one layer, each reshaping the table its own way.
-It is still just flags and JSON.
-
-A violin with a box inside: the outline is `violin`, the box is a `quantile-box`
-transform on a `polygon` layer.
+Recipes are named chart templates. `charton recipe list` prints all recipes and
+the columns each one needs.
 
 ```sh
-charton violin assets/data.csv -x category -y score --layer '{
-  "charton": {"mark": "polygon"},
-  "x": "qx", "y": "qy", "path_group": "qpg",
-  "category-field": "category",
-  "transforms": [{"op": "quantile-box", "value": "score",
-                  "category": "category", "as": ["qx", "qy", "qpg"]}]
-}'
-```
-
-A ridgeline is the same pieces on their side: a density, a one-sided band and a
-polygon, with `--flip`. `charton recipe ridgeline` expands to exactly that.
-
-A bump chart ranks the rows, then draws a line with its points:
-
-```sh
-charton line assets/bump.csv -x year -y rank -c country --transform '{"window":[{"op":"rank","field":"value","as":"rank"}],"groupby":["year"]}' --layer point
-```
-
-Transforms on the main layer run once, before the layers are combined, so
-`--layer point` sees the same `rank` column. A layer with its own `transforms`
-gets a different table — that is how a violin's outline and its box read
-different data.
-
----
-
-## Recipes — the same pieces, named
-
-Some charts have a name. `charton recipe <name>` draws one from the columns it
-needs; behind it is the Level 4 assembly — layers plus a transform — saved as a
-template (`charton-cli/src/recipes.rs`):
-
-```sh
-charton recipe list                       # every recipe, and the columns it takes
-charton recipe candlestick assets/ohlc.csv --date date --low low --high high --open open --close close --color direction
+charton recipe list
+charton recipe candlestick assets/ohlc.csv \
+  --date date --low low --high high --open open --close close --color direction
 charton recipe ridgeline assets/data.csv --value score --category category
 charton recipe violin-box assets/data.csv --value score --category category
 ```
 
-The list is short and fixed: `dumbbell`, `candlestick`,
-`range`, `lollipop`, `slope`, `ecdf`, `bump`, `ridgeline`, `violin-box`,
-`raincloud`.
+Built-in recipes: `dumbbell`, `candlestick`, `range`, `lollipop`, `slope`,
+`ecdf`, `bump`, `ridgeline`, `violin-box`, `raincloud`.
 
----
+## Chart documents
 
-## Documents — a chart you can save, review and replay
-
-Every chart is settings — which table, which columns, which colours — not a
-picture and not a program. Add `--emit-spec chart.json` to any drawing command,
-from a single mark to a recipe, and that chart becomes a JSON document: a small
-subset of Vega-Lite v5 that `render` draws. It is what you commit and review,
-and what the library and an agent can draw again:
+Every chart is represented by a JSON document (a subset of Vega-Lite v5).
+`--emit-spec` writes this document:
 
 ```sh
-charton bar assets/sales.csv -x region -y revenue --emit-spec chart.json -o a.svg
-charton render chart.json -o b.svg
+charton bar assets/sales.csv -x region -y revenue --emit-spec chart.json
+charton render chart.json -o chart.svg
 ```
 
-Both commands build the chart the same way, so the document *is* the chart.
-`render` draws it wherever a chart can go:
+`render` reads a document and draws it. `validate` checks a document, optionally
+against a data file. `schema` prints the JSON Schema.
 
 ```sh
 charton render chart.json -o report.pdf
 charton render chart.json                     # inline in a terminal
+charton validate chart.json --data assets/sales.csv
+charton validate chart.json --json
+charton schema > charton.schema.json
 ```
 
-With stdin input the document records `"url": "-"`, so it replays through a pipe:
+A document emitted from stdin records `"url": "-"` so it can be replayed through
+a pipe:
 
 ```sh
-cat assets/sales.csv | charton point - --x region --y revenue --emit-spec chart.json -o a.svg
-cat assets/sales.csv | charton render chart.json -o b.svg
+cat assets/sales.csv | charton point - -x region -y revenue --emit-spec chart.json
+cat assets/sales.csv | charton render chart.json -o chart.svg
 ```
 
-Check the file, and get its format, before anything is drawn:
+Relative `data.url` paths in a document are resolved against the document's
+directory.
 
-```sh
-charton validate chart.json --data assets/sales.csv   # the document and its table
-charton schema > charton.schema.json                  # the format, for editors and agents
-```
+## Input
 
-`validate` tells you what is wrong, where, and how to fix it. `-` reads the
-document from stdin, `--json` prints the report for scripts, and exit code 4
-means there are problems. `schema` prints the JSON Schema of the document: hand
-it to an editor or an assistant and you get completion and error messages,
-because it is built from the same rules `validate` checks. There is no published
-copy — run the command when you need it. `charton mcp` gives an agent the same
-document. Every key — `data`, `mark`, `encoding`, `charton`, `transform`,
-`layer`, `facet`, `config` — is in
-[Writing a chart document](../docs/src/spec/index.md).
+| Source | Format |
+|---|---|
+| `.csv` | Comma-separated table with a header row |
+| `.tsv` | Tab-separated table with a header row |
+| `.json`, `.ndjson`, `.jsonl` | Array of row objects or one object per line |
+| `.geojson` or GeoJSON `.json` | Geometry loaded for `polygon --coord geo` |
+| stdin | Omit the input path or pass `-` |
 
----
+For unknown extensions the first non-space character decides: `[` is a JSON
+array, `{` is GeoJSON or NDJSON, anything else is comma-separated CSV. A leading
+UTF-8 BOM is stripped.
 
-## Flags
+## Output
 
-A flag that names a column takes a column of your table; a fixed value goes one
-level up, at the mark: `--mark-color red`, not `-c red`. Only five flags carry a
-short form — `-x`, `-y`, `-c`, `-o`, `-t` — so a short letter always means the
-same thing. Each mark lists only the flags it reads, with a line of help each —
-`charton bar --help`. The full table, with the document field every flag fills,
-is in [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md).
+| Destination | Behavior |
+|---|---|
+| `-o file.svg/.png/.pdf` | Save a file; format comes from the extension |
+| `--inline [STYLE]` | Draw in the terminal (also saves if `-o` is given) |
+| `--raw` | Write SVG to stdout; add `--png` for PNG bytes |
+| No output flag | Draw in a terminal, or write `chart.svg` in a pipe |
+| `--force` | Overwrite an existing output file |
 
----
+Diagnostics go to stderr. `--raw` and `--emit-spec -` write only their payload to
+stdout. Inline renderers:
 
-## The MCP server
+| Style | Description |
+|---|---|
+| `text` | Default; characters, blocks and braille |
+| `kitty` | PNG via the Kitty graphics protocol |
+| `iterm2` | PNG via the iTerm2 inline image protocol |
+| `sixel` | PNG via DEC Sixel |
+| `halfblock` | Truecolor `▀` cells |
 
-`charton mcp` is a stdio [MCP](https://modelcontextprotocol.io) server: an agent
-starts it and speaks JSON-RPC over stdin/stdout, so running it in a terminal
-just waits for input. `--root` is the folder its tools may touch — every path is
-relative to it — and `--allow-write` also lets `export_spec` save files there.
+`CHARTON_INLINE_STYLE` sets the default inline renderer. `--theme auto|light|dark`
+sets the colour theme; `auto` follows the destination and `COLORFGBG`. The
+command-line theme wins over a document's `theme`.
 
-Register it with your client. For Pi that is one command, which writes the
-project's `.pi/mcp.json` (`-l`; leave it off for `~/.pi/agent/mcp.json`):
+## MCP server
 
-```sh
-pi mcp add -l charton -- charton mcp --root ./data
-```
-
-Claude Code, Cursor and most other clients read the same `mcpServers` object;
-only the file that holds it differs. VS Code calls the key `servers`.
+`charton mcp` runs a stdio MCP server. `--root DIR` limits file access to that
+directory; `--allow-write` enables `export_spec`.
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--root", "/home/you/data"]
+      "args": ["mcp", "--root", "/path/to/data"]
     }
   }
 }
 ```
 
-The eight tools, the sandbox and the protocol are in
-[Agents (MCP)](../docs/src/getting_started/mcp.md).
+The server exposes eight tools: `get_schema`, `profile_data`, `list_marks`,
+`list_transforms`, `list_themes`, `validate_spec`, `render_spec`,
+`export_spec`.
 
----
+## Exit codes
 
-## Input
-
-| Source | How |
+| Code | Meaning |
 |---|---|
-| CSV (`.csv`) | First row is the header. Comma-separated. |
-| TSV (`.tsv`) | Same, tab-separated. |
-| JSON (`.json`, `.ndjson`, `.jsonl`, or any JSON on stdin) | An **array of row objects** — `[{"name":"a","size":1}, …]` — or one object per line. Numbers stay numbers, strings stay strings, `null` is a missing cell. |
-| GeoJSON (`.geojson`, or a `.json` FeatureCollection) | Map geometry, drawn by `polygon` with `--coord geo`. |
-| stdin | Omit the file, or pass `-`. |
-
-Any other extension is read by looking at the first character: `[` is a JSON
-array, `{` is GeoJSON or one object per line, anything else is comma-separated.
-A tab-separated table piped into `-` is not detected, so save it as a `.tsv`.
-JSON keeps types, which is why it is the format to pipe another program's table
-through; see [Missing
-Values](../docs/src/concepts/missing_values.md) for empty cells and column typing.
-
-## Output
-
-| Extension | Output |
-|---|---|
-| `.svg` | Vector, always available. |
-| `.png` | A bitmap image. |
-| `.pdf` | Vector PDF with selectable text. |
-
-In a terminal it draws the chart; in a pipe it writes `chart.svg`. `-o` saves
-the file and draws nothing; `--inline` draws in the terminal even in a pipe, and
-combines with `-o`; `--raw` writes to stdout for another program. Errors and
-warnings never land on stdout.
-An existing file is kept unless `--force` is given (the same rule covers
-`--emit-spec`); `--raw --inline` and `--inline --emit-spec -` are refused as
-contradictions.
-
-### Inline rendering
-
-```sh
-charton line assets/data.csv -x date -y value -o trend.png --inline
-charton point assets/data.csv -x a -y b --inline kitty
-charton rect assets/grid.csv -x x -y y -c z --inline halfblock
-```
-
-`--inline` draws the chart in the terminal and may name the renderer after a
-space (`--inline=kitty` is not accepted); bare `--inline` uses
-`CHARTON_INLINE_STYLE`, and `text` when that is unset.
-
-| Style | What you get |
-|---|---|
-| `text` (default) | Characters, blocks and braille; works in any terminal |
-| `kitty` | A sharp bitmap, where the terminal implements Kitty graphics |
-| `iterm2` | A sharp bitmap, where the terminal implements iTerm2 inline images |
-| `sixel` | A sharp bitmap, where the terminal implements DEC Sixel |
-| `halfblock` | Truecolor `▀` cells — a dense colour field such as a heatmap |
-
-## Theme
-
-`--theme` picks the colours: `auto` (default), `light` or `dark`; colours only,
-never layout. `auto` follows where the chart is going — the terminal's own
-background, or a white page for a saved file. In the terminal, anything left at
-its default colour borrows the terminal's own text colour, so labels and marks
-stay readable on a light or a dark screen.
-
-## Environment variables
-
-Two optional settings. A command that names its own value ignores them.
-
-| Variable | What it sets | Values |
-|---|---|---|
-| `CHARTON_INLINE_STYLE` | How the chart is drawn in the terminal | `text` (default), `kitty`, `iterm2`, `sixel`, `halfblock` |
-| `COLORFGBG` | Light or dark, when no theme is chosen | the value your terminal already sets |
-
-How to set one depends on your shell; `charton` only reads them. If a chart
-looks wrong in the terminal, `text` always works.
-
-## Nushell
-
-A Nushell pipeline is a table, and `to json` turns it into the JSON array a mark
-command reads from `-`, so the same binary and flags apply:
-
-```nu
-ls | select name size | to json | charton bar - -x name -y size
-open assets/sales.csv | to json | charton line - -x quarter -y revenue -o revenue.svg
-```
-
-The [command line](../docs/src/getting_started/cli.md#nushell) chapter has the
-rest: `--raw | save`, and replaying a document against another table.
-
-## Scripting and CI
-
-Scripts can rely on these exit codes: 0 success, 1 bug, 2 command line, 3 data,
-4 invalid document, 5 render or write. The full table is in [The command
-line](../docs/src/getting_started/cli.md#exit-codes).
-
-```sh
-# fail a CI job on a bad document, without drawing anything
-for spec in charts/*.json; do
-  charton validate "$spec" --data assets/data.csv --json > /dev/null || exit 1
-done
-
-# hand the chart to another program instead of writing it first
-charton bar assets/sales.csv -x region -y revenue --raw | rsvg-convert -o bars.png
-```
-
-A mark command never writes a log line to stdout, so `--raw` and `--emit-spec -`
-are safe to pipe or redirect. On Windows, prefer `-o file.svg` over `> file.svg`
-in PowerShell: redirection rewrites the bytes into UTF-16.
-
-## Learn more
-
-- [The command line](../docs/src/getting_started/cli.md) — how a chart is built, step by step.
-- [One Vocabulary Across Surfaces](../docs/src/concepts/vocabulary.md) — the rule behind every flag name, and the generated table.
-- [Writing a chart document](../docs/src/spec/index.md) — every key in the JSON file.
-- [Agents (MCP)](../docs/src/getting_started/mcp.md) — the agent loop, error handling, and the sandbox.
+| 0 | Success |
+| 1 | Internal error |
+| 2 | Command-line error |
+| 3 | Data read or parse error |
+| 4 | Invalid chart document |
+| 5 | Render or write error |
 
 ## License
 

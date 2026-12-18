@@ -1,8 +1,4 @@
-//! JSON-RPC 2.0, the framing MCP speaks over stdio.
-//!
-//! One JSON object per line in each direction. Nothing but protocol messages may
-//! ever be written to stdout: it is the transport, so a stray `println!` corrupts
-//! the stream. Diagnostics go to stderr.
+//! JSON-RPC 2.0 message helpers for the MCP stdio transport.
 
 use serde_json::{Value, json};
 

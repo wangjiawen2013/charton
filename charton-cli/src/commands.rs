@@ -1,13 +1,9 @@
-//! The five commands, and the path they share.
+//! Commands and the shared execution path.
 //!
-//! `charton <mark>` does not have its own rendering path: it builds the spec a
-//! user would have written, then runs the same validation and the same lowering
-//! `render` does. That is what makes `--emit-spec` meaningful — the spec *is* the
-//! chart, not a description of one produced by a parallel code path.
-//!
-//! Both commands also end in [`Delivery`], so `-o`, inline rendering and the
-//! default `chart.svg` are decided once instead of being repeated in each
-//! handler.
+//! Mark commands, recipes and `render` all build a [`charton::spec::Spec`],
+//! validate it against the data, lower it to a chart and deliver the result.
+//! The helpers here keep canvas size, theme, typography, `--emit-spec` and
+//! output rules identical across commands.
 
 pub mod mark;
 pub mod mcp;
@@ -21,7 +17,7 @@ use std::io::IsTerminal;
 use charton::core::composite::LayeredChart;
 use charton::core::data::Dataset;
 use charton::delivery::{Plan, Request};
-use charton::spec::{Spec, lower, validate_with_data};
+use charton::spec::{Spec, ThemeName, lower, validate_with_data};
 use charton::terminal::{self, Presentation};
 use charton::theme::ThemeMode;
 
@@ -30,36 +26,18 @@ use crate::errors::CliError;
 use crate::inline;
 use crate::output;
 
-/// Apply the entry point's canvas, typography and light/dark preset.
-///
-/// Precedence is `--theme` > the document's own `theme` > the destination:
-/// the terminal's background for an inline chart, `COLORFGBG` for a saved file.
-/// This is the single presentation step shared by the CLI and the MCP renderer,
-/// so a document looks the same wherever it is drawn.
-fn present(
-    spec: &Spec,
-    chart: LayeredChart,
-    presentation: &Presentation,
-    fallback: ThemeMode,
-) -> LayeredChart {
-    let mut presentation = *presentation;
-    // An explicit `--theme` wins over the document; otherwise a document with
-    // its own `theme` keeps it, and only a document that names none gets the
-    // destination's automatic preset.
-    if spec.theme.is_none() && presentation.theme.is_none() {
-        presentation.theme = Some(fallback);
-    }
-    presentation.apply(chart)
-}
-
 /// Check the spec against the rows, then lower and present the chart.
 ///
-/// This is the one build path every front-end uses: the CLI's `plot` and
-/// `render`, and the MCP `render_spec` tool. Presentation (canvas size, density,
+/// This is the shared build path used by mark commands, `render` and the MCP
+/// `render_spec` tool. Presentation (canvas size, density,
 /// typography, light/dark preset) is the entry point's decision, not the
-/// document's, so it is applied here — after lowering but before anything is
-/// written — with the shared `Presentation` defaults. An explicit theme wins
-/// over a document; otherwise a document that names one keeps it.
+/// document's, so it is applied here — before anything is written — with the
+/// shared `Presentation` defaults.
+///
+/// The theme mode is folded into the document before lowering rather than
+/// pushed onto the finished theme: document `config` overrides (background,
+/// palette, legend, grid, margins) must be applied *after* the preset, or a
+/// presentation fallback would erase them.
 ///
 /// # Errors
 ///
@@ -76,8 +54,90 @@ pub fn build_chart(
         return Err(errors);
     }
 
-    let chart = lower(spec, data)?;
-    Ok(present(spec, chart, presentation, fallback_theme))
+    // Precedence is `--theme` > the document's own `theme` > the destination.
+    let mode = presentation
+        .theme
+        .or_else(|| spec.theme.is_none().then_some(fallback_theme));
+    let mut document = spec.clone();
+    if let Some(mode) = mode {
+        document.theme = Some(match mode {
+            ThemeMode::Light => ThemeName::Light,
+            ThemeMode::Dark => ThemeName::Dark,
+        });
+    }
+
+    let chart = lower(&document, data)?;
+    // The mode is already in the document and config has been applied on top
+    // of it; apply only the remaining presentation (size, density, typography).
+    let mut layout = *presentation;
+    layout.theme = None;
+    Ok(layout.apply(chart))
+}
+
+/// Build the presentation from the shared canvas/typography/theme flags.
+///
+/// Shared by the CLI and the MCP `render_spec` tool. A theme value of `auto`
+/// leaves the preset to the destination fallback.
+///
+/// # Errors
+///
+/// Returns the parser's message when `theme` is not a supported preset.
+pub fn presentation(
+    width: Option<u32>,
+    height: Option<u32>,
+    scale: Option<f32>,
+    font_scale: Option<f64>,
+    theme: Option<&str>,
+) -> Result<Presentation, String> {
+    let mut presentation = Presentation::default();
+    if let Some(width) = width {
+        presentation.width = width;
+    }
+    if let Some(height) = height {
+        presentation.height = height;
+    }
+    if let Some(scale) = scale {
+        presentation.scale = Some(scale).filter(|scale| *scale > 0.0);
+    }
+    if let Some(font_scale) = font_scale {
+        presentation.font_scale = font_scale;
+    }
+    if let Some(theme) = theme.filter(|theme| *theme != "auto") {
+        presentation.theme = Some(theme.parse::<ThemeMode>()?);
+    }
+    Ok(presentation)
+}
+
+/// Emit the document (when asked), build the chart and deliver it.
+///
+/// This is the single tail every command that draws a chart shares: mark
+/// commands, recipes and `render`. Keeping it in one place is what guarantees
+/// that `--emit-spec` writes exactly what is drawn and that delivery rules are
+/// applied identically everywhere.
+///
+/// # Errors
+///
+/// Fails when the document cannot be written, the spec disagrees with the rows
+/// (exit 4), or delivering the chart fails.
+pub fn finish(
+    spec: &Spec,
+    data: Dataset,
+    delivery: &Delivery,
+    emit_spec: Option<&std::path::Path>,
+    force: bool,
+) -> Result<(), CliError> {
+    if let Some(path) = emit_spec {
+        let text = canonical(spec)?;
+        output::write_text(&text, Some(path), force)?;
+    }
+    let chart = build_chart(
+        spec,
+        data,
+        delivery.presentation(),
+        delivery.fallback_theme(),
+    )
+    .map_err(|errors| CliError::spec(errors, false))?;
+    delivery.send(&chart)
 }
 
 /// The canonical text of a spec: pretty JSON, field order fixed, defaults
@@ -91,12 +151,10 @@ pub fn canonical(spec: &Spec) -> Result<String, CliError> {
 
 /// Where a finished chart goes.
 ///
-/// `plot` and `render` share this resolution, taken from `charton::delivery`, so
-/// a chart cannot be saved by one command and drawn by another under different
-/// rules:
+/// Mark commands and `render` use the same rules from `charton::delivery`:
 ///
 /// - `-o` saves a copy, and nothing else;
-/// - `--inline` draws the chart in the terminal, as well if `-o` was given;
+/// - `--inline` draws the chart in the terminal, and also saves it if `-o` is present;
 /// - `--raw` writes the chart to stdout instead of drawing it;
 /// - with no flag at all, a terminal shows the chart and a pipe writes
 ///   `chart.svg`.
@@ -121,28 +179,16 @@ impl Delivery {
     /// Fails on an unknown renderer, on a combination the policy rejects, or
     /// when a document owns stdout.
     pub fn from_args(args: &DeliveryArgs, stdout_reserved: bool) -> Result<Self, CliError> {
-        let mut presentation = Presentation::default();
-        if let Some(width) = args.width {
-            presentation.width = width;
-        }
-        if let Some(height) = args.height {
-            presentation.height = height;
-        }
-        if let Some(scale) = args.scale {
-            presentation.scale = Some(scale).filter(|scale| *scale > 0.0);
-        }
-        if let Some(font_scale) = args.font_scale {
-            presentation.font_scale = font_scale;
-        }
         // `auto` leaves the preset to the destination; an explicit name is
         // stored on the presentation and overrides a document's own theme.
-        if let Some(theme) = args.theme.as_deref().filter(|theme| *theme != "auto") {
-            presentation.theme = Some(
-                theme
-                    .parse::<ThemeMode>()
-                    .map_err(|error| CliError::usage(format!("{error} (from --theme)")))?,
-            );
-        }
+        let presentation = presentation(
+            args.width,
+            args.height,
+            args.scale,
+            args.font_scale,
+            args.theme.as_deref(),
+        )
+        .map_err(|error| CliError::usage(format!("{error} (from --theme)")))?;
 
         let plan = Request {
             output: args.output.clone(),

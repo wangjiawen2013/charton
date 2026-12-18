@@ -1,7 +1,6 @@
-//! Errors, exit codes and the one place that prints them.
+//! Command errors and their exit codes.
 //!
-//! Text diagnostics go to stderr. A `--json` report goes to stdout, because the
-//! report is what the caller asked for.
+//! Text diagnostics go to stderr. JSON validation reports go to stdout.
 use charton::spec::{ErrorReport, SpecError};
 
 use crate::exit::Exit;
@@ -12,7 +11,7 @@ use crate::exit::Exit;
 /// except for a spec failure, which summarises the report it carries.
 #[derive(Debug)]
 pub enum CliError {
-    /// The command line was wrong.
+    /// The command line is invalid.
     Usage(String),
 
     /// The data could not be read or parsed.

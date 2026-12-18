@@ -1,8 +1,12 @@
 //! Draws chart shapes with the GPU and collects text for the caller to draw.
 //!
-//! Shapes are stored in flat arrays that match the shader's layout and drawn as
-//! batches. Two bind groups are used: one holds the shared screen settings, and
-//! one holds the data for each kind of shape.
+//! Geometry is collected into flat per-kind arrays and uploaded to persistent
+//! buffers once per frame; the pipeline state and shader module live in a
+//! `GpuShared` so a long-lived renderer (or a sequence of exports) builds them
+//! once instead of once per image. The shader reads each instance's data in
+//! the vertex stage and passes the values the fragment stage needs as flat
+//! varyings, so a pixel never fetches an unrelated instance from a storage
+//! buffer.
 
 use crate::Precision;
 use crate::core::layer::{
@@ -11,7 +15,9 @@ use crate::core::layer::{
 };
 use crate::core::semantic::Group;
 use crate::error::ChartonError;
+use crate::visual::color::SingleColor;
 use bytemuck::{Pod, Zeroable};
+use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 /// Stencil state for drawing that does not use the stencil buffer.
@@ -202,7 +208,11 @@ pub enum DrawBatch {
     Line { start: u32, count: u32 },
     Polygon { index_start: u32, index_count: u32 },
     GradientRect { start: u32, count: u32 },
-    PathSimple { path_idx: u32, point_count: u32 },
+    PathSimple {
+        path_start: u32,
+        path_count: u32,
+        point_count: u32,
+    },
     PathComplexStencil { index_start: u32, index_count: u32 },
     PathComplexCover { index_start: u32, index_count: u32 },
 }
@@ -218,110 +228,27 @@ pub enum BatchType {
     PathComplexCover,
 }
 
-pub struct WgpuBackend {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-
-    // Global uniform buffer
-    uniform_buffer: wgpu::Buffer,
-
-    // Shared screen settings and per-shape data bind groups.
-    global_bind_group: wgpu::BindGroup,
+/// The device-independent state shared by every frame: layouts, shader and
+/// pipelines. Building these is the expensive part of `WgpuBackend::new`, so
+/// callers that own the device keep one of these and reuse it.
+pub(crate) struct GpuShared {
     global_bind_group_layout: wgpu::BindGroupLayout,
     instance_bind_group_layout: wgpu::BindGroupLayout,
-
-    // Circle primitive resources
-    circle_pipeline: wgpu::RenderPipeline,
-    circle_buffer: wgpu::Buffer,
-    pending_circles: Vec<GpuPoint>,
-    uploaded_circle_count: u32,
-
-    // Rectangle primitive resources
-    rect_pipeline: wgpu::RenderPipeline,
-    rect_buffer: wgpu::Buffer,
-    pending_rects: Vec<GpuRect>,
-    uploaded_rect_count: u32,
-
-    // Line primitive resources
-    line_pipeline: wgpu::RenderPipeline,
-    line_buffer: wgpu::Buffer,
-    pending_lines: Vec<GpuLine>,
-    uploaded_line_count: u32,
-
-    // Polygon primitive resources
-    polygon_pipeline: wgpu::RenderPipeline,
-    complex_stencil_pipeline: wgpu::RenderPipeline, // Marks which pixels are inside a shape with holes.
-    complex_cover_pipeline: wgpu::RenderPipeline, // Fills the marked pixels with the shape's colour.
-    polygon_vertex_buffer: wgpu::Buffer,
-    polygon_index_buffer: wgpu::Buffer,
-    pending_polygon_vertices: Vec<PathVertex>,
-    /// Polygon indices. Large layers can have more than 65,535 vertices, which
-    /// a `u16` cannot address, so 32 bits are stored.
-    pending_polygon_indices: Vec<u32>,
-    uploaded_polygon_index_count: u32,
-
-    // Gradient rectangle resources
-    gradient_rect_pipeline: wgpu::RenderPipeline,
-    gradient_rect_buffer: wgpu::Buffer,
-    pending_gradient_rects: Vec<GpuGradientRect>,
-    uploaded_gradient_rect_count: u32,
-
-    // Path primitive resources
-    path_simple_pipeline: wgpu::RenderPipeline,
     path_bind_group_layout: wgpu::BindGroupLayout,
-    pending_path_points: Vec<GpuPathPoint>,
-    pending_path_styles: Vec<GpuPathStyle>,
-    pending_path_args: Vec<GpuPathArgs>,
-    /// Flattened dash patterns shared by all paths in the frame. Each path
-    /// references a slice via `GpuPathStyle::dash_start` / `dash_len`.
-    pending_path_dash: Vec<f32>,
 
-    /// Text calls collected for the caller to draw, since the shader has no text.
-    pub(crate) collected_texts: Vec<TextConfig>,
-    // Each batch and the clip rectangle active when it was recorded.
-    #[allow(clippy::type_complexity)]
-    batches: Vec<(DrawBatch, Option<(u32, u32, u32, u32)>)>,
-    /// The current clip rectangle in pixels.
-    current_scissor: Option<(u32, u32, u32, u32)>,
-    /// Clip rectangles saved by enclosing groups.
-    scissor_stack: Vec<Option<(u32, u32, u32, u32)>>,
-    /// Target size in device pixels.
-    physical_width: u32,
-    /// Target size in device pixels.
-    physical_height: u32,
-    scale_factor: f32,
-
-    current_circle_count: u32,
-    current_rect_count: u32,
-    current_line_count: u32,
-    current_polygon_index_count: u32,
-    current_grad_rect_count: u32,
-
-    // Off-screen buffer used to fill shapes with holes.
-    depth_stencil_view: wgpu::TextureView,
+    circle_pipeline: wgpu::RenderPipeline,
+    rect_pipeline: wgpu::RenderPipeline,
+    line_pipeline: wgpu::RenderPipeline,
+    polygon_pipeline: wgpu::RenderPipeline,
+    gradient_rect_pipeline: wgpu::RenderPipeline,
+    path_simple_pipeline: wgpu::RenderPipeline,
+    complex_stencil_pipeline: wgpu::RenderPipeline,
+    complex_cover_pipeline: wgpu::RenderPipeline,
 }
 
-impl WgpuBackend {
-    pub async fn new(
-        device: wgpu::Device,
-        queue: wgpu::Queue,
-        screen_width: u32,
-        screen_height: u32,
-        scale_factor: f32,
-    ) -> Self {
+impl GpuShared {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("chart.wgsl"));
-
-        let uniforms = Uniforms {
-            screen_width: screen_width as f32,
-            screen_height: screen_height as f32,
-            scale_factor,
-            _padding: 0.0,
-        };
-        let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Uniform Buffer - Group 0"),
-            contents: bytemuck::cast_slice(&[uniforms]),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
 
         // Bind group 0 holds screen settings; group 1 holds shape data.
 
@@ -406,20 +333,10 @@ impl WgpuBackend {
                 ],
             });
 
-        // Bind group for the screen settings.
-        let global_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Global Environment Bind Group 0"),
-            layout: &global_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()),
-            }],
-        });
-
         // Create one pipeline for each kind of shape.
         let instance_groups = [&global_bind_group_layout, &instance_bind_group_layout];
         let circle_pipeline = Self::create_pipeline(
-            &device,
+            device,
             &shader,
             "Circle",
             "circle",
@@ -428,7 +345,7 @@ impl WgpuBackend {
             wgpu::PrimitiveTopology::TriangleStrip,
         );
         let line_pipeline = Self::create_pipeline(
-            &device,
+            device,
             &shader,
             "Line",
             "line",
@@ -437,7 +354,7 @@ impl WgpuBackend {
             wgpu::PrimitiveTopology::TriangleStrip,
         );
         let rect_pipeline = Self::create_pipeline(
-            &device,
+            device,
             &shader,
             "Rect",
             "rect",
@@ -448,16 +365,16 @@ impl WgpuBackend {
         // The polygon pass reads its vertices from a vertex buffer, and only
         // needs the global group.
         let polygon_pipeline = Self::create_pipeline(
-            &device,
+            device,
             &shader,
             "Polygon",
             "polygon",
             &[&global_bind_group_layout],
-            &[PathVertex::DESC],
+            &[Some(PathVertex::DESC)],
             wgpu::PrimitiveTopology::TriangleList,
         );
         let gradient_rect_pipeline = Self::create_pipeline(
-            &device,
+            device,
             &shader,
             "Gradient Rect",
             "grad_rect",
@@ -468,7 +385,7 @@ impl WgpuBackend {
 
         // Path Simple Pipeline
         let path_simple_pipeline = Self::create_pipeline(
-            &device,
+            device,
             &shader,
             "Path Hardware Extrusion",
             "path_simple",
@@ -479,12 +396,11 @@ impl WgpuBackend {
 
         // Complex Path Pipeline
         // Shared pipeline layout utilizing only global environment uniforms
-        let complex_path_pipeline_layout =
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("Complex Path Pipeline Layout"),
-                bind_group_layouts: &[Some(&global_bind_group_layout)],
-                immediate_size: 0,
-            });
+        let complex_path_pipeline_layout = GpuShared::pipeline_layout(
+            device,
+            "Complex Path Pipeline Layout",
+            &[&global_bind_group_layout],
+        );
 
         // PASS 1: STENCIL PIPELINE - Generates the polygon mask via odd-even inversion (Color write disabled)
         let complex_stencil_pipeline =
@@ -494,7 +410,7 @@ impl WgpuBackend {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("polygon_vs"),
-                    buffers: &[PathVertex::DESC],
+                    buffers: &[Some(PathVertex::DESC)],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -543,7 +459,7 @@ impl WgpuBackend {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("polygon_vs"),
-                    buffers: &[PathVertex::DESC],
+                    buffers: &[Some(PathVertex::DESC)],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -584,213 +500,36 @@ impl WgpuBackend {
                 cache: None,
             });
 
-        // Dummy buffers for initialization
-        let circle_buffer = Self::create_dummy_buffer::<GpuPoint>(&device);
-        let rect_buffer = Self::create_dummy_buffer::<GpuRect>(&device);
-        let line_buffer = Self::create_dummy_buffer::<GpuLine>(&device);
-        let gradient_rect_buffer = Self::create_dummy_buffer::<GpuGradientRect>(&device);
-        let dummy_polygon_vertices = Self::create_dummy_buffer::<PathVertex>(&device);
-        let dummy_polygon_indices = Self::create_dummy_buffer::<u32>(&device);
-
-        // STENCIL MASK BUFFER FOR HETEROGENEOUS VECTOR FILLS
-        let physical_width = (screen_width as f32 * scale_factor).round() as u32;
-        let physical_height = (screen_height as f32 * scale_factor).round() as u32;
-        let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("2D Vector Stencil Texture"),
-            size: wgpu::Extent3d {
-                width: physical_width,
-                height: physical_height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Depth24PlusStencil8,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-
-        // Invisible mask canvas used by the GPU to calculate complex polygon fills.
-        let depth_stencil_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
-
         Self {
-            device,
-            queue,
-            uniform_buffer,
-            global_bind_group,
             global_bind_group_layout,
             instance_bind_group_layout,
-
+            path_bind_group_layout,
             circle_pipeline,
-            circle_buffer,
-            pending_circles: Vec::with_capacity(30_000),
-            uploaded_circle_count: 0,
-
             rect_pipeline,
-            rect_buffer,
-            pending_rects: Vec::with_capacity(10_000),
-            uploaded_rect_count: 0,
-
             line_pipeline,
-            line_buffer,
-            pending_lines: Vec::with_capacity(10_000),
-            uploaded_line_count: 0,
-
             polygon_pipeline,
+            gradient_rect_pipeline,
+            path_simple_pipeline,
             complex_stencil_pipeline,
             complex_cover_pipeline,
-            polygon_vertex_buffer: dummy_polygon_vertices,
-            polygon_index_buffer: dummy_polygon_indices,
-            pending_polygon_vertices: Vec::with_capacity(50_000),
-            pending_polygon_indices: Vec::with_capacity(100_000),
-            uploaded_polygon_index_count: 0,
-
-            gradient_rect_pipeline,
-            gradient_rect_buffer,
-            pending_gradient_rects: Vec::with_capacity(10_000),
-            uploaded_gradient_rect_count: 0,
-
-            path_simple_pipeline,
-            path_bind_group_layout,
-            pending_path_points: Vec::with_capacity(100_000),
-            pending_path_styles: Vec::with_capacity(1024),
-            pending_path_args: Vec::with_capacity(1024),
-            pending_path_dash: Vec::with_capacity(256),
-
-            collected_texts: Vec::new(),
-            batches: Vec::with_capacity(1024),
-            current_scissor: None,
-            scissor_stack: Vec::new(),
-            physical_width,
-            physical_height,
-            scale_factor,
-
-            current_circle_count: 0,
-            current_rect_count: 0,
-            current_line_count: 0,
-            current_polygon_index_count: 0,
-            current_grad_rect_count: 0,
-
-            depth_stencil_view,
         }
     }
 
-    /// Adds a draw command, merging it into the previous batch when possible,
-    /// so many shapes become one GPU draw call.
-    fn push_batch(&mut self, batch_type: BatchType, count: u32) {
-        // BATCH MERGING: Only merge if the primitive type AND the scissor clipping state are identical.
-        let can_merge = self
-            .batches
-            .last()
-            .is_some_and(|(_, scissor)| *scissor == self.current_scissor);
-
-        if can_merge && let Some((last_batch, _)) = self.batches.last_mut() {
-            match (last_batch, batch_type) {
-                (DrawBatch::Circle { count: c, .. }, BatchType::Circle) => {
-                    *c += count;
-                    return;
-                }
-                (DrawBatch::Rect { count: c, .. }, BatchType::Rect) => {
-                    *c += count;
-                    return;
-                }
-                (DrawBatch::Line { count: c, .. }, BatchType::Line) => {
-                    *c += count;
-                    return;
-                }
-                (DrawBatch::Polygon { index_count: c, .. }, BatchType::Polygon) => {
-                    *c += count;
-                    return;
-                }
-                (DrawBatch::GradientRect { count: c, .. }, BatchType::GradientRect) => {
-                    *c += count;
-                    return;
-                }
-                (
-                    DrawBatch::PathComplexStencil { index_count: c, .. },
-                    BatchType::PathComplexStencil,
-                ) => {
-                    *c += count;
-                    return;
-                }
-                (
-                    DrawBatch::PathComplexCover { index_count: c, .. },
-                    BatchType::PathComplexCover,
-                ) => {
-                    *c += count;
-                    return;
-                }
-                _ => {} // PathSimple and other types fall through to isolation
-            }
-        }
-
-        // FALLBACK / ISOLATION: Create a new draw batch paired with the current active scissor state.
-        let new_batch = match batch_type {
-            BatchType::Circle => DrawBatch::Circle {
-                start: self.current_circle_count.saturating_sub(count),
-                count,
-            },
-            BatchType::Rect => DrawBatch::Rect {
-                start: self.current_rect_count.saturating_sub(count),
-                count,
-            },
-            BatchType::Line => DrawBatch::Line {
-                start: self.current_line_count.saturating_sub(count),
-                count,
-            },
-            BatchType::Polygon => DrawBatch::Polygon {
-                index_start: self.current_polygon_index_count.saturating_sub(count),
-                index_count: count,
-            },
-            BatchType::GradientRect => DrawBatch::GradientRect {
-                start: self.current_grad_rect_count.saturating_sub(count),
-                count,
-            },
-            BatchType::PathComplexStencil => DrawBatch::PathComplexStencil {
-                index_start: self.current_polygon_index_count.saturating_sub(count),
-                index_count: count,
-            },
-            BatchType::PathComplexCover => DrawBatch::PathComplexCover {
-                index_start: self.current_polygon_index_count.saturating_sub(count),
-                index_count: count,
-            },
-        };
-
-        self.batches.push((new_batch, self.current_scissor));
+    fn pipeline_layout(
+        device: &wgpu::Device,
+        label: &str,
+        bind_group_layouts: &[&wgpu::BindGroupLayout],
+    ) -> wgpu::PipelineLayout {
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(label),
+            bind_group_layouts: &bind_group_layouts
+                .iter()
+                .map(|layout| Some(*layout))
+                .collect::<Vec<_>>(),
+            immediate_size: 0,
+        })
     }
 
-    pub fn reset(&mut self) {
-        self.batches.clear();
-        self.current_circle_count = 0;
-        self.current_rect_count = 0;
-        self.current_line_count = 0;
-        self.current_polygon_index_count = 0;
-        self.current_grad_rect_count = 0;
-
-        self.pending_circles.clear();
-        self.pending_rects.clear();
-        self.pending_lines.clear();
-        self.pending_polygon_vertices.clear();
-        self.pending_polygon_indices.clear();
-        self.pending_gradient_rects.clear();
-        self.pending_path_points.clear();
-        self.pending_path_styles.clear();
-        self.pending_path_args.clear();
-        self.pending_path_dash.clear();
-
-        self.uploaded_circle_count = 0;
-        self.uploaded_rect_count = 0;
-        self.uploaded_line_count = 0;
-        self.uploaded_polygon_index_count = 0;
-        self.uploaded_gradient_rect_count = 0;
-
-        self.collected_texts.clear();
-    }
-
-    // Pipeline creation.
-
-    /// Builds one render pipeline.
-    ///
     /// Builds one render pipeline.
     ///
     /// All pipelines share the same blend, depth and stencil setup. Only the
@@ -803,17 +542,14 @@ impl WgpuBackend {
         label: &str,
         entry: &str,
         bind_group_layouts: &[&wgpu::BindGroupLayout],
-        vertex_buffers: &[wgpu::VertexBufferLayout],
+        vertex_buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
         topology: wgpu::PrimitiveTopology,
     ) -> wgpu::RenderPipeline {
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some(&format!("{label} Pipeline Layout")),
-            bind_group_layouts: &bind_group_layouts
-                .iter()
-                .map(|layout| Some(*layout))
-                .collect::<Vec<_>>(),
-            immediate_size: 0,
-        });
+        let pipeline_layout = Self::pipeline_layout(
+            device,
+            &format!("{label} Pipeline Layout"),
+            bind_group_layouts,
+        );
 
         let vs = format!("{entry}_vs");
         let fs = format!("{entry}_fs");
@@ -852,102 +588,539 @@ impl WgpuBackend {
             cache: None,
         })
     }
+}
 
-    fn create_dummy_buffer<T: Pod>(device: &wgpu::Device) -> wgpu::Buffer {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(format!("Dummy {} Buffer", std::any::type_name::<T>()).as_str()),
+fn data_usage() -> wgpu::BufferUsages {
+    wgpu::BufferUsages::STORAGE
+        | wgpu::BufferUsages::COPY_DST
+        | wgpu::BufferUsages::VERTEX
+        | wgpu::BufferUsages::INDEX
+}
+
+/// A CPU staging array plus a GPU buffer that grows to fit it.
+///
+/// The CPU vector keeps its capacity between frames and the GPU buffer is
+/// rewritten in place with `queue.write_buffer`, reallocating only when the
+/// frame needs more room than any previous frame.
+struct GrowBuffer<T: Pod> {
+    data: Vec<T>,
+    buffer: wgpu::Buffer,
+    capacity: usize,
+    usage: wgpu::BufferUsages,
+}
+
+impl<T: Pod> GrowBuffer<T> {
+    fn new(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages) -> Self {
+        let usage = usage | wgpu::BufferUsages::COPY_DST;
+        // A storage binding must not be empty, so every buffer starts with one
+        // zero element. Frames that use the buffer overwrite it.
+        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some(label),
             contents: bytemuck::cast_slice(&[T::zeroed()]),
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::VERTEX
-                | wgpu::BufferUsages::INDEX,
-        })
+            usage,
+        });
+        Self {
+            data: Vec::new(),
+            buffer,
+            capacity: 1,
+            usage,
+        }
     }
 
-    fn create_buffer<T: Pod>(&self, data: &[T]) -> wgpu::Buffer {
-        self.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(format!("Updated {} Buffer", std::any::type_name::<T>()).as_str()),
-                contents: bytemuck::cast_slice(data),
-                usage: wgpu::BufferUsages::STORAGE
-                    | wgpu::BufferUsages::COPY_DST
-                    | wgpu::BufferUsages::VERTEX
-                    | wgpu::BufferUsages::INDEX,
-            })
+    fn push(&mut self, value: T) {
+        self.data.push(value);
     }
 
-    /// Renders the stroke of every subpath using GPU extrusion.
-    fn stroke_path(&mut self, config: &PathConfig) {
-        let dash = config.normalized_dash();
+    fn extend<I: IntoIterator<Item = T>>(&mut self, values: I) {
+        self.data.extend(values);
+    }
 
-        for points in &config.subpaths {
+    fn len(&self) -> usize {
+        self.data.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
+
+    fn clear(&mut self) {
+        self.data.clear();
+    }
+
+    /// Sends the staged data to the GPU. Returns whether the GPU buffer had to
+    /// be reallocated, so bind groups can be rebuilt only when needed.
+    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+        if self.data.is_empty() {
+            return false;
+        }
+        if self.data.len() > self.capacity {
+            let capacity = self
+                .data
+                .len()
+                .next_power_of_two()
+                .max(self.capacity.saturating_mul(2));
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Chart instance buffer"),
+                size: (capacity * std::mem::size_of::<T>()) as u64,
+                usage: self.usage,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&self.data));
+            self.buffer = buffer;
+            self.capacity = capacity;
+            true
+        } else {
+            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&self.data));
+            false
+        }
+    }
+}
+
+fn storage_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    buffer: &wgpu::Buffer,
+    label: &str,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(buffer.as_entire_buffer_binding()),
+        }],
+    })
+}
+
+/// One kind of instance data: the staging array and the bind group that reads
+/// its GPU buffer.
+struct InstanceBatch<T: Pod> {
+    buffer: GrowBuffer<T>,
+    bind_group: wgpu::BindGroup,
+}
+
+impl<T: Pod> InstanceBatch<T> {
+    fn new(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, label: &str) -> Self {
+        let buffer = GrowBuffer::new(device, label, data_usage());
+        let bind_group = storage_bind_group(device, layout, &buffer.buffer, label);
+        Self {
+            buffer,
+            bind_group,
+        }
+    }
+
+    fn push(&mut self, value: T) {
+        self.buffer.push(value);
+    }
+
+    fn len(&self) -> usize {
+        self.buffer.len()
+    }
+
+    fn clear(&mut self) {
+        self.buffer.clear();
+    }
+
+    fn upload(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layout: &wgpu::BindGroupLayout,
+        label: &str,
+    ) {
+        if self.buffer.upload(device, queue) {
+            self.bind_group = storage_bind_group(device, layout, &self.buffer.buffer, label);
+        }
+    }
+}
+
+pub struct WgpuBackend {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    shared: Arc<GpuShared>,
+
+    // Per-frame screen settings. The bind group keeps the uniform buffer alive.
+    _uniform_buffer: wgpu::Buffer,
+    global_bind_group: wgpu::BindGroup,
+
+    // Primitive instance storage.
+    circles: InstanceBatch<GpuPoint>,
+    rects: InstanceBatch<GpuRect>,
+    lines: InstanceBatch<GpuLine>,
+    gradient_rects: InstanceBatch<GpuGradientRect>,
+
+    // Polygon vertex and index storage.
+    polygon_vertices: GrowBuffer<PathVertex>,
+    /// Polygon indices. Large layers can have more than 65,535 vertices, which
+    /// a `u16` cannot address, so 32 bits are stored.
+    polygon_indices: GrowBuffer<u32>,
+
+    // Path storage. Points are shared by all paths in a frame through flat
+    // arrays; a path is an argument record referencing a point range and a
+    // style record.
+    path_points: GrowBuffer<GpuPathPoint>,
+    path_styles: GrowBuffer<GpuPathStyle>,
+    path_args: GrowBuffer<GpuPathArgs>,
+    /// Flattened dash patterns shared by all paths in the frame. Each path
+    /// references a slice via `GpuPathStyle::dash_start` / `dash_len`.
+    path_dash: GrowBuffer<f32>,
+    path_bind_group: Option<wgpu::BindGroup>,
+
+    /// Text calls collected for the caller to draw, since the shader has no text.
+    pub(crate) collected_texts: Vec<TextConfig>,
+    // Each batch and the clip rectangle active when it was recorded.
+    #[allow(clippy::type_complexity)]
+    batches: Vec<(DrawBatch, Option<(u32, u32, u32, u32)>)>,
+    /// The current clip rectangle in pixels.
+    current_scissor: Option<(u32, u32, u32, u32)>,
+    /// Clip rectangles saved by enclosing groups.
+    scissor_stack: Vec<Option<(u32, u32, u32, u32)>>,
+    /// Target size in device pixels.
+    physical_width: u32,
+    /// Target size in device pixels.
+    physical_height: u32,
+    scale_factor: f32,
+
+    // Off-screen buffer used to fill shapes with holes.
+    depth_stencil_view: wgpu::TextureView,
+}
+
+impl WgpuBackend {
+    pub async fn new(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        screen_width: u32,
+        screen_height: u32,
+        scale_factor: f32,
+    ) -> Self {
+        let shared = Arc::new(GpuShared::new(&device));
+        Self::from_shared(
+            device,
+            queue,
+            shared,
+            screen_width,
+            screen_height,
+            scale_factor,
+        )
+    }
+
+    /// Builds a frame recorder on an existing shared pipeline set.
+    pub(crate) fn from_shared(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        shared: Arc<GpuShared>,
+        screen_width: u32,
+        screen_height: u32,
+        scale_factor: f32,
+    ) -> Self {
+        let uniforms = Uniforms {
+            screen_width: screen_width as f32,
+            screen_height: screen_height as f32,
+            scale_factor,
+            _padding: 0.0,
+        };
+        let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Uniform Buffer - Group 0"),
+            contents: bytemuck::cast_slice(&[uniforms]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let global_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Global Environment Bind Group 0"),
+            layout: &shared.global_bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(
+                    uniform_buffer.as_entire_buffer_binding(),
+                ),
+            }],
+        });
+
+        let circles = InstanceBatch::new(
+            &device,
+            &shared.instance_bind_group_layout,
+            "Circle Instance Group 1",
+        );
+        let rects = InstanceBatch::new(
+            &device,
+            &shared.instance_bind_group_layout,
+            "Rect Instance Group 1",
+        );
+        let lines = InstanceBatch::new(
+            &device,
+            &shared.instance_bind_group_layout,
+            "Line Instance Group 1",
+        );
+        let gradient_rects = InstanceBatch::new(
+            &device,
+            &shared.instance_bind_group_layout,
+            "Gradient Rect Instance Group 1",
+        );
+
+        let polygon_vertices = GrowBuffer::new(&device, "Polygon Vertex Buffer", data_usage());
+        let polygon_indices = GrowBuffer::new(&device, "Polygon Index Buffer", data_usage());
+
+        let path_points = GrowBuffer::new(&device, "Path Points Buffer", data_usage());
+        let path_styles = GrowBuffer::new(&device, "Path Styles Buffer", data_usage());
+        let path_args = GrowBuffer::new(&device, "Path Args Buffer", data_usage());
+        let path_dash = GrowBuffer::new(&device, "Path Dash Buffer", data_usage());
+
+        // STENCIL MASK BUFFER FOR HETEROGENEOUS VECTOR FILLS
+        let physical_width = (screen_width as f32 * scale_factor).round() as u32;
+        let physical_height = (screen_height as f32 * scale_factor).round() as u32;
+        let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("2D Vector Stencil Texture"),
+            size: wgpu::Extent3d {
+                width: physical_width.max(1),
+                height: physical_height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth24PlusStencil8,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let depth_stencil_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+        Self {
+            device,
+            queue,
+            shared,
+            _uniform_buffer: uniform_buffer,
+            global_bind_group,
+            circles,
+            rects,
+            lines,
+            gradient_rects,
+            polygon_vertices,
+            polygon_indices,
+            path_points,
+            path_styles,
+            path_args,
+            path_dash,
+            path_bind_group: None,
+            collected_texts: Vec::new(),
+            batches: Vec::with_capacity(1024),
+            current_scissor: None,
+            scissor_stack: Vec::new(),
+            physical_width,
+            physical_height,
+            scale_factor,
+            depth_stencil_view,
+        }
+    }
+
+    /// Adds a draw command, merging it into the previous batch when possible,
+    /// so many shapes become one GPU draw call.
+    fn push_batch(&mut self, batch_type: BatchType, count: u32) {
+        if count == 0 {
+            return;
+        }
+        // BATCH MERGING: Only merge if the primitive type AND the scissor clipping state are identical.
+        if self
+            .batches
+            .last()
+            .is_some_and(|(_, scissor)| *scissor == self.current_scissor)
+            && let Some((last_batch, _)) = self.batches.last_mut()
+        {
+            match (last_batch, batch_type) {
+                (DrawBatch::Circle { count: c, .. }, BatchType::Circle)
+                | (DrawBatch::Rect { count: c, .. }, BatchType::Rect)
+                | (DrawBatch::Line { count: c, .. }, BatchType::Line)
+                | (DrawBatch::GradientRect { count: c, .. }, BatchType::GradientRect) => {
+                    *c += count;
+                    return;
+                }
+                (DrawBatch::Polygon { index_count: c, .. }, BatchType::Polygon)
+                | (
+                    DrawBatch::PathComplexStencil { index_count: c, .. },
+                    BatchType::PathComplexStencil,
+                )
+                | (
+                    DrawBatch::PathComplexCover { index_count: c, .. },
+                    BatchType::PathComplexCover,
+                ) => {
+                    *c += count;
+                    return;
+                }
+                _ => {}
+            }
+        }
+
+        // FALLBACK / ISOLATION: Create a new draw batch paired with the current active scissor state.
+        let new_batch = match batch_type {
+            BatchType::Circle => DrawBatch::Circle {
+                start: self.circles.len() as u32 - count,
+                count,
+            },
+            BatchType::Rect => DrawBatch::Rect {
+                start: self.rects.len() as u32 - count,
+                count,
+            },
+            BatchType::Line => DrawBatch::Line {
+                start: self.lines.len() as u32 - count,
+                count,
+            },
+            BatchType::Polygon => DrawBatch::Polygon {
+                index_start: self.polygon_indices.len() as u32 - count,
+                index_count: count,
+            },
+            BatchType::GradientRect => DrawBatch::GradientRect {
+                start: self.gradient_rects.len() as u32 - count,
+                count,
+            },
+            BatchType::PathComplexStencil => DrawBatch::PathComplexStencil {
+                index_start: self.polygon_indices.len() as u32 - count,
+                index_count: count,
+            },
+            BatchType::PathComplexCover => DrawBatch::PathComplexCover {
+                index_start: self.polygon_indices.len() as u32 - count,
+                index_count: count,
+            },
+        };
+
+        self.batches.push((new_batch, self.current_scissor));
+    }
+
+    /// Records one stroked path (one instance of the hardware extrusion
+    /// pipeline), merging neighbouring paths that have the same segment count
+    /// into one instanced draw.
+    fn push_path_batch(&mut self, path_idx: u32, point_count: u32) {
+        if let Some((last_batch, scissor)) = self.batches.last_mut()
+            && *scissor == self.current_scissor
+            && let DrawBatch::PathSimple {
+                path_start,
+                path_count,
+                point_count: last_points,
+            } = last_batch
+            && *last_points == point_count
+            && *path_start + *path_count == path_idx
+        {
+            *path_count += 1;
+            return;
+        }
+        self.batches.push((
+            DrawBatch::PathSimple {
+                path_start: path_idx,
+                path_count: 1,
+                point_count,
+            },
+            self.current_scissor,
+        ));
+    }
+
+    pub fn reset(&mut self) {
+        self.batches.clear();
+        self.current_scissor = None;
+        self.scissor_stack.clear();
+
+        self.circles.clear();
+        self.rects.clear();
+        self.lines.clear();
+        self.gradient_rects.clear();
+        self.polygon_vertices.clear();
+        self.polygon_indices.clear();
+        self.path_points.clear();
+        self.path_styles.clear();
+        self.path_args.clear();
+        self.path_dash.clear();
+
+        self.collected_texts.clear();
+    }
+
+    /// Appends one subpath's points, arc length and style, then records the
+    /// stroke instance. `place` maps a template vertex into layer space.
+    #[allow(clippy::too_many_arguments)]
+    fn stroke_path_placed<P: Fn(Precision, Precision) -> (Precision, Precision)>(
+        &mut self,
+        subpaths: &[Vec<(Precision, Precision)>],
+        topology: PathTopology,
+        place: &P,
+        stroke: SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+        dash: &[Precision],
+    ) {
+        let (dash_start, dash_len) = self.push_dash_pattern(dash);
+        let has_dash = dash_len > 0.0;
+        let stroke_color = stroke.rgba();
+        let a = stroke_color[3] * opacity;
+
+        for points in subpaths {
             if points.len() < 2 {
                 continue;
             }
 
             // A closed subpath needs its first point re-appended: this shader
             // extrudes one quad per consecutive pair and never wraps.
-            let close_loop = PathConfig::stroke_closes(config.topology, points);
+            let close_loop = PathConfig::stroke_closes(topology, points);
 
-            let start_point_idx = self.pending_path_points.len() as u32;
-            let point_count = points.len() as u32 + u32::from(close_loop);
-            let style_idx = self.pending_path_styles.len() as u32;
-            let path_idx = self.pending_path_args.len() as u32;
+            let start_point_idx = self.path_points.len() as u32;
+            let mut point_count = 0u32;
 
             // Push the points while accumulating the arc length the dashed
-            // stroke measures against. The closing point's length includes the
-            // last edge.
+            // stroke measures against. Solid strokes do not need the length.
             let mut arc_len = 0.0f32;
             let mut previous: Option<(f32, f32)> = None;
             for &(x, y) in points {
-                if let Some((px, py)) = previous {
+                let (x, y) = place(x, y);
+                if has_dash
+                    && let Some((px, py)) = previous
+                {
                     arc_len += ((x - px).powi(2) + (y - py).powi(2)).sqrt();
                 }
-                self.pending_path_points
-                    .push(GpuPathPoint { x, y, len: arc_len });
+                self.path_points.push(GpuPathPoint { x, y, len: arc_len });
+                point_count += 1;
                 previous = Some((x, y));
             }
             if close_loop {
-                let (x, y) = points[0];
-                let (px, py) = previous.expect("at least two points");
-                arc_len += ((x - px).powi(2) + (y - py).powi(2)).sqrt();
-                self.pending_path_points
-                    .push(GpuPathPoint { x, y, len: arc_len });
+                let (x, y) = place(points[0].0, points[0].1);
+                if has_dash
+                    && let Some((px, py)) = previous
+                {
+                    arc_len += ((x - px).powi(2) + (y - py).powi(2)).sqrt();
+                }
+                self.path_points.push(GpuPathPoint { x, y, len: arc_len });
+                point_count += 1;
             }
 
-            // A dash pattern is shared across paths through one flat buffer;
-            // this subpath only stores the slice it owns.
-            let dash_start = self.pending_path_dash.len() as f32;
-            let dash_len = dash.len() as f32;
-            self.pending_path_dash.extend_from_slice(&dash);
-
-            let stroke_color = config.stroke.rgba();
-            self.pending_path_styles.push(GpuPathStyle {
+            let style_idx = self.path_styles.len() as u32;
+            self.path_styles.push(GpuPathStyle {
                 r: stroke_color[0],
                 g: stroke_color[1],
                 b: stroke_color[2],
-                a: stroke_color[3] * config.opacity,
-                thickness: config.stroke_width,
+                a,
+                thickness: stroke_width,
                 dash_start,
                 dash_len,
                 dash_offset: 0.0,
             });
 
-            self.pending_path_args.push(GpuPathArgs {
+            let path_idx = self.path_args.len() as u32;
+            self.path_args.push(GpuPathArgs {
                 start_point_idx,
                 style_idx,
                 _pad0: 0,
                 _pad1: 0,
             });
 
-            self.batches.push((
-                DrawBatch::PathSimple {
-                    path_idx,
-                    point_count,
-                },
-                self.current_scissor,
-            ));
+            self.push_path_batch(path_idx, point_count);
         }
+    }
+
+    /// Writes the clamped dash pattern into the flat dash buffer once and
+    /// returns its slice, following the SVG rules: negative entries clamp to
+    /// zero, an odd list is repeated so it alternates dash/gap, and a pattern
+    /// with no positive entry is a solid stroke (`len == 0`).
+    fn push_dash_pattern(&mut self, dash: &[Precision]) -> (f32, f32) {
+        let start = self.path_dash.len();
+        for value in PathConfig::normalized_dash_iter(dash) {
+            self.path_dash.push(value);
+        }
+        let len = self.path_dash.len() - start;
+        (start as f32, len as f32)
     }
 
     /// Complex Path (Stencil-then-Cover universal concave polygon filler).
@@ -957,33 +1130,29 @@ impl WgpuBackend {
     /// even-odd interior: an outer ring plus its inner rings becomes a region
     /// with holes. One cover quad over the combined bounding box paints the
     /// result.
-    fn fill_path_complex(&mut self, config: &PathConfig) {
-        let rings: Vec<&[(Precision, Precision)]> = config
-            .subpaths
-            .iter()
-            .filter(|points| points.len() >= 3)
-            .map(Vec::as_slice)
-            .collect();
-        if rings.is_empty() {
-            return;
-        }
-
-        // First pass: mark which pixels are inside the shape.
+    fn fill_path_complex_placed<P: Fn(Precision, Precision) -> (Precision, Precision)>(
+        &mut self,
+        subpaths: &[Vec<(Precision, Precision)>],
+        place: &P,
+        fill: SingleColor,
+        opacity: Precision,
+    ) {
         let mut stencil_index_count: u32 = 0;
         let mut min_x = f32::MAX;
         let mut max_x = f32::MIN;
         let mut min_y = f32::MAX;
         let mut max_y = f32::MIN;
 
-        for points in &rings {
-            let base_vertex = self.pending_polygon_vertices.len() as u32;
+        for points in subpaths.iter().filter(|points| points.len() >= 3) {
+            let base_vertex = self.polygon_vertices.len() as u32;
 
-            for &(x, y) in *points {
+            for &(x, y) in points {
+                let (x, y) = place(x, y);
                 min_x = min_x.min(x);
                 max_x = max_x.max(x);
                 min_y = min_y.min(y);
                 max_y = max_y.max(y);
-                self.pending_polygon_vertices.push(PathVertex {
+                self.polygon_vertices.push(PathVertex {
                     position: [x, y],
                     color: [0.0, 0.0, 0.0, 0.0],
                     is_fill: 1.0,
@@ -991,7 +1160,7 @@ impl WgpuBackend {
             }
 
             for i in 1..points.len() - 1 {
-                self.pending_polygon_indices.extend([
+                self.polygon_indices.extend([
                     base_vertex,
                     base_vertex + i as u32,
                     base_vertex + (i + 1) as u32,
@@ -999,14 +1168,16 @@ impl WgpuBackend {
                 stencil_index_count += 3;
             }
         }
+        if stencil_index_count == 0 {
+            return;
+        }
 
-        self.current_polygon_index_count += stencil_index_count;
         self.push_batch(BatchType::PathComplexStencil, stencil_index_count);
 
         // Second pass: paint the marked pixels.
-        let fill = config.fill.rgba();
-        let fill_color = [fill[0], fill[1], fill[2], fill[3] * config.opacity];
-        let cover_base = self.pending_polygon_vertices.len() as u32;
+        let fill = fill.rgba();
+        let fill_color = [fill[0], fill[1], fill[2], fill[3] * opacity];
+        let cover_base = self.polygon_vertices.len() as u32;
 
         let bb_points = [
             (min_x, min_y),
@@ -1014,62 +1185,154 @@ impl WgpuBackend {
             (max_x, max_y),
             (min_x, max_y),
         ];
-
         for &(x, y) in &bb_points {
-            self.pending_polygon_vertices.push(PathVertex {
+            self.polygon_vertices.push(PathVertex {
                 position: [x, y],
                 color: fill_color,
                 is_fill: 1.0,
             });
         }
-
-        let cover_indices = [
+        self.polygon_indices.extend([
             cover_base,
             cover_base + 1,
             cover_base + 2,
             cover_base,
             cover_base + 2,
             cover_base + 3,
-        ];
-        self.pending_polygon_indices.extend(cover_indices);
-        self.current_polygon_index_count += cover_indices.len() as u32;
-        self.push_batch(BatchType::PathComplexCover, cover_indices.len() as u32);
+        ]);
+        self.push_batch(BatchType::PathComplexCover, 6);
     }
 
     /// Convex path fast fill: a single triangle fan with direct colour writes.
-    fn fill_path_convex(&mut self, config: &PathConfig) {
-        let Some(points) = config.subpaths.first() else {
+    fn fill_path_convex_placed<P: Fn(Precision, Precision) -> (Precision, Precision)>(
+        &mut self,
+        subpaths: &[Vec<(Precision, Precision)>],
+        place: &P,
+        fill: SingleColor,
+        opacity: Precision,
+    ) {
+        let Some(points) = subpaths.first() else {
             return;
         };
-        if points.len() < 3 || config.fill.rgba()[3] <= 0.0 {
+        if points.len() < 3 {
             return;
         }
-
-        let fill = config.fill.rgba();
-        let color = [fill[0], fill[1], fill[2], fill[3] * config.opacity];
-        let base_vertex = self.pending_polygon_vertices.len() as u32;
+        let fill = fill.rgba();
+        let color = [fill[0], fill[1], fill[2], fill[3] * opacity];
+        let base_vertex = self.polygon_vertices.len() as u32;
         let point_count = points.len();
 
         for &(x, y) in points {
-            self.pending_polygon_vertices.push(PathVertex {
+            let (x, y) = place(x, y);
+            self.polygon_vertices.push(PathVertex {
                 position: [x, y],
                 color,
                 is_fill: 1.0,
             });
         }
 
-        let mut indices = Vec::new();
+        let index_count = ((point_count - 2) * 3) as u32;
         for i in 1..point_count - 1 {
-            indices.extend([
+            self.polygon_indices.extend([
                 base_vertex,
                 base_vertex + i as u32,
                 base_vertex + (i + 1) as u32,
             ]);
         }
-        let index_count = indices.len() as u32;
-        self.pending_polygon_indices.extend(indices);
-        self.current_polygon_index_count += index_count;
         self.push_batch(BatchType::Polygon, index_count);
+    }
+
+    /// Emits a path's fill and/or stroke once, with every vertex mapped by
+    /// `place`. This is the shared path used by a one-off `draw_path` and by
+    /// every copy in a `ShapeRun`, so both produce identical geometry without
+    /// allocating intermediate placed copies.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_path<P: Fn(Precision, Precision) -> (Precision, Precision)>(
+        &mut self,
+        subpaths: &[Vec<(Precision, Precision)>],
+        topology: PathTopology,
+        place: &P,
+        fill: SingleColor,
+        stroke: SingleColor,
+        stroke_width: Precision,
+        opacity: Precision,
+        dash: &[Precision],
+    ) {
+        let closed = matches!(topology, PathTopology::Convex | PathTopology::Complex);
+        let has_fill = closed && fill.rgba()[3] > 0.0 && opacity > 0.0;
+        let has_stroke = stroke_width > 0.0 && stroke.rgba()[3] > 0.0;
+
+        match topology {
+            PathTopology::Simple => {
+                if has_stroke {
+                    self.stroke_path_placed(
+                        subpaths,
+                        topology,
+                        place,
+                        stroke,
+                        stroke_width,
+                        opacity,
+                        dash,
+                    );
+                }
+            }
+            PathTopology::Convex if subpaths.len() == 1 => {
+                if has_fill {
+                    self.fill_path_convex_placed(subpaths, place, fill, opacity);
+                }
+                if has_stroke {
+                    self.stroke_path_placed(
+                        subpaths,
+                        topology,
+                        place,
+                        stroke,
+                        stroke_width,
+                        opacity,
+                        dash,
+                    );
+                } else if has_fill {
+                    // Auto anti-aliasing fringe: a zero-width stroke in the
+                    // fill colour relies on the shader's screen-space padding.
+                    self.stroke_path_placed(
+                        subpaths,
+                        topology,
+                        place,
+                        fill,
+                        0.0,
+                        opacity,
+                        &[],
+                    );
+                }
+            }
+            PathTopology::Convex | PathTopology::Complex => {
+                // A multi-ring `Convex` path is not convex as a whole; the
+                // even-odd stencil path is the correct fallback.
+                if has_fill {
+                    self.fill_path_complex_placed(subpaths, place, fill, opacity);
+                }
+                if has_stroke {
+                    self.stroke_path_placed(
+                        subpaths,
+                        topology,
+                        place,
+                        stroke,
+                        stroke_width,
+                        opacity,
+                        dash,
+                    );
+                } else if has_fill {
+                    self.stroke_path_placed(
+                        subpaths,
+                        topology,
+                        place,
+                        fill,
+                        0.0,
+                        opacity,
+                        &[],
+                    );
+                }
+            }
+        }
     }
 
     // Send the frame to the GPU.
@@ -1079,146 +1342,76 @@ impl WgpuBackend {
         view: &wgpu::TextureView, // Required to bind the hardware stencil attachment
         output_ledger: &mut Vec<TextConfig>,
     ) {
-        // Upload the collected shape data to the GPU.
-        if !self.pending_circles.is_empty() {
-            let circles = std::mem::take(&mut self.pending_circles);
-            self.circle_buffer = self.create_buffer(&circles);
-            self.uploaded_circle_count = circles.len() as u32;
-        }
-
-        if !self.pending_rects.is_empty() {
-            let rects = std::mem::take(&mut self.pending_rects);
-            self.rect_buffer = self.create_buffer(&rects);
-            self.uploaded_rect_count = rects.len() as u32;
-        }
-
-        if !self.pending_lines.is_empty() {
-            let lines = std::mem::take(&mut self.pending_lines);
-            self.line_buffer = self.create_buffer(&lines);
-            self.uploaded_line_count = lines.len() as u32;
+        // Upload the collected shape data to the GPU. Buffers persist across
+        // frames and are rewritten in place unless a frame needs more room.
+        {
+            let Self {
+                device,
+                queue,
+                shared,
+                circles,
+                rects,
+                lines,
+                gradient_rects,
+                ..
+            } = self;
+            let layout = &shared.instance_bind_group_layout;
+            circles.upload(device, queue, layout, "Circle Instance Group 1");
+            rects.upload(device, queue, layout, "Rect Instance Group 1");
+            lines.upload(device, queue, layout, "Line Instance Group 1");
+            gradient_rects.upload(
+                device,
+                queue,
+                layout,
+                "Gradient Rect Instance Group 1",
+            );
         }
 
         // Shared buffer allocation for both standard polygons and complex path geometry
-        if !self.pending_polygon_vertices.is_empty() || !self.pending_polygon_indices.is_empty() {
-            let vertices = std::mem::take(&mut self.pending_polygon_vertices);
-            let indices = std::mem::take(&mut self.pending_polygon_indices);
-            self.polygon_vertex_buffer = self.create_buffer(&vertices);
-            self.polygon_index_buffer = self.create_buffer(&indices);
-            self.uploaded_polygon_index_count = indices.len() as u32;
+        self.polygon_vertices.upload(&self.device, &self.queue);
+        self.polygon_indices.upload(&self.device, &self.queue);
+
+        if !self.path_args.is_empty() {
+            let mut recreated = self.path_bind_group.is_none();
+            recreated |= self.path_points.upload(&self.device, &self.queue);
+            recreated |= self.path_styles.upload(&self.device, &self.queue);
+            recreated |= self.path_args.upload(&self.device, &self.queue);
+            recreated |= self.path_dash.upload(&self.device, &self.queue);
+            if recreated {
+                self.path_bind_group = Some(self.device.create_bind_group(
+                    &wgpu::BindGroupDescriptor {
+                        label: Some("Path Bind Group 1"),
+                        layout: &self.shared.path_bind_group_layout,
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::Buffer(
+                                    self.path_points.buffer.as_entire_buffer_binding(),
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::Buffer(
+                                    self.path_styles.buffer.as_entire_buffer_binding(),
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::Buffer(
+                                    self.path_args.buffer.as_entire_buffer_binding(),
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::Buffer(
+                                    self.path_dash.buffer.as_entire_buffer_binding(),
+                                ),
+                            },
+                        ],
+                    },
+                ));
+            }
         }
-
-        if !self.pending_gradient_rects.is_empty() {
-            let grad_rects = std::mem::take(&mut self.pending_gradient_rects);
-            self.gradient_rect_buffer = self.create_buffer(&grad_rects);
-            self.uploaded_gradient_rect_count = grad_rects.len() as u32;
-        }
-
-        // Generate the structural bind group for uniform-based vector paths if data exists
-        let path_bind_group = if !self.pending_path_points.is_empty() {
-            let points_buf = self.create_buffer(&self.pending_path_points);
-            let styles_buf = self.create_buffer(&self.pending_path_styles);
-            let args_buf = self.create_buffer(&self.pending_path_args);
-            // A storage binding must not be empty, so solid-only frames bind a
-            // one-element dummy; no style references it (`dash_len == 0`).
-            let dash_values: Vec<f32> = if self.pending_path_dash.is_empty() {
-                vec![0.0]
-            } else {
-                std::mem::take(&mut self.pending_path_dash)
-            };
-            let dash_buf = self.create_buffer(&dash_values);
-
-            Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Path Bind Group 1"),
-                layout: &self.path_bind_group_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::Buffer(
-                            points_buf.as_entire_buffer_binding(),
-                        ),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Buffer(
-                            styles_buf.as_entire_buffer_binding(),
-                        ),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Buffer(
-                            args_buf.as_entire_buffer_binding(),
-                        ),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::Buffer(
-                            dash_buf.as_entire_buffer_binding(),
-                        ),
-                    },
-                ],
-            }))
-        } else {
-            None
-        };
-
-        // --------------------------------------------------------------------
-        // PHASE 2: BIND GROUP SETUP (Global and Instanced Storage)
-        // --------------------------------------------------------------------
-
-        self.global_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Global Bind Group 0"),
-            layout: &self.global_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(
-                    self.uniform_buffer.as_entire_buffer_binding(),
-                ),
-            }],
-        });
-
-        let circle_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Circle Instance Group 1"),
-            layout: &self.instance_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(
-                    self.circle_buffer.as_entire_buffer_binding(),
-                ),
-            }],
-        });
-
-        let rect_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Rect Instance Group 1"),
-            layout: &self.instance_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(
-                    self.rect_buffer.as_entire_buffer_binding(),
-                ),
-            }],
-        });
-
-        let line_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Line Instance Group 1"),
-            layout: &self.instance_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(
-                    self.line_buffer.as_entire_buffer_binding(),
-                ),
-            }],
-        });
-
-        let grad_rect_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Gradient Rect Instance Group 1"),
-            layout: &self.instance_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(
-                    self.gradient_rect_buffer.as_entire_buffer_binding(),
-                ),
-            }],
-        });
 
         // Main descriptor incorporating the mandatory stencil target attachment
         let render_pass_desc = wgpu::RenderPassDescriptor {
@@ -1275,48 +1468,52 @@ impl WgpuBackend {
 
                 match batch {
                     DrawBatch::Circle { start, count } => {
-                        pass.set_pipeline(&self.circle_pipeline);
-                        pass.set_bind_group(1, &circle_bind_group, &[]);
+                        pass.set_pipeline(&self.shared.circle_pipeline);
+                        pass.set_bind_group(1, &self.circles.bind_group, &[]);
                         pass.draw(0..4, *start..(*start + *count));
                     }
                     DrawBatch::Rect { start, count } => {
-                        pass.set_pipeline(&self.rect_pipeline);
-                        pass.set_bind_group(1, &rect_bind_group, &[]);
+                        pass.set_pipeline(&self.shared.rect_pipeline);
+                        pass.set_bind_group(1, &self.rects.bind_group, &[]);
                         pass.draw(0..4, *start..(*start + *count));
                     }
                     DrawBatch::Line { start, count } => {
-                        pass.set_pipeline(&self.line_pipeline);
-                        pass.set_bind_group(1, &line_bind_group, &[]);
+                        pass.set_pipeline(&self.shared.line_pipeline);
+                        pass.set_bind_group(1, &self.lines.bind_group, &[]);
                         pass.draw(0..4, *start..(*start + *count));
                     }
                     DrawBatch::GradientRect { start, count } => {
-                        pass.set_pipeline(&self.gradient_rect_pipeline);
-                        pass.set_bind_group(1, &grad_rect_bind_group, &[]);
+                        pass.set_pipeline(&self.shared.gradient_rect_pipeline);
+                        pass.set_bind_group(1, &self.gradient_rects.bind_group, &[]);
                         pass.draw(0..4, *start..(*start + *count));
                     }
                     DrawBatch::Polygon {
                         index_start,
                         index_count,
                     } => {
-                        pass.set_pipeline(&self.polygon_pipeline);
+                        pass.set_pipeline(&self.shared.polygon_pipeline);
                         // Polygon does not rely on Group 1 instance storage
-                        pass.set_vertex_buffer(0, self.polygon_vertex_buffer.slice(..));
+                        pass.set_vertex_buffer(0, self.polygon_vertices.buffer.slice(..));
                         pass.set_index_buffer(
-                            self.polygon_index_buffer.slice(..),
+                            self.polygon_indices.buffer.slice(..),
                             wgpu::IndexFormat::Uint32,
                         );
                         pass.draw_indexed(*index_start..(*index_start + *index_count), 0, 0..1);
                     }
                     DrawBatch::PathSimple {
-                        path_idx,
+                        path_start,
+                        path_count,
                         point_count,
                     } => {
-                        if let Some(global_path_bg) = &path_bind_group {
-                            pass.set_pipeline(&self.path_simple_pipeline);
+                        if let Some(global_path_bg) = &self.path_bind_group {
+                            pass.set_pipeline(&self.shared.path_simple_pipeline);
                             pass.set_bind_group(1, global_path_bg, &[]);
 
                             let virtual_vertex_count = (*point_count - 1) * 6;
-                            pass.draw(0..virtual_vertex_count, *path_idx..(*path_idx + 1));
+                            pass.draw(
+                                0..virtual_vertex_count,
+                                *path_start..(*path_start + *path_count),
+                            );
                         }
                     }
                     // COMPONENT 1: Stencil Pass - Carves the winding topology into the stencil target
@@ -1324,10 +1521,10 @@ impl WgpuBackend {
                         index_start,
                         index_count,
                     } => {
-                        pass.set_pipeline(&self.complex_stencil_pipeline);
-                        pass.set_vertex_buffer(0, self.polygon_vertex_buffer.slice(..));
+                        pass.set_pipeline(&self.shared.complex_stencil_pipeline);
+                        pass.set_vertex_buffer(0, self.polygon_vertices.buffer.slice(..));
                         pass.set_index_buffer(
-                            self.polygon_index_buffer.slice(..),
+                            self.polygon_indices.buffer.slice(..),
                             wgpu::IndexFormat::Uint32,
                         );
                         pass.set_stencil_reference(0); // Sets baseline comparison reference
@@ -1338,10 +1535,10 @@ impl WgpuBackend {
                         index_start,
                         index_count,
                     } => {
-                        pass.set_pipeline(&self.complex_cover_pipeline);
-                        pass.set_vertex_buffer(0, self.polygon_vertex_buffer.slice(..));
+                        pass.set_pipeline(&self.shared.complex_cover_pipeline);
+                        pass.set_vertex_buffer(0, self.polygon_vertices.buffer.slice(..));
                         pass.set_index_buffer(
-                            self.polygon_index_buffer.slice(..),
+                            self.polygon_indices.buffer.slice(..),
                             wgpu::IndexFormat::Uint32,
                         );
                         pass.set_stencil_reference(0);
@@ -1373,18 +1570,20 @@ impl RenderBackend for WgpuBackend {
         // Convert virtual logical coordinates into physical pixels
         let physical_x = ((rect.x as f32) * self.scale_factor).max(0.0) as u32;
         let physical_y = ((rect.y as f32) * self.scale_factor).max(0.0) as u32;
-        let physical_w = ((rect.width as f32) * self.scale_factor).max(1.0) as u32;
-        let physical_h = ((rect.height as f32) * self.scale_factor).max(1.0) as u32;
+        let physical_w = ((rect.width as f32) * self.scale_factor).max(0.0) as u32;
+        let physical_h = ((rect.height as f32) * self.scale_factor).max(0.0) as u32;
 
         // Clamp tightly to the safe physical boundaries to prevent WGPU panic/crashes
         let x = physical_x.min(self.physical_width);
         let y = physical_y.min(self.physical_height);
-        let w = physical_w.min(self.physical_width.saturating_sub(x)).max(1);
-        let h = physical_h
-            .min(self.physical_height.saturating_sub(y))
-            .max(1);
+        let w = physical_w.min(self.physical_width.saturating_sub(x));
+        let h = physical_h.min(self.physical_height.saturating_sub(y));
 
-        self.current_scissor = Some((x, y, w, h));
+        self.current_scissor = Some(if w == 0 || h == 0 {
+            (0, 0, 0, 0)
+        } else {
+            (x, y, w, h)
+        });
     }
 
     fn end_group(&mut self) {
@@ -1393,52 +1592,51 @@ impl RenderBackend for WgpuBackend {
     }
 
     fn draw_shape_run(&mut self, run: &ShapeRun<'_>) {
+        if run.items.is_empty() {
+            return;
+        }
         match run.template {
-            // One instance per copy; `push_batch` coalesces neighbouring runs
-            // of the same kind, so a scatter still reaches the GPU as one draw.
+            // One instance per copy; all copies in the run share a paint, so
+            // they are collected into a single merged draw call.
             ShapeTemplate::Circle => {
+                let fill = run.fill.rgba();
+                let stroke = run.stroke.rgba();
+                let fill_a = fill[3] * run.opacity;
+                let stroke_a = stroke[3];
                 for item in run.items {
-                    let fill = run.fill.rgba();
-                    let stroke = run.stroke.rgba();
-                    self.pending_circles.push(GpuPoint {
+                    self.circles.push(GpuPoint {
                         x: item.x,
                         y: item.y,
                         fill_r: fill[0],
                         fill_g: fill[1],
                         fill_b: fill[2],
-                        fill_a: fill[3] * run.opacity,
+                        fill_a,
                         stroke_r: stroke[0],
                         stroke_g: stroke[1],
                         stroke_b: stroke[2],
-                        stroke_a: stroke[3],
+                        stroke_a,
                         radius: item.scale,
                         stroke_width: run.stroke_width,
                     });
-                    self.current_circle_count += 1;
-                    self.push_batch(BatchType::Circle, 1);
                 }
+                self.push_batch(BatchType::Circle, run.items.len() as u32);
             }
             ShapeTemplate::Path {
                 subpaths, topology, ..
             } => {
-                // Each copy becomes one instanced polygon. The GPU path is
-                // bound by the buffer upload, not by these small per-copy
-                // vectors, so it reuses the ordinary `draw_path` instead of
-                // growing a second path builder.
                 for item in run.items {
-                    let placed = subpaths
-                        .iter()
-                        .map(|points| points.iter().map(|&(x, y)| item.place(x, y)).collect())
-                        .collect();
-                    self.draw_path(PathConfig {
-                        subpaths: placed,
-                        fill: run.fill,
-                        stroke: run.stroke,
-                        stroke_width: run.stroke_width,
-                        opacity: run.opacity,
-                        dash: Vec::new(),
+                    let item = *item;
+                    let place = move |x: Precision, y: Precision| item.place(x, y);
+                    self.emit_path(
+                        subpaths,
                         topology,
-                    });
+                        &place,
+                        run.fill,
+                        run.stroke,
+                        run.stroke_width,
+                        run.opacity,
+                        &[],
+                    );
                 }
             }
         }
@@ -1447,8 +1645,7 @@ impl RenderBackend for WgpuBackend {
     fn draw_rect(&mut self, config: RectConfig) {
         let fill = config.fill.rgba();
         let stroke = config.stroke.rgba();
-
-        let rect = GpuRect {
+        self.rects.push(GpuRect {
             x: config.x,
             y: config.y,
             width: config.width,
@@ -1463,16 +1660,42 @@ impl RenderBackend for WgpuBackend {
             stroke_a: stroke[3],
             stroke_width: config.stroke_width,
             corner_radius: 0.0,
-        };
-
-        self.pending_rects.push(rect);
-        self.current_rect_count += 1;
+        });
         self.push_batch(BatchType::Rect, 1);
+    }
+
+    fn draw_rect_run(&mut self, run: &crate::core::layer::RectRun<'_>) {
+        if run.items.is_empty() {
+            return;
+        }
+        let fill = run.fill.rgba();
+        let stroke = run.stroke.rgba();
+        let fill_a = fill[3] * run.opacity;
+        let stroke_a = stroke[3];
+        for item in run.items {
+            self.rects.push(GpuRect {
+                x: item.x,
+                y: item.y,
+                width: item.width,
+                height: item.height,
+                fill_r: fill[0],
+                fill_g: fill[1],
+                fill_b: fill[2],
+                fill_a,
+                stroke_r: stroke[0],
+                stroke_g: stroke[1],
+                stroke_b: stroke[2],
+                stroke_a,
+                stroke_width: run.stroke_width,
+                corner_radius: 0.0,
+            });
+        }
+        self.push_batch(BatchType::Rect, run.items.len() as u32);
     }
 
     fn draw_line(&mut self, config: LineConfig) {
         let color = config.color.rgba();
-        let line = GpuLine {
+        self.lines.push(GpuLine {
             x1: config.x1,
             y1: config.y1,
             x2: config.x2,
@@ -1485,10 +1708,7 @@ impl RenderBackend for WgpuBackend {
             _pad1: 0.0,
             _pad2: 0.0,
             _pad3: 0.0,
-        };
-
-        self.pending_lines.push(line);
-        self.current_line_count += 1;
+        });
         self.push_batch(BatchType::Line, 1);
     }
 
@@ -1500,7 +1720,7 @@ impl RenderBackend for WgpuBackend {
 
         if config.stops.len() == 1 {
             let start_rgba = config.stops[0].1.rgba();
-            let grad_rect = GpuGradientRect {
+            self.gradient_rects.push(GpuGradientRect {
                 x: config.x,
                 y: config.y,
                 width: config.width,
@@ -1515,9 +1735,7 @@ impl RenderBackend for WgpuBackend {
                 end_a: start_rgba[3],
                 angle: 0.0,
                 opacity: 1.0,
-            };
-            self.pending_gradient_rects.push(grad_rect);
-            self.current_grad_rect_count += 1;
+            });
             self.push_batch(BatchType::GradientRect, 1);
             return;
         }
@@ -1546,7 +1764,7 @@ impl RenderBackend for WgpuBackend {
             let start_rgba = color1.rgba();
             let end_rgba = color2.rgba();
 
-            let grad_rect = GpuGradientRect {
+            self.gradient_rects.push(GpuGradientRect {
                 x: sub_x,
                 y: sub_y,
                 width: sub_width,
@@ -1565,63 +1783,27 @@ impl RenderBackend for WgpuBackend {
                     0.0
                 },
                 opacity: 1.0,
-            };
-
-            self.pending_gradient_rects.push(grad_rect);
+            });
             count += 1;
         }
 
-        self.current_grad_rect_count += count;
         self.push_batch(BatchType::GradientRect, count);
     }
 
-    /// Routes the incoming vector path configuration by decomposing it into
-    /// two highly optimized, complementary GPU execution phases.
     /// Dispatches a path to the stroke, convex-fill or stencil-then-cover
     /// pipeline according to its topology.
     fn draw_path(&mut self, config: PathConfig) {
-        let has_fill = config.is_closed() && config.fill.rgba()[3] > 0.0 && config.opacity > 0.0;
-        let has_stroke = config.stroke_width > 0.0 && config.stroke.rgba()[3] > 0.0;
-
-        match config.topology {
-            PathTopology::Simple => {
-                if has_stroke {
-                    self.stroke_path(&config);
-                }
-            }
-            PathTopology::Convex if config.subpaths.len() == 1 => {
-                if has_fill {
-                    self.fill_path_convex(&config);
-                }
-                if has_stroke {
-                    self.stroke_path(&config);
-                } else if has_fill {
-                    // Auto anti-aliasing fringe: a zero-width stroke in the
-                    // fill colour relies on the shader's screen-space padding.
-                    let mut aa = config.clone();
-                    aa.stroke = config.fill;
-                    aa.stroke_width = 0.0;
-                    aa.dash = vec![];
-                    self.stroke_path(&aa);
-                }
-            }
-            PathTopology::Convex | PathTopology::Complex => {
-                // A multi-ring `Convex` path is not convex as a whole; the
-                // even-odd stencil path is the correct fallback.
-                if has_fill {
-                    self.fill_path_complex(&config);
-                }
-                if has_stroke {
-                    self.stroke_path(&config);
-                } else if has_fill {
-                    let mut aa = config.clone();
-                    aa.stroke = config.fill;
-                    aa.stroke_width = 0.0;
-                    aa.dash = vec![];
-                    self.stroke_path(&aa);
-                }
-            }
-        }
+        let place = |x: Precision, y: Precision| (x, y);
+        self.emit_path(
+            &config.subpaths,
+            config.topology,
+            &place,
+            config.fill,
+            config.stroke,
+            config.stroke_width,
+            config.opacity,
+            &config.dash,
+        );
     }
 
     fn draw_text(&mut self, config: TextConfig) -> Result<(), ChartonError> {

@@ -1,31 +1,11 @@
-//! Reading rows from a file or stdin.
+//! Read tables and chart documents from files or stdin.
 //!
-//! The library never reads a file; each entry point does it itself. Every
-//! tabular format becomes the same shape — a `charton::spec::InlineTable`, and
-//! from it a `Dataset` — so column typing follows one rule: a column is
-//! continuous when every cell is a number, categorical when every cell is a
-//! boolean, and text when anything else appears once. For a delimited file that
-//! rule needs a first pass of its own, because text has no types: a CSV column
-//! is numeric only when every cell parses as a number, so one word makes the
-//! whole column text.
+//! Supports CSV, TSV, JSON arrays, NDJSON and GeoJSON. Every tabular format is
+//! converted to `charton::spec::InlineTable` and then to a `Dataset`, using the
+//! same column typing rule.
 //!
-//! # Formats
-//!
-//! - **Delimited** (`.csv`, `.tsv`): a header row and one row per line.
-//! - **JSON** (`.json`, `.ndjson`, `.jsonl`, or any JSON on stdin): an array of
-//!   row objects, or one object per line. Numbers stay numbers, strings stay
-//!   strings, `null` is a missing cell. This is the format to pipe a shell's
-//!   own table through: Nushell's `to json` writes `size` as bytes and a date as
-//!   ISO-8601, where `to csv` writes the *display* form (`4.0 kB`) and loses
-//!   the number.
-//! - **GeoJSON** (`.geojson`, or a `.json` FeatureCollection): geometry, not a
-//!   table, and loaded as polygons.
-//!
-//! The format comes from the extension, with one content check: a `.json` file
-//! may hold a row table or a GeoJSON FeatureCollection, and the value decides
-//! which. Stdin has no extension, so its first non-space character decides.
-//! `cat sales.csv | charton bar -` and `ls | to json | charton bar -` both work
-//! without a file name. A leading UTF-8 BOM is removed at this boundary.
+//! A chart document resolves `data.url` relative to the document file. `-`
+//! means stdin. Readers strip a leading UTF-8 BOM.
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
@@ -155,17 +135,25 @@ pub fn read_document(path: &Path) -> Result<String, CliError> {
     Ok(strip_bom(text))
 }
 
-/// Resolve a document's `data.url` against the document file's directory.
+/// Resolve a document's `data.url` through one caller-supplied resolver.
 ///
-/// The rule is fixed: relative paths are relative to the *document*, not to the
-/// process's working directory, so a spec means the same thing wherever it is
-/// run from.
+/// Inline rows need no resolver. A `url` is handed to `resolve`, which returns
+/// `Some(path)` for a readable file or `None` to read stdin (`-`). The CLI
+/// resolves a path relative to the document; the MCP server resolves it inside
+/// its sandbox. Both share this function and therefore the same error for a
+/// document that names no data and the same inline-data path.
 ///
 /// # Errors
 ///
-/// Fails when the spec has neither inline rows nor a path, or when the path
-/// cannot be read.
-pub fn dataset_for(spec: &charton::spec::Spec, spec_path: &Path) -> Result<Dataset, CliError> {
+/// Fails when the spec has neither inline rows nor a path, when the resolver
+/// refuses the path, or when the file cannot be read.
+pub fn dataset_for_with<F>(
+    spec: &charton::spec::Spec,
+    resolve: F,
+) -> Result<Dataset, CliError>
+where
+    F: FnOnce(&str) -> Result<Option<PathBuf>, CliError>,
+{
     if let Some(data) =
         charton::spec::inline_dataset_of(spec).map_err(|error| CliError::data(error.to_string()))?
     {
@@ -178,32 +166,35 @@ pub fn dataset_for(spec: &charton::spec::Spec, spec_path: &Path) -> Result<Datas
         ));
     };
 
-    // `-` names stdin, which is how a spec emitted from a pipe can be replayed
-    // through another pipe.
-    if url == "-" {
-        return load(None).map(|loaded| loaded.dataset);
-    }
+    let path = resolve(url)?;
+    load(path.as_deref()).map(|loaded| loaded.dataset)
+}
 
-    let base = spec_path.parent().unwrap_or_else(|| Path::new("."));
-    let resolved: PathBuf = base.join(url);
-    let candidate = if resolved.exists() {
-        resolved
-    } else {
-        // Fall back to the working directory so a spec moved next to its data
-        // still works, and name both places we looked.
-        let from_cwd = PathBuf::from(url);
-        if from_cwd.exists() {
-            from_cwd
-        } else {
+/// Resolve a document's `data.url` against the document file's directory.
+///
+/// Relative paths are always resolved from the document, never from the
+/// process working directory. A spec read from stdin uses the current directory
+/// as its base. `-` means stdin.
+///
+/// # Errors
+///
+/// Fails when the spec has neither inline rows nor a path, or when the path
+/// cannot be read.
+pub fn dataset_for(spec: &charton::spec::Spec, spec_path: &Path) -> Result<Dataset, CliError> {
+    dataset_for_with(spec, |url| {
+        if url == "-" {
+            return Ok(None);
+        }
+        let base = spec_path.parent().unwrap_or_else(|| Path::new("."));
+        let resolved = base.join(url);
+        if !resolved.exists() {
             return Err(CliError::data(format!(
-                "cannot find the data named by the spec: tried {} and {}",
-                resolved.display(),
-                from_cwd.display()
+                "cannot find the data named by the spec: {}",
+                resolved.display()
             )));
         }
-    };
-
-    load(Some(&candidate)).map(|loaded| loaded.dataset)
+        Ok(Some(resolved))
+    })
 }
 
 /// Tabular formats we read.
@@ -311,9 +302,8 @@ fn is_document(text: &str) -> bool {
 
 /// A JSON error with the position serde reported, if it has one.
 ///
-/// `line` replaces serde's own line number when the text was read in pieces —
-/// one NDJSON line at a time — so the message names the line of the input the
-/// caller actually holds, not the line of the fragment.
+/// `line` replaces serde's line number when text was read in pieces (one
+/// NDJSON line at a time), so the message names the real input line.
 fn at_line(error: &serde_json::Error, line: Option<usize>) -> String {
     // serde_json's message already ends in "at line L column C"; keep the
     // sentence and place the position once, where it belongs to our input.

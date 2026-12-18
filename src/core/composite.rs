@@ -1849,9 +1849,12 @@ impl LayeredChart {
 
     /// Draws only the shapes with the GPU and returns the text for the caller
     /// to draw, because the GPU backend does not render glyphs.
+    ///
+    /// Taking `&mut self` lets a caller that already owns a chart instance
+    /// render it without cloning the whole chart again.
     #[cfg(feature = "wgpu")]
-    async fn render_primitive_only(
-        &self,
+    pub(crate) fn render_gpu_frame(
+        &mut self,
         backend: &mut crate::render::backend::wgpu::WgpuBackend,
         target_view: &wgpu::TextureView,
     ) -> Result<Vec<TextConfig>, ChartonError> {
@@ -1874,8 +1877,7 @@ impl LayeredChart {
         });
 
         // Render all chart geometry (text marks are intercepted and deferred to backend.collected_texts)
-        let mut chart_clone = self.clone();
-        chart_clone.render(backend)?;
+        self.render(backend)?;
 
         // Create or maintain a container.
         // In highly interactive loops, you would pass this frame_ledger from the outer app context.
@@ -1896,7 +1898,8 @@ impl LayeredChart {
         target_view: &wgpu::TextureView,
     ) -> Result<Vec<TextConfig>, ChartonError> {
         // Re-use external backend to avoid resource reallocation overhead in interactive loops
-        self.render_primitive_only(backend, target_view).await
+        let mut chart = self.clone();
+        chart.render_gpu_frame(backend, target_view)
     }
 
     /// Desktop/Headless: Render via WGPU and save to PNG with tiny-skia text compositing.
@@ -1905,168 +1908,22 @@ impl LayeredChart {
         &self,
         path: P,
     ) -> Result<(), ChartonError> {
-        use crate::render::backend::wgpu::WgpuBackend;
-
-        // 1. Initialize headless wgpu instance
-        let instance = wgpu::Instance::default();
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions::default())
-            .await
-            .map_err(|_| ChartonError::Render("Failed to request wgpu adapter".to_string()))?;
-
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
-            .await
-            .map_err(|e| ChartonError::Render(format!("wgpu device error: {}", e)))?;
-
-        // 2. Resolve the shared raster plan and create an off-screen texture at
-        //    its size.
         let plan = self.raster_plan();
+        let mut chart = self.clone();
 
-        let texture_size = wgpu::Extent3d {
-            width: plan.width,
-            height: plan.height,
-            depth_or_array_layers: 1,
-        };
+        // Reuse a per-thread device, pipeline set, frame recorder, target
+        // texture and readback buffer across saves.
+        let pixels = crate::render::wgpu_renderer::with_save_frame(|frame| {
+            frame.render_chart(&mut chart, self.width, self.height, plan.density)
+        })?;
 
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Chart Texture"),
-            size: texture_size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-
-        // 3. Initialize backend & render core primitives
-        let mut backend = WgpuBackend::new(
-            device.clone(),
-            queue.clone(),
-            self.width,
-            self.height,
-            plan.density,
-        )
-        .await;
-
-        // Single pass generation: yields geometry on GPU and text ledger on CPU
-        let saved_texts = self.render_primitive_only(&mut backend, &view).await?;
-
-        // 4. Readback buffer setup
-        let bytes_per_pixel = 4;
-        let unpadded_bytes_per_row = plan.width * bytes_per_pixel;
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let padding = (align - unpadded_bytes_per_row % align) % align;
-        let padded_bytes_per_row = unpadded_bytes_per_row + padding;
-        let buffer_size = padded_bytes_per_row * plan.height;
-
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Readback Buffer"),
-            size: buffer_size as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                aspect: wgpu::TextureAspect::All,
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded_bytes_per_row),
-                    rows_per_image: Some(plan.height),
-                },
-            },
-            texture_size,
-        );
-        queue.submit(std::iter::once(encoder.finish()));
-
-        // 5. Map GPU buffer asynchronously and await synchronization fence
-        let buffer_slice = buffer.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = tx.send(result);
-        });
-
-        // Block host thread until GPU fence execution guarantees data availability
-        let _ = device.poll(wgpu::PollType::Wait {
-            submission_index: None,
-            timeout: None,
-        });
-
-        rx.recv()
-            .unwrap()
-            .map_err(|e| ChartonError::Render(format!("Buffer mapping failed: {:?}", e)))?;
-
-        // 6. Convert raw texture pixels to tiny_skia compatible layout (BGRA Premultiplied)
-        let mut skia_pixels = Vec::with_capacity((plan.width * plan.height * 4) as usize);
-
-        {
-            // Explicit scope restricts raw pointer lifetime before unmapping the buffer
-            let raw_padded_data = buffer_slice.get_mapped_range();
-            for row in 0..plan.height {
-                let start = (row * padded_bytes_per_row) as usize;
-                for col in 0..plan.width as usize {
-                    let pixel_offset = start + (col * 4);
-                    let r = raw_padded_data[pixel_offset];
-                    let g = raw_padded_data[pixel_offset + 1];
-                    let b = raw_padded_data[pixel_offset + 2];
-                    let a = raw_padded_data[pixel_offset + 3];
-
-                    // Performance Fast-Path: Bypass floating-point arithmetic for fully opaque pixels
-                    if a == 255 {
-                        skia_pixels.push(r);
-                        skia_pixels.push(g);
-                        skia_pixels.push(b);
-                        skia_pixels.push(255);
-                    } else {
-                        let alpha_factor = a as f32 / 255.0;
-                        let premultiplied_r =
-                            (r as f32 * alpha_factor).round().clamp(0.0, 255.0) as u8;
-                        let premultiplied_g =
-                            (g as f32 * alpha_factor).round().clamp(0.0, 255.0) as u8;
-                        let premultiplied_b =
-                            (b as f32 * alpha_factor).round().clamp(0.0, 255.0) as u8;
-
-                        skia_pixels.push(premultiplied_r);
-                        skia_pixels.push(premultiplied_g);
-                        skia_pixels.push(premultiplied_b);
-                        skia_pixels.push(a);
-                    }
-                }
-            }
-        }
-        buffer.unmap();
-
-        // 7. Initialize tiny_skia CPU canvas wrapped over the WGPU raw pixel payload
-        let mut pixmap = tiny_skia::Pixmap::from_vec(
-            skia_pixels,
+        let pixmap = tiny_skia::Pixmap::from_vec(
+            pixels,
             tiny_skia::IntSize::from_wh(plan.width, plan.height)
                 .ok_or_else(|| ChartonError::Render("Invalid dimensions for Pixmap".to_string()))?,
         )
         .ok_or_else(|| ChartonError::Render("Failed to create Pixmap from GPU data".to_string()))?;
 
-        // 8. Compositing layer: Draw ALL DEFERRED TEXT with tiny-skia (CPU)
-        {
-            let mut skia_backend =
-                crate::render::backend::raster::RasterBackend::new(&mut pixmap, plan.density);
-
-            // Render text collected from the deferred ledger
-            for text_config in saved_texts {
-                skia_backend.draw_text(text_config)?;
-            }
-        }
-
-        // 9. Encode image and serialize to filesystem target
         let png_bytes = pixmap
             .encode_png()
             .map_err(|e| ChartonError::Render(format!("PNG encoding failed: {}", e)))?;
@@ -2096,9 +1953,6 @@ impl LayeredChart {
                 surface: wgpu::Surface<'static>,
                 adapter: wgpu::Adapter,
                 device: wgpu::Device,
-                /// Allow dead_code warning. The queue reference must be explicitly held by the struct
-                /// to preserve its lifespan and prevent premature dropping of the WebGPU command queue.
-                #[allow(dead_code)]
                 queue: wgpu::Queue,
                 text_canvas: HtmlCanvasElement,
                 /// Keeps the GPU pipelines alive across redraws.
@@ -2239,6 +2093,7 @@ impl LayeredChart {
                         compatible_surface: Some(&surface),
                         power_preference: wgpu::PowerPreference::HighPerformance,
                         force_fallback_adapter: false,
+                        apply_limit_buckets: false,
                     })
                     .await
                     .map_err(|e| ChartonError::Render(format!("GPU adapter err: {:?}", e)))?;
@@ -2297,6 +2152,7 @@ impl LayeredChart {
             let config = wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 format: wgpu::TextureFormat::Rgba8Unorm,
+                color_space: wgpu::SurfaceColorSpace::Auto,
                 width: display_width,
                 height: display_height,
                 present_mode: wgpu::PresentMode::AutoVsync,
@@ -2325,8 +2181,9 @@ impl LayeredChart {
             let mut backend = state.backend.borrow_mut();
 
             // Render primitive geometry directly to the GPU core buffer
-            let text_ledger = self.render_primitive_only(&mut backend, &view).await?;
-            surface_texture.present();
+            let mut chart = self.clone();
+            let text_ledger = chart.render_gpu_frame(&mut backend, &view)?;
+            state.queue.present(surface_texture);
 
             let ctx = state
                 .text_canvas

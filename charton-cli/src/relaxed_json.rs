@@ -1,23 +1,7 @@
-//! A flow-style JSON reader for command-line records.
+//! Parser for command-line JSON records that lost their quotes.
 //!
-//! A record passed as a command-line argument is JSON, but some shells remove
-//! the embedded double quotes before a native program starts. The same record
-//! then arrives without string delimiters:
-//!
-//! ```text
-//! {mark:point,y:y2011}
-//! ```
-//!
-//! This module reads that form. Keys and values are taken as text, numbers and
-//! `true`/`false`/`null` keep their JSON meaning, and quoted strings and their
-//! escapes are read as JSON when a shell leaves them in place.
-//!
-//! It is the fallback after `serde_json`: a valid document is never
-//! reinterpreted, and the quote-free form is not a separate chart dialect. It
-//! is the same record with its string punctuation removed by the shell.
-//!
-//! The form is lossy for text that contains the record's own punctuation. An
-//! `@file` carries the intact JSON and is the precise spelling.
+//! Strict JSON is tried first. This parser accepts bare keys and values such as
+//! `{mark:point,y:y2011}`. `@file` records use normal JSON.
 
 use serde_json::{Map, Value};
 
@@ -240,14 +224,14 @@ mod tests {
     #[test]
     fn nested_records_and_arrays_keep_their_shape() {
         let value = parse(
-            "{charton:{mark:polygon},x:qx,y:qy,path_group:qpg,category-field:category,\
-             transforms:[{op:quantile-box,value:score,category:category,as:[qx,qy,qpg]}]}",
+            "{charton:{mark:polygon},x:qx,y:qy,path-group:qpg,category-field:category,\
+             transform:[{op:quantile-box,value:score,category:category,as:[qx,qy,qpg]}]}",
         )
         .expect("a record");
         assert_eq!(value["charton"]["mark"], "polygon");
         assert_eq!(value["category-field"], "category");
-        assert_eq!(value["transforms"][0]["op"], "quantile-box");
-        assert_eq!(value["transforms"][0]["as"][2], "qpg");
+        assert_eq!(value["transform"][0]["op"], "quantile-box");
+        assert_eq!(value["transform"][0]["as"][2], "qpg");
     }
 
     #[test]

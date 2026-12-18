@@ -1,8 +1,7 @@
-//! The stdio message loop.
+//! MCP stdio loop.
 //!
-//! stdout carries protocol messages and nothing else; a stray line corrupts the
-//! stream. Logs go to stderr. An unknown method or a malformed message is
-//! answered with a JSON-RPC error and the loop continues.
+//! Reads one JSON-RPC message per line, dispatches it and writes one response.
+//! Standard output carries protocol messages only; diagnostics go to stderr.
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};

@@ -190,7 +190,7 @@ an unreadable chart.
 |---|---|---|
 | glyphs | `█` and the label's own characters | `draw_rect` fills, `fill_rings`, `draw_text` |
 | rules | `─ │ ┌ ┬ ┼ ┐ └ ┴ ┘` | axis spines, tick marks, frames |
-| dots | U+2800–28FF (braille) | everything smaller than a cell: curves, diagonals, points, circles, grid lines |
+| dots | U+2800–28FF (braille, including `⣿` when all eight dots are set) | everything smaller than a cell: curves, diagonals, points, circles, grid lines |
 
 A cell shows the highest layer that wrote to it, so a label beats a mark and a
 mark beats a rule. Two deliberately encoded exceptions keep that order from
@@ -202,8 +202,10 @@ hiding data:
 - **Axis spines and tick marks own their cells.** Their scopes are drawn after
   the marks in every backend, so the text backend clears a mark glyph that rounds
   into the spine's cell; otherwise a bar could hide the horizontal axis.
-- **A full dot cell is `█`.** Eight dots of one colour *are* a block, so a bar's
-  interior is solid and its edge keeps the dots that describe its shape.
+- **The dot layer is braille only.** A cell whose eight dots are all set is
+  `⣿` (U+28FF), never `█`. The block glyph belongs to the glyph layer, so a
+  filled rectangle or path still has a solid interior, while a dense crowd of
+  points or a steep line cannot collapse into a solid square.
 
 Rules carry connected-edge bits (`TOP|RIGHT|BOTTOM|LEFT`), so two lines crossing
 in one cell become `┼` instead of the last one overwriting the first.

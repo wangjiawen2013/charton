@@ -1,22 +1,8 @@
-//! The flag table: every flag `charton <mark>` declares, and what it writes.
+//! Flag table for the mark commands.
 //!
-//! The CLI is a compiler, not a second engine. A flag either *names a document
-//! field* — and a test drives it and reads the field back — or belongs to the
-//! medium (where the image goes, how big it is) and writes nothing. There is no
-//! third kind, which is what makes `--emit-spec` faithful: the document a
-//! command prints is the chart it drew.
-//!
-//! One table, four consumers:
-//!
-//! - [`crate::cli::root_command`] builds the clap surface from it, one subcommand
-//!   per mark, each listing only the flags it reads.
-//! - `commands::mark` fills the document from it.
-//! - [`coverage_section`] renders the published table.
-//! - the tests drive every row and check the pointer.
-//!
-//! Adding a mark adds no flags here: the mark list comes from the dialect
-//! (`MarkType` + `ExtensionMark`), and a flag that applies to every mark says so
-//! with an empty `applies_to`.
+//! Each flag describes its value type, the marks that accept it and the JSON
+//! Pointer it writes in the chart document. The table drives clap help, document
+//! generation, tests and the generated table in `docs/src/concepts/vocabulary.md`.
 
 use std::fmt;
 
@@ -103,12 +89,6 @@ pub struct Flag {
     /// For a switch, the boolean it writes when it is present. `--no-center`
     /// writes `false`; `--flip` writes `true`.
     pub writes: bool,
-    /// Other spellings of the same flag on this mark.
-    ///
-    /// An alias is hidden from help and stored under the flag's own name, so a
-    /// command line and the document it emits cannot disagree about which
-    /// field a spelling fills.
-    pub aliases: &'static [&'static str],
     /// Flags that must accompany this one.
     pub needs: &'static [&'static str],
     /// One line of help.
@@ -127,7 +107,6 @@ impl Flag {
         sample: None,
         values: &[],
         writes: true,
-        aliases: &[],
         needs: &[],
         help: "",
         note: "",
@@ -356,13 +335,6 @@ impl Flag {
         self
     }
 
-    /// Other spellings accepted on this mark.
-    #[must_use]
-    pub const fn alias(mut self, aliases: &'static [&'static str]) -> Self {
-        self.aliases = aliases;
-        self
-    }
-
     /// A value the parity test can drive.
     #[must_use]
     pub const fn sample(mut self, sample: &'static str) -> Self {
@@ -498,27 +470,6 @@ mod tests {
         }
     }
 
-    /// An alias is a spelling, not a second field: it must be a real word and
-    /// must not be the flag's own name.
-    #[test]
-    fn aliases_are_real_alternative_spellings() {
-        for flag in FLAGS {
-            for alias in flag.aliases {
-                assert!(!alias.is_empty(), "`{}` has an empty alias", flag.name);
-                assert_ne!(
-                    *alias, flag.name,
-                    "`{}` lists its own name as an alias",
-                    flag.name
-                );
-                assert!(
-                    !alias.starts_with('-'),
-                    "`{}` has an alias with a leading dash: `{alias}`",
-                    flag.name
-                );
-            }
-        }
-    }
-
     /// A short letter is a promise that it means one thing, so the table is
     /// where the promise is written down. `cli.rs` checks clap agrees.
     #[test]
@@ -577,6 +528,68 @@ mod tests {
                     known.contains(mark),
                     "`{}` claims `{mark}`, which is not a mark",
                     flag.name
+                );
+            }
+        }
+    }
+
+    /// The mark list is the dialect's, in the dialect's order. A mark added to
+    /// the main crate's enums cannot be left out of the CLI table silently.
+    #[test]
+    fn the_mark_list_is_the_dialects() {
+        use charton::spec::{ExtensionMark, MarkType};
+
+        let expected: Vec<&str> = MarkType::ALL
+            .iter()
+            .map(|mark| mark.as_str())
+            .chain(ExtensionMark::ALL.iter().map(|mark| mark.as_str()))
+            .collect();
+        assert_eq!(super::flags::ALL, expected.as_slice());
+    }
+
+    /// Closed value lists must match the main crate's enums.
+    #[test]
+    fn closed_value_lists_match_the_dialects_enums() {
+        use charton::spec::{
+            AggregateSpec, BandScaleSpec, BandSideSpec, ColorMapSpec, CoordSpec,
+            FacetStrategySpec, InterpolateSpec, KernelSpec, LegendPositionSpec, PaletteName,
+            PointLayoutSpec, ScaleTypeSpec, ShapeSpec, StackKind,
+        };
+
+        fn wire<T: Copy>(all: &[T], name: fn(T) -> &'static str) -> Vec<&'static str> {
+            all.iter().copied().map(name).collect()
+        }
+
+        let cases: Vec<(&str, Vec<&'static str>)> = vec![
+            ("stack", wire(StackKind::ALL, StackKind::as_str)),
+            ("aggregate", wire(AggregateSpec::ALL, AggregateSpec::as_str)),
+            ("density-kernel", wire(KernelSpec::ALL, KernelSpec::as_str)),
+            ("layout", wire(PointLayoutSpec::ALL, PointLayoutSpec::as_str)),
+            ("side", wire(BandSideSpec::ALL, BandSideSpec::as_str)),
+            ("violin-scale", wire(BandScaleSpec::ALL, BandScaleSpec::as_str)),
+            ("x-scale", wire(ScaleTypeSpec::ALL, ScaleTypeSpec::as_str)),
+            ("y-scale", wire(ScaleTypeSpec::ALL, ScaleTypeSpec::as_str)),
+            ("facet-strategy", wire(FacetStrategySpec::ALL, FacetStrategySpec::as_str)),
+            ("coord", wire(CoordSpec::ALL, CoordSpec::as_str)),
+            ("legend", wire(LegendPositionSpec::ALL, LegendPositionSpec::as_str)),
+            ("mark-shape", wire(ShapeSpec::ALL, ShapeSpec::as_str)),
+            ("interpolation", wire(InterpolateSpec::ALL, InterpolateSpec::as_str)),
+            ("palette", wire(PaletteName::ALL, PaletteName::as_str)),
+            ("color-map", wire(ColorMapSpec::ALL, ColorMapSpec::as_str)),
+        ];
+
+        for (name, expected) in cases {
+            let flag = find(name).unwrap_or_else(|| panic!("`{name}` is not in the table"));
+            for value in &expected {
+                assert!(
+                    flag.values.contains(value),
+                    "`--{name}` is missing `{value}`"
+                );
+            }
+            for value in flag.values {
+                assert!(
+                    expected.contains(value),
+                    "`--{name}` accepts `{value}`, which is not a valid value"
                 );
             }
         }

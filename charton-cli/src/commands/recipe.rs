@@ -1,9 +1,7 @@
-//! `charton recipe <name>` — a named chart, expanded into a document.
+//! `charton recipe <name>` and `charton recipe list`.
 //!
-//! A recipe is a document template ([`charton_cli::recipes`]), so this module
-//! does three things and nothing else: read the rows, fill the template's
-//! placeholders from the flags, and hand the document to the shared build path.
-//! There is no rendering code here, which is why a new recipe is a row in a table.
+//! Expands a recipe template with the supplied columns and renders it through
+//! the shared command path.
 
 use std::path::Path;
 
@@ -34,19 +32,13 @@ pub fn run(args: RecipeArgs) -> Result<(), CliError> {
     )?;
     let spec = from_value(&document).map_err(|errors| CliError::spec(errors, false))?;
 
-    if let Some(path) = args.emit_spec() {
-        let text = commands::canonical(&spec)?;
-        output::write_text(&text, Some(path), args.delivery().force)?;
-    }
-
-    let chart = commands::build_chart(
+    commands::finish(
         &spec,
         loaded.dataset,
-        delivery.presentation(),
-        delivery.fallback_theme(),
+        &delivery,
+        args.emit_spec(),
+        args.delivery().force,
     )
-    .map_err(|errors| CliError::spec(errors, false))?;
-    delivery.send(&chart)
 }
 
 /// Print the catalogue: every recipe, and the columns it reads.

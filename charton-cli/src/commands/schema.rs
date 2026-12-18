@@ -1,4 +1,4 @@
-//! `charton schema` — the JSON Schema, for editors and agents.
+//! `charton schema`: print or save the JSON Schema for chart documents.
 
 use crate::cli::SchemaArgs;
 use crate::errors::CliError;

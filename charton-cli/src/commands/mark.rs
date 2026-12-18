@@ -1,13 +1,7 @@
-//! `charton <mark>` — a table and a few flags into a chart.
+//! `charton <mark>`: turn flag values into a chart document and run it.
 //!
-//! The flags become a document, and the document is rendered by the same path
-//! `render` uses. Nothing here touches the chart builder directly: one meaning,
-//! one build path, and `--emit-spec` is exactly what was drawn.
-//!
-//! The document is assembled *through the published flag table*: each row names
-//! a JSON Pointer and this module writes the flag's value there. That is why the
-//! table, the help text and the document cannot drift apart — there is one
-//! description of a flag, and it is executable.
+//! Each flag is read from the vocabulary table and written at its JSON Pointer,
+//! so the emitted document matches the command-line options.
 
 use std::path::Path;
 
@@ -18,7 +12,6 @@ use crate::cli::MarkArgs;
 use crate::commands::{self, Delivery};
 use crate::errors::CliError;
 use crate::input::{self, Loaded};
-use crate::output;
 use charton_cli::vocabulary::{self, Kind};
 
 /// Run one mark command.
@@ -37,21 +30,15 @@ pub fn run(args: MarkArgs) -> Result<(), CliError> {
     let loaded = load(&args)?;
     let spec = spec_from(&args, &loaded)?;
 
-    // Written before rendering: a document you can keep is worth more than a
-    // half-finished render, and it is the same bytes either way.
-    if let Some(path) = args.emit_spec() {
-        let text = commands::canonical(&spec)?;
-        output::write_text(&text, Some(path), args.delivery().force)?;
-    }
-
-    let chart = commands::build_chart(
+    // The shared tail writes the document before rendering, builds the chart
+    // through the one validated path, and delivers it by the common rules.
+    commands::finish(
         &spec,
         loaded.dataset,
-        delivery.presentation(),
-        delivery.fallback_theme(),
+        &delivery,
+        args.emit_spec(),
+        args.delivery().force,
     )
-    .map_err(|errors| CliError::spec(errors, false))?;
-    delivery.send(&chart)
 }
 
 /// Where the rows come from.
@@ -200,17 +187,8 @@ fn spec_from(args: &MarkArgs, loaded: &Loaded) -> Result<Spec, CliError> {
 
 /// The JSON a flag writes, before it is placed at its pointer.
 fn document_value(args: &MarkArgs, flag: &vocabulary::Flag) -> Option<Value> {
-    // Two flags accept the words people actually type; the document keeps one
-    // spelling per mode, so the alias is folded here rather than stored.
     match flag.name {
-        "stack" => {
-            let word = args.text("stack")?;
-            let mode = match word {
-                "stacked" | "stack" => "zero",
-                other => other,
-            };
-            return Some(json!(mode));
-        }
+        "stack" => return Some(json!(args.text("stack")?)),
         "aggregate" => {
             let word = args.text("aggregate")?;
             let op = charton::spec::AggregateSpec::from_wire(word)?;
@@ -245,12 +223,6 @@ fn layer_record(layer: &Value) -> Value {
     let Some(record) = layer.as_object_mut() else {
         return layer;
     };
-    if let Some(geom) = record.remove("geom") {
-        record.insert("mark".to_owned(), geom);
-    }
-    if let Some(transforms) = record.remove("transforms") {
-        record.insert("transform".to_owned(), transforms);
-    }
 
     let channels = [
         "x",
@@ -261,7 +233,6 @@ fn layer_record(layer: &Value) -> Value {
         "shape",
         "text",
         "path-group",
-        "path_group",
     ];
     let mut encoding = record
         .remove("encoding")
@@ -269,7 +240,11 @@ fn layer_record(layer: &Value) -> Value {
         .unwrap_or_default();
     for channel in channels {
         if let Some(field) = record.remove(channel) {
-            let key = channel.replace("path_group", "pathGroup");
+            let key = if channel == "path-group" {
+                "pathGroup"
+            } else {
+                channel
+            };
             encoding
                 .entry(key)
                 .or_insert_with(|| json!({ "field": field }));

@@ -1,16 +1,13 @@
-//! The seven tools.
+//! The eight MCP tools exposed by `charton mcp`.
 //!
-//! Each one is a thin shell over a function the CLI already uses — the
-//! validator, `lower`, the data loader — so a chart rendered here is the same
-//! chart. Tool failures come back in band (`isError: true` with a readable
-//! message), because the caller has to decide what to try next; JSON-RPC errors
-//! are for protocol mistakes only.
+//! Tools use the same validation, data loading and chart building code as the
+//! CLI. Tool failures return `isError: true` content; protocol errors use
+//! JSON-RPC error responses.
 use charton::core::data::Dataset;
 use charton::spec::{
-    ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json, inline_dataset_of,
+    ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json,
     mark_requirements, schema_json, validate, validate_with_data,
 };
-use charton::terminal::Presentation;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -153,7 +150,7 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "export_spec",
         description: "Write a chart document to a file inside the server's root directory (set with \
-                      --root). Disabled unless the server was started with --allow-write.",
+                      --root). Disabled unless the server is started with --allow-write.",
         schema: export_schema,
         call: export_spec,
     },
@@ -358,25 +355,18 @@ fn render_spec(call: Call<'_>) -> Outcome {
         Err(outcome) => return outcome,
     };
 
-    let mut presentation = Presentation::default();
-    if let Some(width) = args.width {
-        presentation.width = width;
-    }
-    if let Some(height) = args.height {
-        presentation.height = height;
-    }
-    presentation.scale = args.scale.filter(|scale| *scale > 0.0);
-    if let Some(font_scale) = args.font_scale.filter(|scale| *scale > 0.0) {
-        presentation.font_scale = font_scale;
-    }
-    if let Some(theme) = args.theme.as_deref().filter(|theme| *theme != "auto") {
-        match theme.parse::<charton::theme::ThemeMode>() {
-            Ok(theme) => presentation.theme = Some(theme),
-            Err(error) => {
-                return Outcome::failed(format!("{error}; expected auto, light, or dark"));
-            }
+    let presentation = match crate::commands::presentation(
+        args.width,
+        args.height,
+        args.scale,
+        args.font_scale,
+        args.theme.as_deref(),
+    ) {
+        Ok(presentation) => presentation,
+        Err(error) => {
+            return Outcome::failed(format!("{error}; expected auto, light, or dark"));
         }
-    }
+    };
     let chart = match crate::commands::build_chart(
         &spec,
         data,
@@ -423,12 +413,9 @@ fn export_spec(call: Call<'_>) -> Outcome {
         return report(errors, true);
     }
 
-    let text = match serde_json::to_string_pretty(&spec) {
-        Ok(mut text) => {
-            text.push('\n');
-            text
-        }
-        Err(error) => return Outcome::failed(format!("cannot serialise the spec: {error}")),
+    let text = match crate::commands::canonical(&spec) {
+        Ok(text) => text,
+        Err(error) => return Outcome::failed(error.to_string()),
     };
 
     let target = match call.sandbox.write(&args.path, args.overwrite, text.len()) {
@@ -478,20 +465,20 @@ fn spec_from(value: &Value, sandbox: &Sandbox) -> Result<Spec, Outcome> {
 }
 
 /// The rows a spec names, read inside the sandbox.
+///
+/// The inline/url decision and the missing-data message are the shared CLI ones
+/// (`input::dataset_for_with`); only the path resolution differs, because the
+/// MCP server resolves every path against its sandbox root.
 fn dataset_for(spec: &Spec, sandbox: &Sandbox) -> Result<Dataset, Outcome> {
-    if let Some(data) =
-        inline_dataset_of(spec).map_err(|error| Outcome::failed(error.to_string()))?
-    {
-        return Ok(data);
-    }
-
-    let url = spec
-        .data
-        .as_ref()
-        .and_then(|data| data.url.as_deref())
-        .ok_or_else(|| Outcome::failed("the spec names no data: add `url` or `values`"))?;
-
-    dataset_from(url, sandbox)
+    input::dataset_for_with(spec, |url| {
+        if url == "-" {
+            return Err(crate::errors::CliError::data(
+                "stdin carries the MCP protocol; `data.url` cannot be `-`",
+            ));
+        }
+        sandbox.read(url).map(Some)
+    })
+    .map_err(|error| Outcome::failed(error.to_string()))
 }
 
 /// Load a table from a path inside the sandbox.

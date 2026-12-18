@@ -195,15 +195,13 @@ impl TerminalBackend {
                     .or_else(|| self.rules[idx].map(|(bits, rgb)| (box_glyph(bits), rgb, false)))
                     .or_else(|| {
                         self.dots[idx].map(|dot| {
-                            // Eight dots of one colour *is* a block: a filled
-                            // area's interior reads better as `█` than as a dense
-                            // braille mass, and its edge keeps the dots that
-                            // describe the shape.
-                            let ch = if dot.bits == 0xFF {
-                                '█'
-                            } else {
-                                char::from_u32(0x2800 + u32::from(dot.bits)).unwrap_or(' ')
-                            };
+                            // The dot layer is braille only. A cell whose eight
+                            // dots are all set is `⣿` (a dense braille cell),
+                            // never `█`: the block glyph belongs to the glyph
+                            // layer (rectangles and filled paths), so a crowd
+                            // of overlapping points or a steep line cannot turn
+                            // into a solid square.
+                            let ch = char::from_u32(0x2800 + u32::from(dot.bits)).unwrap_or(' ');
                             (ch, dot.rgb, false)
                         })
                     });
@@ -792,11 +790,20 @@ impl TerminalBackend {
             return;
         }
 
-        let start = match config.text_anchor.as_str() {
+        let mut start = match config.text_anchor.as_str() {
             "middle" => col - width / 2,
             "end" => col - width,
             _ => col,
         };
+        // The layout estimates text width per glyph, while the grid gives every
+        // narrow glyph one cell; a label near an edge can therefore overflow by
+        // a cell. Slide it back inside the grid instead of clipping characters
+        // the layout meant to show.
+        if width > 0 && width <= self.cols as isize {
+            start = start.clamp(0, self.cols as isize - width);
+        } else if start < 0 {
+            start = 0;
+        }
         // An axis label never sits on its own axis. The layout separates the two
         // by fewer pixels than a cell is tall, so the label moves down a row.
         let mut row = row;
@@ -1619,6 +1626,50 @@ mod tests {
         backend.draw_line(line(0.0, 0.0, 40.0, 40.0));
         let rows = plain(&backend);
         assert!(is_braille(&rows[0]), "a slope must be drawn with dots");
+    }
+
+    #[test]
+    fn a_full_dot_cell_stays_braille_not_a_block() {
+        let mut backend = backend();
+        // Fill all eight dots of one cell (a saturated point/line cluster).
+        for by in 0..4 {
+            for bx in 0..2 {
+                backend.set_dot(bx, by, (255, 0, 0));
+            }
+        }
+        let rows = plain(&backend);
+        assert_eq!(rows[0], "\u{28ff}");
+        assert_eq!(
+            rows[0].chars().filter(|ch| *ch == '█').count(),
+            0,
+            "the dot layer must never emit a block glyph"
+        );
+    }
+
+    #[test]
+    fn a_dense_filled_circle_does_not_become_blocks() {
+        let mut backend = backend();
+        backend.draw_circle(CircleConfig {
+            x: 200.0,
+            y: 120.0,
+            radius: 40.0,
+            fill: SingleColor::literal("#ff0000"),
+            stroke: SingleColor::none(),
+            stroke_width: 0.0,
+            opacity: 1.0,
+        });
+        let art: String = plain(&backend).join("\n");
+        assert!(is_braille(&art), "a circle is drawn with dots");
+        assert!(!art.contains('█'), "a dense circle must not turn into blocks");
+    }
+
+    #[test]
+    fn a_label_at_the_right_edge_slides_inside_the_grid() {
+        let mut backend = backend();
+        backend.draw_text(text(340.0, 0.0, "2020-05-26")).unwrap();
+        let rows = plain(&backend);
+        assert!(rows[0].ends_with("2020-05-26"), "{:?}", rows[0]);
+        assert_eq!(rows[0].chars().count(), 40, "no character is clipped");
     }
 
     #[test]

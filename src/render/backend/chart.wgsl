@@ -138,21 +138,28 @@ struct PathArgs {
 
 struct CircleOutput {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) screen_pos: vec2<f32>,
-    @location(1) @interpolate(flat) instance_idx: u32,
+    @location(0) local_pos: vec2<f32>,
+    @location(1) @interpolate(flat) fill_color: vec4<f32>,
+    @location(2) @interpolate(flat) stroke_color: vec4<f32>,
+    @location(3) @interpolate(flat) radius: f32,
+    @location(4) @interpolate(flat) half_stroke: f32,
 };
 
 struct RectOutput {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) screen_pos: vec2<f32>,
-    @location(1) @interpolate(flat) instance_idx: u32,
+    @location(0) local_pos: vec2<f32>,
+    @location(1) @interpolate(flat) half_extents: vec2<f32>,
+    @location(2) @interpolate(flat) fill_color: vec4<f32>,
+    @location(3) @interpolate(flat) stroke_color: vec4<f32>,
+    @location(4) @interpolate(flat) corner_radius: f32,
+    @location(5) @interpolate(flat) half_stroke: f32,
 };
 
 struct LineOutput {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) @interpolate(flat) instance_idx: u32,
-    @location(1) v_offset: f32,    // Signed distance from the central axis for AA profiling
-    @location(2) half_width: f32,  // Hard boundary limit for the line thickness
+    @location(0) v_offset: f32,    // Signed distance from the central axis for AA profiling
+    @location(1) half_width: f32,  // Hard boundary limit for the line thickness
+    @location(2) @interpolate(flat) color: vec4<f32>,
 };
 
 struct PolygonOutput {
@@ -163,12 +170,15 @@ struct PolygonOutput {
 struct GradientRectOutput {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
-    @location(1) @interpolate(flat) instance_idx: u32,
+    @location(1) @interpolate(flat) start_color: vec4<f32>,
+    @location(2) @interpolate(flat) end_color: vec4<f32>,
+    @location(3) @interpolate(flat) vertical: f32,
+    @location(4) @interpolate(flat) opacity: f32,
 };
 
 struct PathOutput {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) color: vec4<f32>,
+    @location(0) @interpolate(flat) color: vec4<f32>,
     @location(1) v_offset: f32,
     @location(2) half_width: f32,
     // Arc length at this vertex, interpolated along the segment.
@@ -215,44 +225,47 @@ fn circle_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
 
     let scale = uniforms.scale_factor;
     let circle = circles[ii];
-    
-    // Inflate the quad bounding box slightly to secure enough canvas for SDF anti-aliasing
-    let final_pos = vec2(circle.x, circle.y) * scale + quad * (circle.radius * 1.5 * scale);
-    
+    let radius = circle.radius * scale;
+    let half_stroke = (circle.stroke_width * scale) * 0.5;
+
+    // Inflate the quad only by the stroke's outer half plus a small screen-
+    // space margin for the SDF anti-aliasing fade.
+    let extent = radius + half_stroke + 2.0;
+    let local = quad * extent;
+    let final_pos = vec2(circle.x, circle.y) * scale + local;
+
     let sw = uniforms.screen_width * scale;
     let sh = uniforms.screen_height * scale;
     let ndc = vec4((final_pos.x/sw)*2.0-1.0, 1.0-(final_pos.y/sh)*2.0, 0.0, 1.0);
 
     var out: CircleOutput;
     out.clip_pos = ndc;
-    out.screen_pos = final_pos;
-    out.instance_idx = ii;
+    out.local_pos = local;
+    out.fill_color = vec4(circle.fill_r, circle.fill_g, circle.fill_b, circle.fill_a);
+    out.stroke_color = vec4(circle.stroke_r, circle.stroke_g, circle.stroke_b, circle.stroke_a);
+    out.radius = radius;
+    out.half_stroke = half_stroke;
     return out;
 }
 
 @fragment
 fn circle_fs(in: CircleOutput) -> @location(0) vec4<f32> {
-    let circle = circles[in.instance_idx];
-    let local = in.screen_pos - vec2(circle.x, circle.y) * uniforms.scale_factor;
-    let r = circle.radius * uniforms.scale_factor;
-    
-    let dist = sd_circle(local, r);
+    let dist = sd_circle(in.local_pos, in.radius);
     let aa = fwidth(dist);
-    
+
     // Compute Core Fill
     let fill_alpha = 1.0 - smoothstep(-aa, aa, dist);
-    let fill_color = vec4(circle.fill_r, circle.fill_g, circle.fill_b, circle.fill_a * fill_alpha);
-    
+    let fill_color = vec4(in.fill_color.rgb, in.fill_color.a * fill_alpha);
+
     // Compute Boundary Stroke (Centered)
-    let half_stroke = (circle.stroke_width * uniforms.scale_factor) * 0.5;
-    let stroke_dist = abs(dist) - half_stroke;
+    let stroke_dist = abs(dist) - in.half_stroke;
     let stroke_alpha = 1.0 - smoothstep(-aa, aa, stroke_dist);
-    let stroke_color = vec4(circle.stroke_r, circle.stroke_g, circle.stroke_b, circle.stroke_a * stroke_alpha);
-    
+    let stroke_color = vec4(in.stroke_color.rgb, in.stroke_color.a * stroke_alpha);
+
     // Standard Porter-Duff Over Alpha Compositing
     let out_a = stroke_color.a + fill_color.a * (1.0 - stroke_color.a);
     if (out_a <= 0.01) { discard; }
-    
+
     let out_rgb = (stroke_color.rgb * stroke_color.a + fill_color.rgb * fill_color.a * (1.0 - stroke_color.a)) / out_a;
     return vec4(out_rgb, out_a);
 }
@@ -264,54 +277,53 @@ fn circle_fs(in: CircleOutput) -> @location(0) vec4<f32> {
 fn rect_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> RectOutput {
     let r = rects[ii];
     let scale = uniforms.scale_factor;
-    
-    // Dynamic quad inflation to prevent clipping of the external stroke perimeter
-    let padding = (r.stroke_width + 2.0) * scale;
-    
+
+    // Dynamic quad inflation to prevent clipping of the external stroke
+    // perimeter plus a small margin for the anti-aliasing fade.
+    let padding = (r.stroke_width * 0.5 + 2.0) * scale;
+    let half_extents = vec2(r.width, r.height) * 0.5 * scale;
+    let extents = half_extents + vec2(padding);
+
     var local_pos = vec2<f32>();
     switch vi {
-        case 0u: { local_pos = vec2(-padding, -padding); }
-        case 1u: { local_pos = vec2(r.width * scale + padding, -padding); }
-        case 2u: { local_pos = vec2(-padding, r.height * scale + padding); }
-        case 3u: { local_pos = vec2(r.width * scale + padding, r.height * scale + padding); }
+        case 0u: { local_pos = vec2(-extents.x, -extents.y); }
+        case 1u: { local_pos = vec2( extents.x, -extents.y); }
+        case 2u: { local_pos = vec2(-extents.x,  extents.y); }
+        case 3u: { local_pos = vec2( extents.x,  extents.y); }
         default: { local_pos = vec2(0.0); }
     }
 
-    let base_pos = vec2(r.x, r.y) * scale;
-    let screen_pos = base_pos + local_pos;
-    
+    let center = vec2(r.x + r.width * 0.5, r.y + r.height * 0.5) * scale;
+    let screen_pos = center + local_pos;
+
     let sw = uniforms.screen_width * scale;
     let sh = uniforms.screen_height * scale;
     let ndc = vec4((screen_pos.x / sw) * 2.0 - 1.0, 1.0 - (screen_pos.y / sh) * 2.0, 0.0, 1.0);
 
     var out: RectOutput;
     out.clip_pos = ndc;
-    out.screen_pos = screen_pos;
-    out.instance_idx = ii;
+    out.local_pos = local_pos;
+    out.half_extents = half_extents;
+    out.fill_color = vec4(r.fill_r, r.fill_g, r.fill_b, r.fill_a);
+    out.stroke_color = vec4(r.stroke_r, r.stroke_g, r.stroke_b, r.stroke_a);
+    out.corner_radius = r.corner_radius * scale;
+    out.half_stroke = (r.stroke_width * scale) * 0.5;
     return out;
 }
 
 @fragment
 fn rect_fs(in: RectOutput) -> @location(0) vec4<f32> {
-    let r = rects[in.instance_idx];
-    let scale = uniforms.scale_factor;
-    
-    let center = vec2(r.x + r.width * 0.5, r.y + r.height * 0.5) * scale;
-    let half_extents = vec2(r.width * 0.5, r.height * 0.5) * scale;
-    let local = in.screen_pos - center;
-    
-    let dist = sd_rounded_rect(local, half_extents, r.corner_radius * scale);
+    let dist = sd_rounded_rect(in.local_pos, in.half_extents, in.corner_radius);
     let aa = fwidth(dist);
 
     // Compute Core Fill
     let fill_alpha = 1.0 - smoothstep(-aa, aa, dist);
-    let fill_color = vec4(r.fill_r, r.fill_g, r.fill_b, r.fill_a * fill_alpha);
+    let fill_color = vec4(in.fill_color.rgb, in.fill_color.a * fill_alpha);
 
     // Compute Boundary Stroke (Centered)
-    let half_stroke = (r.stroke_width * scale) * 0.5;
-    let stroke_dist = abs(dist) - half_stroke;
+    let stroke_dist = abs(dist) - in.half_stroke;
     let stroke_alpha = 1.0 - smoothstep(-aa, aa, stroke_dist);
-    let stroke_color = vec4(r.stroke_r, r.stroke_g, r.stroke_b, r.stroke_a * stroke_alpha);
+    let stroke_color = vec4(in.stroke_color.rgb, in.stroke_color.a * stroke_alpha);
 
     // Alpha Compositing
     let out_a = stroke_color.a + fill_color.a * (1.0 - stroke_color.a);
@@ -359,24 +371,22 @@ fn line_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 
     var out: LineOutput;
     out.clip_pos = ndc;
-    out.instance_idx = ii;
-    out.v_offset = offset;   
-    out.half_width = h_width; 
+    out.v_offset = offset;
+    out.half_width = h_width;
+    out.color = vec4(line.r, line.g, line.b, line.a);
     return out;
 }
 
 @fragment
 fn line_fs(in: LineOutput) -> @location(0) vec4<f32> {
-    let line = lines[in.instance_idx];
-    
     // Formulate analytical edge distance
     let dist = abs(in.v_offset) - in.half_width;
     let aa = fwidth(dist);
     let alpha = 1.0 - smoothstep(-aa, aa, dist);
-    
+
     if (alpha <= 0.01) { discard; }
-    
-    return vec4(line.r, line.g, line.b, line.a * alpha);
+
+    return vec4(in.color.rgb, in.color.a * alpha);
 }
 
 // ----------------------------------------------------------------------------
@@ -432,27 +442,24 @@ fn grad_rect_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32
     var out: GradientRectOutput;
     out.clip_pos = ndc;
     out.uv = uv;
-    out.instance_idx = ii;
+    out.start_color = vec4(r.start_r, r.start_g, r.start_b, r.start_a);
+    out.end_color = vec4(r.end_r, r.end_g, r.end_b, r.end_a);
+    out.vertical = select(0.0, 1.0, r.angle > 0.0);
+    out.opacity = r.opacity;
     return out;
 }
 
 @fragment
 fn grad_rect_fs(in: GradientRectOutput) -> @location(0) vec4<f32> {
-    let r = gradient_rects[in.instance_idx];
-    
     // Resolve interpolation axis based on CPU-provided angle parameter
     var mix_val = in.uv.x;
-    if (r.angle > 0.0) {
+    if (in.vertical > 0.5) {
         mix_val = in.uv.y;
     }
 
-    let src_r = mix(r.start_r, r.end_r, mix_val);
-    let src_g = mix(r.start_g, r.end_g, mix_val);
-    let src_b = mix(r.start_b, r.end_b, mix_val);
-    let src_a = mix(r.start_a, r.end_a, mix_val) * r.opacity;
-
-    // Apply alpha premultiplication to respect standard blending pipelines
-    return vec4<f32>(src_r * src_a, src_g * src_a, src_b * src_a, src_a);
+    let src = mix(in.start_color, in.end_color, mix_val);
+    // Straight-alpha output; the pipeline's alpha blending premultiplies it.
+    return vec4<f32>(src.rgb, src.a * in.opacity);
 }
 
 // ----------------------------------------------------------------------------

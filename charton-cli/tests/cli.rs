@@ -1,9 +1,8 @@
 //! The CLI, driven as a user drives it.
 //!
 //! These tests run the real binary and assert on what a script would see: the
-//! exit code, stdout, stderr and the files on disk. The release checklist in the
-//! plan depends on exactly these things, so they are tested here rather than
-//! inferred from unit tests.
+//! exit code, stdout, stderr and files on disk. These checks cover the real
+//! command-line behavior rather than internal functions.
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -165,12 +164,12 @@ fn schema_prints_a_json_document() {
 }
 
 // ---------------------------------------------------------------------------
-// plot
+// Mark commands
 // ---------------------------------------------------------------------------
 
 #[test]
-fn plot_writes_an_svg() {
-    let scratch = Scratch::new("plot");
+fn mark_writes_an_svg() {
+    let scratch = Scratch::new("mark");
     let input = sales(&scratch);
 
     let output = run(
@@ -194,20 +193,20 @@ fn plot_writes_an_svg() {
     assert!(stdout(&output).is_empty());
 }
 
-/// `plot --mark bar/area` speaks Charton's mark semantics: repeated x cells are
-/// summed. The document dialect refuses to infer that, so `plot` writes the sum
-/// down explicitly and the emitted document replays to the same image.
+/// Mark commands for `bar` and `area` sum repeated x cells. The document format
+/// does not infer that, so the command writes the sum explicitly and the emitted
+/// document replays to the same image.
 #[test]
-fn plot_bar_uses_charton_sum_semantics_and_writes_it_down() {
+fn mark_bar_uses_charton_sum_semantics_and_writes_it_down() {
     let scratch = Scratch::new("bar-sum");
     let input = scratch.write("groups.csv", GROUPS);
 
     // Charton's bar/area marks sum repeated x cells. The document dialect
-    // refuses to infer that, so `plot` must say it explicitly; then the emitted
+    // does not infer that, so the command writes it explicitly; then the emitted
     // document renders the same chart it just drew.
     for mark in ["bar", "area"] {
         let spec = format!("{mark}.json");
-        let plot = run(
+        let result = run(
             &scratch,
             &[
                 mark,
@@ -219,10 +218,10 @@ fn plot_bar_uses_charton_sum_semantics_and_writes_it_down() {
                 "--emit-spec",
                 &spec,
                 "-o",
-                &format!("plot-{mark}.svg"),
+                &format!("mark-{mark}.svg"),
             ],
         );
-        assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+        assert_eq!(code(&result), 0, "stderr: {}", stderr(&result));
 
         let document: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(scratch.join(&spec)).unwrap())
@@ -238,21 +237,21 @@ fn plot_bar_uses_charton_sum_semantics_and_writes_it_down() {
         );
         assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
         assert_eq!(
-            std::fs::read(scratch.join(&format!("plot-{mark}.svg"))).unwrap(),
+            std::fs::read(scratch.join(&format!("mark-{mark}.svg"))).unwrap(),
             std::fs::read(scratch.join(&format!("render-{mark}.svg"))).unwrap(),
-            "{mark}: render(emit-spec(plot)) must equal plot"
+            "{mark}: render(emit-spec(mark)) must equal mark"
         );
     }
 }
 
-/// A ranged bar names both ends itself and is drawn per row in Vega-Lite and
-/// Charton alike, so `plot` must not aggregate it and `render` must accept it.
+/// A ranged bar names both ends itself and is drawn per row, so the command must
+/// not aggregate it and `render` must accept it.
 #[test]
 fn a_ranged_bar_is_not_aggregated() {
     let scratch = Scratch::new("ranged-bar");
     let input = scratch.write("groups.csv", GROUPS);
 
-    let plot = run(
+    let mark = run(
         &scratch,
         &[
             "bar",
@@ -266,10 +265,10 @@ fn a_ranged_bar_is_not_aggregated() {
             "--emit-spec",
             "range.json",
             "-o",
-            "plot.svg",
+            "mark.svg",
         ],
     );
-    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+    assert_eq!(code(&mark), 0, "stderr: {}", stderr(&mark));
 
     let document: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(scratch.join("range.json")).unwrap())
@@ -282,20 +281,19 @@ fn a_ranged_bar_is_not_aggregated() {
     let render = run(&scratch, &["render", "range.json", "-o", "render.svg"]);
     assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
     assert_eq!(
-        std::fs::read(scratch.join("plot.svg")).unwrap(),
+        std::fs::read(scratch.join("mark.svg")).unwrap(),
         std::fs::read(scratch.join("render.svg")).unwrap()
     );
 }
 
-/// A GeoJSON FeatureCollection is data: `plot` reads it, the `polygon` mark
-/// draws it under geo coordinates, and the emitted document replays through the
-/// same loader.
+/// A GeoJSON FeatureCollection is data: the `polygon` mark draws it under geo
+/// coordinates, and the emitted document replays through the same loader.
 #[test]
-fn plot_and_render_a_geo_document_roundtrip() {
+fn mark_and_render_a_geo_document_roundtrip() {
     let scratch = Scratch::new("geo");
     let input = scratch.write("world.geojson", GEOJSON);
 
-    let plot = run(
+    let mark = run(
         &scratch,
         &[
             "polygon",
@@ -307,10 +305,10 @@ fn plot_and_render_a_geo_document_roundtrip() {
             "--emit-spec",
             "map.json",
             "-o",
-            "plot.svg",
+            "mark.svg",
         ],
     );
-    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+    assert_eq!(code(&mark), 0, "stderr: {}", stderr(&mark));
 
     let document: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(scratch.join("map.json")).unwrap())
@@ -332,7 +330,7 @@ fn plot_and_render_a_geo_document_roundtrip() {
     let render = run(&scratch, &["render", "map.json", "-o", "render.svg"]);
     assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
     assert_eq!(
-        std::fs::read(scratch.join("plot.svg")).unwrap(),
+        std::fs::read(scratch.join("mark.svg")).unwrap(),
         std::fs::read(scratch.join("render.svg")).unwrap()
     );
 }
@@ -344,7 +342,7 @@ fn a_json_feature_collection_is_loaded_as_geometry() {
     let scratch = Scratch::new("geo-json-extension");
     let input = scratch.write("world.json", GEOJSON);
 
-    let plot = run(
+    let mark = run(
         &scratch,
         &[
             "polygon",
@@ -354,16 +352,16 @@ fn a_json_feature_collection_is_loaded_as_geometry() {
             "--color",
             "value",
             "-o",
-            "plot.svg",
+            "mark.svg",
         ],
     );
-    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
-    assert!(scratch.join("plot.svg").exists());
+    assert_eq!(code(&mark), 0, "stderr: {}", stderr(&mark));
+    assert!(scratch.join("mark.svg").exists());
 }
 
 /// A polar bar without `x` is a pie/donut; with `x` it is a rose chart.
 #[test]
-fn plot_and_render_polar_documents_roundtrip() {
+fn mark_and_render_polar_documents_roundtrip() {
     let scratch = Scratch::new("polar");
     let input = scratch.write("pie.csv", "g,v\na,10\nb,20\nc,30\n");
 
@@ -444,7 +442,7 @@ fn plot_and_render_polar_documents_roundtrip() {
 /// The default canvas and typography every entry point starts from: 800x600 at
 /// font scale 1.5. A pipe keeps the stable `chart.svg` default.
 #[test]
-fn plot_uses_the_shared_terminal_presentation_by_default() {
+fn mark_uses_the_shared_terminal_presentation_by_default() {
     let scratch = Scratch::new("presentation");
     let input = sales(&scratch);
 
@@ -617,8 +615,47 @@ fn theme_is_a_presentation_flag_on_both_commands() {
     );
 }
 
+/// Document config overrides must survive the automatic destination theme:
+/// `--background`, `--palette`, `--legend none` and related options must not be
+/// reset by the fallback preset.
 #[test]
-fn plot_refuses_to_overwrite_without_force() {
+fn document_config_survives_the_automatic_theme() {
+    let scratch = Scratch::new("config-theme");
+    let input = scratch.write("pie.csv", "g,v\na,10\nb,20\nc,30\n");
+
+    let output = run(
+        &scratch,
+        &[
+            "bar",
+            input.to_str().unwrap(),
+            "--y",
+            "v",
+            "--color",
+            "g",
+            "--coord",
+            "polar",
+            "--background",
+            "black",
+            "--legend",
+            "none",
+            "-o",
+            "pie.svg",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let svg = std::fs::read_to_string(scratch.join("pie.svg")).expect("svg written");
+    assert!(
+        svg.to_ascii_lowercase().contains("fill=\"#000000\""),
+        "the configured background must override the automatic preset"
+    );
+    assert!(
+        !svg.contains("charton-legend"),
+        "`--legend none` must hide the legend"
+    );
+}
+
+#[test]
+fn mark_refuses_to_overwrite_without_force() {
     let scratch = Scratch::new("force");
     let input = sales(&scratch);
     scratch.write("chart.svg", "existing");
@@ -649,7 +686,7 @@ fn plot_refuses_to_overwrite_without_force() {
 }
 
 #[test]
-fn plot_reads_stdin_and_emits_the_chart_with_raw() {
+fn mark_reads_stdin_and_emits_the_chart_with_raw() {
     let scratch = Scratch::new("stdin");
     let output = run_with_stdin(
         &scratch,
@@ -688,7 +725,7 @@ fn raw_png_emits_png_bytes() {
 }
 
 #[test]
-fn plot_draws_the_chart_in_the_terminal() {
+fn mark_draws_the_chart_in_the_terminal() {
     let scratch = Scratch::new("inline");
     let input = sales(&scratch);
 
@@ -724,9 +761,47 @@ fn plot_draws_the_chart_in_the_terminal() {
     );
 }
 
-/// A terminal cell cannot rotate a glyph, so the text renderer's one deliberate
-/// divergence from the image backends is a horizontal y-axis title above the
-/// plot. Every image renderer keeps the rotated title.
+/// A dense cluster of points or a steep line must stay braille, never collapse
+/// into solid `█` cells: the block glyph belongs to filled rectangles and paths.
+#[test]
+fn text_render_never_turns_a_dense_mark_into_a_block() {
+    let scratch = Scratch::new("inline-dense");
+    let mut rows = String::from("x,y\n");
+    for i in 0..80 {
+        let x = i as f64 / 10.0;
+        rows.push_str(&format!("{x:.1},{:.4}\n", (x * 2.0).sin()));
+    }
+    let input = scratch.write("dense.csv", &rows);
+
+    for mark in ["line", "point"] {
+        let output = run(
+            &scratch,
+            &[
+                mark,
+                input.to_str().unwrap(),
+                "-x",
+                "x",
+                "-y",
+                "y",
+                "--inline",
+                "text",
+            ],
+        );
+        assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+        let art = stdout(&output);
+        assert!(
+            !art.contains('█'),
+            "{mark}: a dense mark must not become solid block glyphs"
+        );
+        assert!(
+            art.chars().any(|ch| ('\u{2800}'..='\u{28ff}').contains(&ch)),
+            "{mark}: the marks are still drawn with braille dots"
+        );
+    }
+}
+
+/// The text renderer draws the y-axis title horizontally above the chart because
+/// a terminal cell cannot rotate text. Image renderers keep the rotated title.
 #[test]
 fn the_text_renderer_writes_the_y_title_horizontally() {
     let scratch = Scratch::new("inline-y-title");
@@ -752,6 +827,29 @@ fn the_text_renderer_writes_the_y_title_horizontally() {
         stdout(&output).contains("value"),
         "the y title must be one horizontal run"
     );
+}
+
+/// A bare `--inline` before the input still means "draw inline": only a known
+/// renderer name after a space is consumed as its value.
+#[test]
+fn a_bare_inline_flag_may_precede_the_input() {
+    let scratch = Scratch::new("inline-before-input");
+    let input = sales(&scratch);
+
+    let output = run(
+        &scratch,
+        &[
+            "line",
+            "--inline",
+            input.to_str().unwrap(),
+            "--x",
+            "month",
+            "--y",
+            "revenue",
+        ],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    assert!(stdout(&output).contains('\u{2502}'), "a terminal chart is drawn");
 }
 
 #[test]
@@ -956,7 +1054,7 @@ fn a_missing_input_file_is_a_data_error() {
 
 /// One command per mark, with the channels the README says the mark needs.
 ///
-/// The list is the contract behind the "Marks" table: a mark whose required
+/// The list covers the "Marks" table: a mark whose required
 /// channels change, or one that stops drawing, fails here instead of in a
 /// user's terminal. `quantile_box` is absent on purpose — the dialect has it and
 /// this build refuses it, and a separate test covers that.
@@ -977,7 +1075,7 @@ fn every_mark_draws_with_the_channels_the_readme_lists() {
         (
             "bar",
             &groups,
-            &["-x", "g", "-y", "v", "-c", "g", "--stack", "stacked"],
+            &["-x", "g", "-y", "v", "-c", "g", "--stack", "zero"],
         ),
         ("bar", &groups, &["-x", "g", "-y", "lo", "--y2", "hi"]),
         ("rect", &heat, &["-x", "x", "-y", "y", "-c", "z"]),
@@ -1032,35 +1130,6 @@ fn every_mark_draws_with_the_channels_the_readme_lists() {
     }
 }
 
-/// The document spells a two-word mark with an underscore; a shell habit
-/// writes a hyphen. Both are the same command.
-#[test]
-fn a_two_word_mark_accepts_its_hyphenated_spelling() {
-    let scratch = Scratch::new("mark-alias");
-    let heat = scratch.write("heat.csv", HEAT);
-
-    let mut documents = Vec::new();
-    for mark in ["density_2d", "density-2d"] {
-        let output = run(
-            &scratch,
-            &[
-                mark,
-                heat.to_str().unwrap(),
-                "-x",
-                "x",
-                "-y",
-                "y",
-                "--force",
-                "--emit-spec",
-                "-",
-            ],
-        );
-        assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
-        documents.push(stdout(&output));
-    }
-    assert_eq!(documents[0], documents[1]);
-}
-
 /// A missing channel is named, with what the mark needs — not "internal error".
 #[test]
 fn a_missing_channel_says_which_one() {
@@ -1104,8 +1173,8 @@ fn a_geojson_input_outside_geo_coordinates_is_refused_with_a_hint() {
     );
 }
 
-/// `render` and `validate` take a document on stdin, the way `plot` takes a
-/// table — so `-` means stdin in all three commands.
+/// `render` and `validate` take a document on stdin, just as mark commands take
+/// a table — so `-` means stdin in all three commands.
 #[test]
 fn render_and_validate_read_a_document_from_stdin() {
     let scratch = Scratch::new("stdin-spec");
@@ -1152,12 +1221,8 @@ fn render_and_validate_read_a_document_from_stdin() {
 // The vocabulary: one name, one meaning, one surface
 // ---------------------------------------------------------------------------
 
-/// Every flag the vocabulary table says `plot` lowers into the document must,
-/// when given its sample value, put that value where the table says.
-///
-/// The table lives in `charton_cli::vocabulary`. This is the half of the
-/// contract a shell can prove on its own: the flag is not decorative, and the
-/// document field it claims is the one it writes.
+/// Every flag in the vocabulary table must, when given its sample value, write
+/// that value at the document pointer the table names.
 #[test]
 fn every_flag_fills_the_document_field_the_table_names() {
     let scratch = Scratch::new("coverage");
@@ -1365,15 +1430,13 @@ fn normalize_is_a_bar_and_hist_knob() {
     assert_eq!(code(&line), 2, "a line has no counts to normalise");
 }
 
-/// The two spellings of a stacking mode are one request, so the document says
-/// the same thing either way — and it says it with the document's own word.
+/// Each stacking mode is written to `encoding.y.stack` unchanged.
 #[test]
-fn stacked_and_zero_are_the_same_document() {
-    let scratch = Scratch::new("stack-spelling");
+fn stacking_modes_reach_the_document() {
+    let scratch = Scratch::new("stack-modes");
     let input = scratch.write("groups.csv", GROUPS);
 
-    let mut documents = Vec::new();
-    for mode in ["stacked", "zero"] {
+    for mode in ["none", "zero", "normalize", "center"] {
         let output = run(
             &scratch,
             &[
@@ -1393,10 +1456,8 @@ fn stacked_and_zero_are_the_same_document() {
         );
         let document: serde_json::Value =
             serde_json::from_str(&stdout(&output)).expect("a document");
-        assert_eq!(document["encoding"]["y"]["stack"], "zero", "--stack {mode}");
-        documents.push(document);
+        assert_eq!(document["encoding"]["y"]["stack"], mode, "--stack {mode}");
     }
-    assert_eq!(documents[0], documents[1], "one request, one document");
 }
 
 /// `--aggregate` takes the document's words, and overrides the sum that `bar`
@@ -1408,7 +1469,6 @@ fn aggregate_overrides_the_default_bar_sum() {
 
     for (written, expected) in [
         ("mean", "mean"),
-        ("avg", "mean"),
         ("average", "mean"),
         ("median", "median"),
         ("count", "count"),
@@ -1437,10 +1497,8 @@ fn aggregate_overrides_the_default_bar_sum() {
     }
 }
 
-/// `--bins` is one name for the count every binning mark understands: the
-/// bin count for `hist`/`rect`, the grid size for `density_2d`, the iso-levels
-/// for `contour`. The document writes each to its own field, so the alias and
-/// the explicit spellings cannot disagree about what it means.
+/// Each mark writes its own count field: `grid-size` for `density_2d` and
+/// `levels` for `contour`.
 #[test]
 fn each_mark_names_its_own_count() {
     let scratch = Scratch::new("counts");
@@ -1500,7 +1558,7 @@ fn bins_round_trips_through_the_document() {
     let scratch = Scratch::new("bins");
     let input = scratch.write("groups.csv", GROUPS);
 
-    let plot = run(
+    let mark = run(
         &scratch,
         &[
             "hist",
@@ -1515,7 +1573,7 @@ fn bins_round_trips_through_the_document() {
             "hist.svg",
         ],
     );
-    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+    assert_eq!(code(&mark), 0, "stderr: {}", stderr(&mark));
     let document: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(scratch.join("hist.json")).unwrap())
             .expect("valid JSON");
@@ -1526,7 +1584,7 @@ fn bins_round_trips_through_the_document() {
     assert_eq!(
         std::fs::read(scratch.join("hist.svg")).unwrap(),
         std::fs::read(scratch.join("render.svg")).unwrap(),
-        "render(emit-spec(plot)) must equal plot"
+        "render(emit-spec(mark)) must equal mark"
     );
 }
 
@@ -1623,38 +1681,6 @@ fn facet_strategy_round_trips_through_the_document() {
     assert_ne!(code(&output), 0, "a strategy without a facet is a mistake");
 }
 
-/// `--bins` keeps its name on `hist`/`rect` and is the shorter spelling of the
-/// canonical flag on the two marks that have their own word for it.
-#[test]
-fn bins_is_the_alias_for_grid_size_and_levels() {
-    let scratch = Scratch::new("bins-alias");
-    let input = scratch.write("heat.csv", HEAT);
-
-    for (mark, field, extra) in [
-        ("density_2d", "gridSize", Vec::<&str>::new()),
-        ("contour", "levels", vec!["--z", "z"]),
-    ] {
-        let mut argv = vec![
-            mark,
-            input.to_str().unwrap(),
-            "-x",
-            "x",
-            "-y",
-            "y",
-            "--bins",
-            "7",
-            "--force",
-            "--emit-spec",
-            "-",
-        ];
-        argv.extend(extra);
-        let output = run(&scratch, &argv);
-        assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
-        let document: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("JSON");
-        assert_eq!(document["charton"]["params"][field], 7);
-    }
-}
-
 /// The 2-D density is a heatmap of cells, so it shares `rect`'s seam control.
 #[test]
 fn density_2d_reads_cell_padding() {
@@ -1679,12 +1705,102 @@ fn density_2d_reads_cell_padding() {
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
 }
 
+/// The parameter flags added for the remaining main-crate knobs reach their
+/// document fields and draw: tick width/length, palette, density trim, and the
+/// violin side/scale/overlap/split controls.
+#[test]
+fn the_remaining_mark_parameters_round_trip() {
+    let scratch = Scratch::new("params");
+    let points = scratch.write("points.csv", POINTS);
+    let dist = scratch.write("dist.csv", DISTRIBUTION);
+
+    let tick = run(
+        &scratch,
+        &[
+            "tick",
+            points.to_str().unwrap(),
+            "-x",
+            "x",
+            "-y",
+            "y",
+            "--mark-width",
+            "0.5",
+            "--band-size",
+            "8",
+            "--emit-spec",
+            "-",
+            "--force",
+            "-o",
+            "tick.svg",
+        ],
+    );
+    assert_eq!(code(&tick), 0, "stderr: {}", stderr(&tick));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&tick)).unwrap();
+    assert_eq!(document["charton"]["params"]["markWidth"], 0.5);
+    assert_eq!(document["charton"]["params"]["bandSize"], 8.0);
+
+    let density = run(
+        &scratch,
+        &[
+            "density",
+            dist.to_str().unwrap(),
+            "-x",
+            "score",
+            "--trim",
+            "--palette",
+            "set2",
+            "--emit-spec",
+            "-",
+            "--force",
+            "-o",
+            "density.svg",
+        ],
+    );
+    assert_eq!(code(&density), 0, "stderr: {}", stderr(&density));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&density)).unwrap();
+    assert_eq!(document["charton"]["params"]["trim"], true);
+    assert_eq!(document["config"]["palette"], "set2");
+
+    let violin = run(
+        &scratch,
+        &[
+            "violin",
+            dist.to_str().unwrap(),
+            "-x",
+            "category",
+            "-y",
+            "score",
+            "--side",
+            "right",
+            "--violin-scale",
+            "per-group",
+            "--overlap",
+            "1.2",
+            "--span",
+            "0.8",
+            "--split",
+            "--emit-spec",
+            "-",
+            "--force",
+            "-o",
+            "violin.svg",
+        ],
+    );
+    assert_eq!(code(&violin), 0, "stderr: {}", stderr(&violin));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&violin)).unwrap();
+    assert_eq!(document["charton"]["params"]["side"], "right");
+    assert_eq!(document["charton"]["params"]["scale"], "per-group");
+    assert_eq!(document["charton"]["params"]["overlap"], 1.2);
+    assert_eq!(document["charton"]["params"]["span"], 0.8);
+    assert_eq!(document["charton"]["params"]["split"], true);
+}
+
 #[test]
 fn facet_wrap_round_trips_through_the_document() {
     let scratch = Scratch::new("facet");
     let input = scratch.write("groups.csv", GROUPS);
 
-    let plot = run(
+    let mark = run(
         &scratch,
         &[
             "point",
@@ -1703,7 +1819,7 @@ fn facet_wrap_round_trips_through_the_document() {
             "facet.svg",
         ],
     );
-    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+    assert_eq!(code(&mark), 0, "stderr: {}", stderr(&mark));
     let document: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(scratch.join("facet.json")).unwrap())
             .expect("valid JSON");
@@ -1715,7 +1831,7 @@ fn facet_wrap_round_trips_through_the_document() {
     assert_eq!(
         std::fs::read(scratch.join("facet.svg")).unwrap(),
         std::fs::read(scratch.join("render.svg")).unwrap(),
-        "render(emit-spec(plot)) must equal plot"
+        "render(emit-spec(mark)) must equal mark"
     );
 }
 
@@ -1746,7 +1862,7 @@ fn facet_columns_without_a_facet_is_a_usage_error() {
 
 /// A flag this command does not declare is refused by name, with the exit code
 /// a script branches on. There is one front end, so there is no other spelling
-/// to point at: clap's message, and `charton plot --help`, are the answer.
+/// to point at: clap's message and `charton <mark> --help` are the answer.
 #[test]
 fn an_undeclared_flag_is_refused_without_a_hint() {
     let scratch = Scratch::new("undeclared");
@@ -1830,7 +1946,7 @@ fn an_unknown_mode_lists_the_vocabulary() {
 }
 
 // ---------------------------------------------------------------------------
-// The invariant: a spec is the chart, not a description of one
+// Emitted documents must render to the same image
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -1838,7 +1954,7 @@ fn an_emitted_spec_renders_to_the_same_image() {
     let scratch = Scratch::new("roundtrip");
     let input = sales(&scratch);
 
-    let plot = run(
+    let mark = run(
         &scratch,
         &[
             "bar",
@@ -1855,7 +1971,7 @@ fn an_emitted_spec_renders_to_the_same_image() {
             "a.svg",
         ],
     );
-    assert_eq!(code(&plot), 0, "stderr: {}", stderr(&plot));
+    assert_eq!(code(&mark), 0, "stderr: {}", stderr(&mark));
 
     let render = run(&scratch, &["render", "chart.json", "-o", "b.svg"]);
     assert_eq!(code(&render), 0, "stderr: {}", stderr(&render));
@@ -1864,7 +1980,7 @@ fn an_emitted_spec_renders_to_the_same_image() {
     let rendered = std::fs::read(scratch.join("b.svg")).expect("b.svg");
     assert_eq!(
         plotted, rendered,
-        "render(emit-spec(plot)) must equal plot — there is a second build path somewhere"
+        "render(emit-spec(mark)) must equal mark — there is a second build path somewhere"
     );
 }
 
@@ -2030,7 +2146,7 @@ fn help_and_version_are_available() {
 }
 
 // ---------------------------------------------------------------------------
-// Level 2-4: compose and transform
+// Compose marks, transforms and recipes
 // ---------------------------------------------------------------------------
 
 /// `--layer` stacks a second mark on the same axes. The document it emits is
@@ -2159,8 +2275,8 @@ fn a_nested_layer_record_keeps_its_transform_when_unquoted() {
             "-y",
             "score",
             "--layer",
-            "{charton:{mark:polygon},x:qx,y:qy,path_group:qpg,category-field:category,\
-             transforms:[{op:quantile-box,value:score,category:category,as:[qx,qy,qpg]}]}",
+            "{charton:{mark:polygon},x:qx,y:qy,path-group:qpg,category-field:category,\
+             transform:[{op:quantile-box,value:score,category:category,as:[qx,qy,qpg]}]}",
             "-o",
             "violin-box.svg",
         ],
@@ -2412,8 +2528,8 @@ fn a_transform_record_accepts_unquoted_keys_and_values() {
     assert_eq!(document["transform"][0]["field"], "score");
 }
 
-/// A violin with an inner box was the plugin's Level 4 example: the box is a
-/// transform on its own layer, not a mark.
+/// A violin with an inner box can be built as a layer: the outline is a
+/// `violin` mark and the box is a `quantile-box` transform on a polygon layer.
 #[test]
 fn a_violin_with_an_inner_box_is_a_recipe_not_a_command() {
     let scratch = Scratch::new("violin-box");
@@ -2429,7 +2545,7 @@ fn a_violin_with_an_inner_box_is_a_recipe_not_a_command() {
             "-y",
             "score",
             "--layer",
-            r#"{"charton":{"mark":"polygon"},"x":"qx","y":"qy","path_group":"qpg","category-field":"category","transforms":[{"op":"quantile-box","value":"score","category":"category","as":["qx","qy","qpg"]}]}"#,
+            r#"{"charton":{"mark":"polygon"},"x":"qx","y":"qy","path-group":"qpg","category-field":"category","transform":[{"op":"quantile-box","value":"score","category":"category","as":["qx","qy","qpg"]}]}"#,
             "-o",
             "violin-box.svg",
         ],

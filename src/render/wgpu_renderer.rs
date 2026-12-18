@@ -4,158 +4,114 @@ use crate::core::composite::LayeredChart;
 use crate::core::conversion::IntoLayered;
 use crate::core::layer::{RenderBackend, TextConfig};
 use crate::error::ChartonError;
-use crate::render::backend::raster::RasterBackend;
-use crate::render::backend::wgpu::WgpuBackend;
-use std::sync::mpsc;
+use crate::render::backend::raster::{RasterBackend, RasterPlan};
+use crate::render::backend::wgpu::{GpuShared, WgpuBackend};
+use std::cell::RefCell;
+use std::sync::{Arc, OnceLock, mpsc};
 
-/// Draws a chart into pixels with the GPU and returns them as bytes.
+/// The process-wide GPU device and shared pipeline set used by the paths where
+/// Charton owns the device (`WgpuRenderer` and `Chart::save`).
 ///
-/// This renderer sets up its own GPU device, so it is simple to call for a
-/// one-off image or an export. Each call reads the whole image back from the
-/// GPU and waits for it to finish, so it is not meant for an interactive loop
-/// that redraws every frame.
-///
-/// For a GUI or game, pass your own GPU texture to
-/// `chart.render_to_surface(...)` instead, so the image stays on the GPU.
-///
-/// # Example
-/// ```ignore
-/// let mut renderer = WgpuRenderer::new();
-/// let pixels = renderer.render(&chart, 512, 512, 1.0)?;
-/// std::fs::write("output.rgba", pixels);
-/// ```
-pub struct WgpuRenderer {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+/// Creating a wgpu device is far more expensive than drawing a frame, and
+/// pipelines are immutable once built, so both are created once and reused.
+pub(crate) struct GpuContext {
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
+    pub(crate) shared: Arc<GpuShared>,
 }
 
-impl WgpuRenderer {
-    /// Creates a renderer with its own GPU device.
-    pub fn new() -> Self {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
-            flags: wgpu::InstanceFlags::default(),
-            backend_options: wgpu::BackendOptions::default(),
-            memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
-            display: None,
-        });
+static GPU_CONTEXT: OnceLock<Result<GpuContext, String>> = OnceLock::new();
 
-        // Pick a GPU adapter.
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: None,
-            force_fallback_adapter: false,
-        }))
-        .expect("charton: no suitable GPU adapter found");
+/// Returns the shared device, initialising it on first use.
+pub(crate) fn global_context() -> Result<&'static GpuContext, ChartonError> {
+    GPU_CONTEXT
+        .get_or_init(|| {
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+                backends: wgpu::Backends::all(),
+                flags: wgpu::InstanceFlags::default(),
+                backend_options: wgpu::BackendOptions::default(),
+                memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+                display: None,
+            });
 
-        // Open the GPU device and command queue.
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("charton WgpuRenderer"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::default(),
-            ..Default::default()
-        }))
-        .expect("charton: failed to create wgpu device");
+            let adapter = pollster::block_on(instance.request_adapter(
+                &wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::HighPerformance,
+                    compatible_surface: None,
+                    force_fallback_adapter: false,
+                    apply_limit_buckets: false,
+                },
+            ))
+            .map_err(|_| "charton: no suitable GPU adapter found".to_string())?;
 
-        Self { device, queue }
-    }
+            let (device, queue) = pollster::block_on(adapter.request_device(
+                &wgpu::DeviceDescriptor {
+                    label: Some("charton WgpuRenderer"),
+                    required_features: wgpu::Features::empty(),
+                    required_limits: wgpu::Limits::default(),
+                    ..Default::default()
+                },
+            ))
+            .map_err(|e| format!("charton: failed to create wgpu device: {e}"))?;
 
-    /// Renders the chart and returns the raw RGBA pixel data.
-    ///
-    /// `scale_factor` is used for DPI scaling; typically pass `1.0` for standard resolution.
-    pub fn render<C>(
-        &mut self,
-        chart: &C,
-        width: u32,
-        height: u32,
-        scale_factor: f32,
-    ) -> Result<Vec<u8>, ChartonError>
-    where
-        C: IntoLayered + Clone,
-    {
-        let layered: LayeredChart = chart.clone().into();
+            let shared = Arc::new(GpuShared::new(&device));
+            Ok(GpuContext {
+                device,
+                queue,
+                shared,
+            })
+        })
+        .as_ref()
+        .map_err(|e| ChartonError::Render(e.clone()))
+}
 
-        // 1. Create an offscreen render target texture
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("charton render target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            // Requires RENDER_ATTACHMENT for drawing and COPY_SRC to read back to CPU
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+/// A reusable GPU-to-CPU staging buffer for reading a rendered texture back.
+pub(crate) struct Readback {
+    buffer: Option<wgpu::Buffer>,
+    capacity: u64,
+}
 
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-
-        // 2. Render geometry on the GPU and collect the deferred text ledger
-        let text_ledger =
-            pollster::block_on(self.render_geometry(&layered, &view, width, height, scale_factor))?;
-
-        // 3. Read back the pixel data from GPU to CPU memory
-        let mut pixels = self.readback_pixels(&texture, width, height)?;
-
-        // 4. Composite text using CPU rasterizer if any text exists in the ledger
-        if !text_ledger.is_empty() {
-            self.composite_text(&mut pixels, width, height, scale_factor, text_ledger)?;
+impl Readback {
+    pub(crate) fn new() -> Self {
+        Self {
+            buffer: None,
+            capacity: 0,
         }
-
-        Ok(pixels)
     }
 
-    // ── Internal Methods ──────────────────────────────────────
-
-    /// Internally bridges to `render_to_surface`, generating the GPU primitives.
-    async fn render_geometry(
+    /// Copies `texture` into the staging buffer, waits for completion and
+    /// returns tightly packed premultiplied RGBA rows.
+    pub(crate) fn read(
         &mut self,
-        chart: &LayeredChart,
-        view: &wgpu::TextureView,
-        width: u32,
-        height: u32,
-        scale_factor: f32,
-    ) -> Result<Vec<TextConfig>, ChartonError> {
-        let mut backend = WgpuBackend::new(
-            self.device.clone(),
-            self.queue.clone(),
-            width,
-            height,
-            scale_factor,
-        )
-        .await;
-
-        // Leverages the shared rendering path to output to our internal texture view
-        chart.render_to_surface(&mut backend, view).await
-    }
-
-    /// Handles the async buffer mapping required to pull texture data off the GPU.
-    fn readback_pixels(
-        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
         texture: &wgpu::Texture,
         width: u32,
         height: u32,
     ) -> Result<Vec<u8>, ChartonError> {
-        let bytes_per_pixel = 4usize;
-        let unpadded_bytes = (width as usize) * bytes_per_pixel;
+        let unpadded_bytes = (width as usize) * 4;
         // WGPU requires buffer rows to be aligned to 256 bytes (COPY_BYTES_PER_ROW_ALIGNMENT)
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
         let padded_bytes = unpadded_bytes.div_ceil(align) * align;
         let buffer_size = (padded_bytes * height as usize) as u64;
 
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("charton readback"),
-            size: buffer_size,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        if self.capacity < buffer_size {
+            self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("charton readback"),
+                size: buffer_size,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.capacity = buffer_size;
+        }
+        let buffer = self
+            .buffer
+            .as_ref()
+            .expect("readback buffer allocated above");
 
-        // Copy the texture into the readable buffer
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("charton readback encoder"),
+        });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture,
@@ -164,7 +120,7 @@ impl WgpuRenderer {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
+                buffer,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded_bytes as u32),
@@ -177,63 +133,250 @@ impl WgpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit(std::iter::once(encoder.finish()));
+        queue.submit(std::iter::once(encoder.finish()));
 
-        // Map the buffer asynchronously and wait for completion
-        let slice = buffer.slice(..);
+        let slice = buffer.slice(0..buffer_size);
         let (tx, rx) = mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-
-        let _ = self.device.poll(wgpu::PollType::Wait {
+        let _ = device.poll(wgpu::PollType::Wait {
             submission_index: None,
             timeout: None,
         });
-
         rx.recv()
             .map_err(|_| ChartonError::Render("readback channel closed".to_string()))?
             .map_err(|e| ChartonError::Render(format!("buffer map failed: {e:?}")))?;
 
-        // Strip the WGPU alignment padding to return clean contiguous RGBA data
-        let data = slice.get_mapped_range();
+        // Strip the WGPU alignment padding to return clean contiguous RGBA data.
+        let data = slice
+            .get_mapped_range()
+            .map_err(|e| ChartonError::Render(format!("buffer map range failed: {e:?}")))?;
         let mut pixels = Vec::with_capacity(unpadded_bytes * height as usize);
-
         for row in 0..height as usize {
             let start = row * padded_bytes;
             pixels.extend_from_slice(&data[start..start + unpadded_bytes]);
         }
-
         drop(data);
         buffer.unmap();
         Ok(pixels)
     }
+}
 
-    /// Composites deferred text rendering operations onto the pixel buffer using CPU rasterization.
-    fn composite_text(
-        &self,
-        rgba: &mut [u8],
-        width: u32,
-        height: u32,
-        scale_factor: f32,
-        ledger: Vec<TextConfig>,
-    ) -> Result<(), ChartonError> {
-        // Wrap the raw pixel buffer in a tiny_skia Pixmap for CPU drawing
-        let mut pixmap = tiny_skia::Pixmap::from_vec(
-            rgba.to_vec(),
-            tiny_skia::IntSize::from_wh(width, height)
-                .ok_or_else(|| ChartonError::Render("invalid pixmap size".to_string()))?,
-        )
-        .ok_or_else(|| ChartonError::Render("failed to create pixmap".to_string()))?;
+/// Draws the deferred text ledger over premultiplied RGBA pixels in place.
+///
+/// tiny-skia pixmaps use the same premultiplied layout the GPU blend produces,
+/// so the pixel buffer is moved into the pixmap and moved back instead of being
+/// copied or converted.
+pub(crate) fn composite_text(
+    rgba: &mut Vec<u8>,
+    width: u32,
+    height: u32,
+    scale_factor: f32,
+    ledger: Vec<TextConfig>,
+) -> Result<(), ChartonError> {
+    if ledger.is_empty() {
+        return Ok(());
+    }
+    let buffer = std::mem::take(rgba);
+    let mut pixmap = tiny_skia::Pixmap::from_vec(
+        buffer,
+        tiny_skia::IntSize::from_wh(width, height)
+            .ok_or_else(|| ChartonError::Render("invalid pixmap size".to_string()))?,
+    )
+    .ok_or_else(|| ChartonError::Render("failed to create pixmap".to_string()))?;
 
+    {
         let mut backend = RasterBackend::new(&mut pixmap, scale_factor);
         for config in ledger {
             backend.draw_text(config)?;
         }
+    }
 
-        // Write the composited result back to the original slice
-        rgba.copy_from_slice(pixmap.data());
-        Ok(())
+    *rgba = pixmap.take();
+    Ok(())
+}
+
+/// A reusable offscreen render target.
+struct Target {
+    width: u32,
+    height: u32,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+/// One long-lived GPU drawing context: shared device/pipelines plus the frame
+/// recorder, target texture and readback buffer for one viewport.
+///
+/// Both the standalone renderer and the PNG export path use this, so they
+/// share the same caching and text-compositing behaviour.
+pub(crate) struct GpuFrame {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    shared: Arc<GpuShared>,
+    backend: Option<WgpuBackend>,
+    viewport: Option<(u32, u32, u32)>,
+    target: Option<Target>,
+    readback: Readback,
+}
+
+impl GpuFrame {
+    pub(crate) fn new() -> Result<Self, ChartonError> {
+        let context = global_context()?;
+        Ok(Self {
+            device: context.device.clone(),
+            queue: context.queue.clone(),
+            shared: context.shared.clone(),
+            backend: None,
+            viewport: None,
+            target: None,
+            readback: Readback::new(),
+        })
+    }
+
+    fn ensure_target(&mut self, width: u32, height: u32) {
+        let matches = self
+            .target
+            .as_ref()
+            .is_some_and(|t| t.width == width && t.height == height);
+        if matches {
+            return;
+        }
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("charton render target"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.target = Some(Target {
+            width,
+            height,
+            texture,
+            view,
+        });
+    }
+
+    /// Renders `chart` at `width × height` logical units and returns the
+    /// tightly packed premultiplied RGBA pixels after text compositing.
+    pub(crate) fn render_chart(
+        &mut self,
+        chart: &mut LayeredChart,
+        width: u32,
+        height: u32,
+        scale_factor: f32,
+    ) -> Result<Vec<u8>, ChartonError> {
+        let plan = RasterPlan::new(width, height, scale_factor);
+        self.ensure_target(plan.width, plan.height);
+
+        // 1. Keep the frame recorder while the logical viewport stays the same
+        //    so its vertex and instance buffers are reused too.
+        let viewport = (width, height, scale_factor.to_bits());
+        if self.backend.is_none() || self.viewport != Some(viewport) {
+            self.backend = Some(WgpuBackend::from_shared(
+                self.device.clone(),
+                self.queue.clone(),
+                self.shared.clone(),
+                width,
+                height,
+                scale_factor,
+            ));
+            self.viewport = Some(viewport);
+        }
+        let backend = self.backend.as_mut().expect("backend created above");
+        let text_ledger = {
+            let view = &self.target.as_ref().expect("target created above").view;
+            chart.render_gpu_frame(backend, view)?
+        };
+
+        // 2. Read the rendered pixels back from the GPU.
+        let texture = &self.target.as_ref().expect("target created above").texture;
+        let mut pixels = self
+            .readback
+            .read(&self.device, &self.queue, texture, plan.width, plan.height)?;
+
+        // 3. Composite deferred text in place when the ledger is non-empty.
+        composite_text(&mut pixels, plan.width, plan.height, scale_factor, text_ledger)?;
+
+        Ok(pixels)
+    }
+}
+
+thread_local! {
+    /// Per-thread export frame, so repeated `save` calls reuse their GPU
+    /// resources without contending with other threads.
+    static SAVE_FRAME: RefCell<Option<GpuFrame>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with this thread's reusable PNG-export frame.
+pub(crate) fn with_save_frame<R>(
+    f: impl FnOnce(&mut GpuFrame) -> Result<R, ChartonError>,
+) -> Result<R, ChartonError> {
+    SAVE_FRAME.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(GpuFrame::new()?);
+        }
+        f(slot.as_mut().expect("save frame initialised above"))
+    })
+}
+
+/// Draws a chart into pixels with the GPU and returns them as premultiplied
+/// RGBA bytes.
+///
+/// The renderer reuses one device, one pipeline set, one frame recorder, one
+/// target texture and one readback buffer across calls, so repeated frames do
+/// not rebuild GPU state. Text is composited on the CPU after the readback
+/// because the GPU shader draws shapes only.
+///
+/// For a GUI or game, pass your own GPU texture to
+/// `chart.render_to_surface(...)` instead, so the image stays on the GPU.
+///
+/// # Example
+/// ```ignore
+/// let mut renderer = WgpuRenderer::new();
+/// let pixels = renderer.render(&chart, 512, 512, 1.0)?;
+/// std::fs::write("output.rgba", pixels);
+/// ```
+pub struct WgpuRenderer {
+    frame: GpuFrame,
+}
+
+impl WgpuRenderer {
+    /// Creates a renderer sharing the process-wide GPU device.
+    pub fn new() -> Self {
+        Self {
+            frame: GpuFrame::new().expect("charton: failed to create wgpu device"),
+        }
+    }
+
+    /// Renders the chart and returns raw premultiplied RGBA pixel data.
+    ///
+    /// `scale_factor` is used for DPI scaling; the returned image is
+    /// `round(width * scale_factor) × round(height * scale_factor)` pixels,
+    /// the same dimensions `to_png` and `save` produce for the same chart.
+    pub fn render<C>(
+        &mut self,
+        chart: &C,
+        width: u32,
+        height: u32,
+        scale_factor: f32,
+    ) -> Result<Vec<u8>, ChartonError>
+    where
+        C: IntoLayered + Clone,
+    {
+        let mut layered: LayeredChart = chart.clone().into();
+        self.frame
+            .render_chart(&mut layered, width, height, scale_factor)
     }
 }
 

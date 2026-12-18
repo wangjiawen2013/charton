@@ -84,6 +84,7 @@ mod gpu {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -161,7 +162,7 @@ mod gpu {
         });
         rx.recv().expect("map callback").expect("map the texture");
 
-        let data = slice.get_mapped_range();
+        let data = slice.get_mapped_range().expect("map range");
         let mut pixels = Vec::with_capacity(row_bytes * height as usize);
         for row in 0..height as usize {
             let start = row * padded;

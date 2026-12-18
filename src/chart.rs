@@ -722,37 +722,30 @@ impl<T: Mark> Chart<T> {
             let is_symmetric_stack =
                 mt == "area" && matches!(y_enc.stack, StackMode::Mirror | StackMode::Center);
 
-            // Calculate directional expansion based on data bounds.
-            if let Ok(y_col) = self.data.column(&y_enc.field) {
-                let (y_min, y_max) = y_col.min_max();
-
-                if y_enc.expansion.is_none() {
-                    y_enc.expansion = Some(if is_pie_mode {
-                        // Force zero expansion for Pie charts to prevent "cracks" in the circle.
-                        Expansion {
-                            mult: (0.0, 0.0),
-                            add: (0.0, 0.0),
-                        }
-                    } else if is_symmetric_stack {
-                        // Symmetric buffer on both ends for mirrored bands.
-                        Expansion::default()
-                    } else if y_min >= 0.0 {
-                        // Buffer at the top for positive distributions (5% mult).
-                        Expansion {
-                            mult: (0.0, 0.05),
-                            add: (0.0, 0.0),
-                        }
-                    } else if y_max <= 0.0 {
-                        // Buffer at the bottom for negative distributions (5% mult).
-                        Expansion {
-                            mult: (0.05, 0.0),
-                            add: (0.0, 0.0),
-                        }
-                    } else {
-                        // Default padding for data crossing zero (usually 5% on both ends).
-                        Expansion::default()
-                    });
-                }
+            // Directional expansion: the horizontal axis is the floor the
+            // magnitude marks grow from, so the domain stays flush there.
+            if y_enc.expansion.is_none() && self.data.column(&y_enc.field).is_ok() {
+                y_enc.expansion = Some(if is_pie_mode {
+                    // Force zero expansion for Pie charts to prevent "cracks" in the circle.
+                    Expansion {
+                        mult: (0.0, 0.0),
+                        add: (0.0, 0.0),
+                    }
+                } else if is_symmetric_stack {
+                    // Symmetric buffer on both ends for mirrored bands.
+                    Expansion::default()
+                } else {
+                    // Magnitude marks rest on the horizontal axis. Keep the
+                    // bottom of the domain flush with the smallest value (the
+                    // negative extreme for values below zero) so the deepest
+                    // bar/area touches the x-axis instead of floating above it,
+                    // and put the 5% headroom only above the largest value. This
+                    // one rule covers positive, negative and mixed-sign data.
+                    Expansion {
+                        mult: (0.0, 0.05),
+                        add: (0.0, 0.0),
+                    }
+                });
             }
         }
 

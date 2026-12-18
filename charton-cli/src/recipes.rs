@@ -1,15 +1,8 @@
-//! Named recipes: a chart people know by name, written as a document.
+//! Named chart recipes.
 //!
-//! A recipe is **data**, not a code path: a small document template plus the
-//! columns it needs. `charton recipe candlestick --date d --open o …` expands the
-//! template, and the result goes through the same validation, lowering and
-//! delivery every other command uses. Nothing here draws anything, so a new
-//! chart type is a row in [`RECIPES`] — not a release.
-//!
-//! This is the discovery half of the four-level ladder: the mark command asks you
-//! to know the pieces, the recipe asks only for the columns. `--emit-spec` prints
-//! what the recipe built, which is how a recipe becomes a document you can edit
-//! instead of a black box.
+//! A recipe is a JSON document template plus the input columns it needs.
+//! Expanding a recipe fills the placeholders and produces a normal chart
+//! document, validated and rendered by the shared path.
 
 use std::collections::BTreeMap;
 
@@ -280,18 +273,17 @@ pub fn find(name: &str) -> Option<&'static Recipe> {
 
 /// Expand a recipe into the document it describes.
 ///
-/// `columns` is keyed by *placeholder* (not by flag), so expansion is a lookup
-/// with no name translation of its own. `data` is the block the input produced (a
-/// path, or inline rows).
+/// `columns` is keyed by placeholder (not by flag). `data` is the document's
+/// data block.
 ///
 /// # Errors
 ///
-/// Returns the placeholder of a column the caller did not supply.
+/// Returns an error naming a missing column placeholder.
 pub fn expand(
     recipe: &Recipe,
     columns: &BTreeMap<&'static str, String>,
     data: serde_json::Value,
-) -> Result<serde_json::Value, &'static str> {
+) -> Result<serde_json::Value, String> {
     let mut document: serde_json::Value =
         serde_json::from_str(recipe.template).expect("a recipe template is valid JSON");
 
@@ -305,13 +297,12 @@ pub fn expand(
 fn fill(
     node: &mut serde_json::Value,
     columns: &BTreeMap<&'static str, String>,
-) -> Result<(), &'static str> {
+) -> Result<(), String> {
     match node {
         serde_json::Value::String(text) => {
             if let Some(placeholder) = text.strip_prefix("{{").and_then(|t| t.strip_suffix("}}")) {
                 let Some(value) = columns.get(placeholder) else {
-                    let leak: &'static str = Box::leak(placeholder.to_owned().into_boxed_str());
-                    return Err(leak);
+                    return Err(placeholder.to_owned());
                 };
                 *text = value.clone();
             }
@@ -374,6 +365,28 @@ mod tests {
                     "`{}` declares `{}` but never uses it",
                     recipe.name,
                     input.placeholder
+                );
+            }
+        }
+    }
+
+    /// Every recipe template expands to a document the schema accepts.
+    #[test]
+    fn every_recipe_expands_to_a_valid_document() {
+        for recipe in RECIPES {
+            let columns: BTreeMap<&'static str, String> = recipe
+                .inputs
+                .iter()
+                .map(|input| (input.placeholder, format!("col_{}", input.placeholder)))
+                .collect();
+            let document =
+                expand(recipe, &columns, serde_json::json!({ "url": "data.csv" })).expect(
+                    "a template only uses placeholders it declares",
+                );
+            if let Err(errors) = charton::spec::from_value(&document) {
+                panic!(
+                    "recipe `{}` expanded to an invalid document: {:?}",
+                    recipe.name, errors
                 );
             }
         }

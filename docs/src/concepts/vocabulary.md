@@ -1,108 +1,57 @@
 # One Vocabulary Across Surfaces
 
-Charton has four surfaces over one dialect: the Rust API, the JSON document, the
-`charton` command line, and the MCP server. The **document** is the authority. It
-is what `charton schema` publishes, what `render` consumes, and what the MCP
-server validates — so every name the other surfaces use comes from it.
+Charton has four surfaces over one chart document format: the Rust API, the JSON
+document, the `charton` command line and the MCP server. The document is the
+authority: `charton schema` prints its schema, `charton render` consumes it, and
+the other surfaces use the same names and values.
 
-The goal is not feature parity. The mark commands are *compiled* into documents,
-not a second engine. The goal is that a name means one thing everywhere: `--size`
-is the same channel, taking the same kind of value, in `charton point` and in
-`encoding.size`. A habit learned in one place then composes in the others, and an
-agent moving between MCP and a shell does not have to relearn the grammar.
+The command line compiles flags into a document; it does not implement a second
+renderer. A name means the same thing everywhere:
 
-## The rules
+- a channel flag names a column (`-x month` -> `encoding.x.field`);
+- a fixed style value belongs to the mark (`--mark-color red` -> `mark.color`);
+- a chart-wide setting belongs to `config` (`--background white`);
+- delivery flags (`-o`, `--inline`, `--raw`, `--width`, ...) describe output,
+  not the chart.
 
-### 1. A channel flag names a column
+## Rules
 
-`--x`, `--y`, `--y2`, `--color`, `--size`, `--shape`, `--text`, `--path-group`
-and `--z` take a *column name*, exactly as `encoding.<channel>.field` does in a
-document.
+1. **Channel flags take column names.** `--x`, `--y`, `--y2`, `--color`,
+   `--size`, `--shape`, `--text`, `--path-group` and `--z` take columns.
+2. **Fixed values use the mark or config namespace.** Colour, size, opacity and
+   stroke are mark properties; background, palette, legend and grid are config.
+3. **Five short flags.** `-x`, `-y`, `-c` (`--color`), `-o` (`--output`),
+   `-t` (`--title`). All other flags are long-only.
+4. **Values use the document spelling.** Mark names, channel names, scale names
+   and option values match the JSON schema. `charton density_2d` and
+   `"mark": "density_2d"` use the same name.
+5. **Values are parsed once.** Shared value types parse command-line and
+   document values with the same code, so both surfaces accept the same modes and
+   reject unknown ones.
 
-| Surface | The size channel |
-|---|---|
-| Document | `"encoding": {"size": {"field": "population"}}` |
-| CLI | `charton point cities.csv --size population` |
+## Flag kinds
 
-### 2. A fixed value is not spelled with a channel's name
-
-Bare names belong to the channels, so a constant lives one level up, at the
-mark. In a document that is literally the `mark` object:
-
-| Concept | Document | CLI |
+| Kind | Examples | Effect |
 |---|---|---|
-| Colour | `"mark": {"color": "red"}` | `--mark-color red` |
-| Size | `"mark": {"size": 8}` | `--mark-size 8` |
-| Opacity | `"mark": {"opacity": 0.5}` | `--opacity 0.5` |
-| Outline | `"mark": {"stroke": "black", "strokeWidth": 1.5}` | `--stroke black --stroke-width 1.5` |
+| Document flag | `x`, `color`, `stack`, `aggregate`, `bins`, `facet-wrap`, `x-scale`, `transform`, `layer`, `mark-color`, `legend` | Writes a field in the chart document |
+| Delivery flag | `output`, `raw`, `png`, `inline`, `force`, `width`, `height`, `scale`, `font-scale`, `theme`, `emit-spec` | Chooses where and how the chart is written |
 
-A Charton-only mark keeps the same shape, one namespace deeper
-(`charton.mark`), so a style question has one answer whichever mark it is about.
-A knob Vega-Lite has no property for is a Charton *parameter* and lives in
-`charton.params` — `--mark-width`, `--layout`, `--density-bandwidth`. A parameter
-the chosen mark does not read is refused, not ignored.
+## Where the rules are enforced
 
-### 3. Five short flags, the same five letters
-
-`-x`, `-y`, `-c` (`--color`), `-o` (`--output`), `-t` (`--title`). Everything
-else is long-only, in every command, so a short letter can be learned once and
-never means two things. `charton-cli/src/cli.rs` has a test that fails on a
-sixth.
-
-### 4. A value is spelled the way the schema spells it
-
-A *value* is data, and the schema is the only description of data that is
-checked: `"mark": "density_2d"`, `"pathGroup"`, `"log"`. The mark subcommand is
-the document's name (`charton density_2d`), so a person who has seen both
-spellings is never trapped by the difference. The two flags with established
-aliases (`--stack stacked`, `--aggregate avg`) are folded into the document's
-spelling before it is built, so the document keeps one word per meaning.
-
-### 5. A value is parsed once
-
-Names are not enough: `--stack stacked` and `--stack zero` are one request, and a
-command line that parsed them separately from the document could make them two.
-The spellings therefore live next to the types they name
-(`StackKind::from_wire`, `AggregateSpec::from_wire`), both the flag and the
-document call them, and they return the value the document prints. An unknown
-mode is an error that lists the whole vocabulary, not a silent default.
-
-## Two kinds of flag
-
-| Kind | Examples | Rule |
-|---|---|---|
-| Named in the document | `x`, `y`, `color`, `size`, `shape`, `text`, `path-group`, `title`, `coord`, `inner-radius`, `stack`, `aggregate`, `bins`, `facet-wrap`, `x-label`, `x-min`, `x-scale`, `transform`, `layer`, `mark-color`, `mark-width` | Fills a document field, and a test drives the flag and reads the value back at that pointer |
-| Belongs to the medium | `--emit-spec`, `--force`; `--raw`, `--png`, `--inline`; `--width`, `--height`, `--scale`, `--font-scale`, `--theme`, `--output` | Says where the chart goes or how big it is, not what it means; fills no document field |
-
-The second row describes the *medium*, not the chart — writing to stdout, drawing
-into a terminal, or emitting the document you just drew. Those flags cannot drift
-from the document because they never write one.
-
-## Where the rule is enforced
-
-- `charton-cli/src/vocabulary/flags.rs` — the table: every flag, which marks read
-  it, what kind of value it takes, and the document field it fills. One table is
-  the source for the clap surface, the document writer, this page and the tests.
-- `charton-cli/src/cli.rs` — one subcommand per mark, generated from the table
-  and filtered by the mark's row claims; a test asserts each command's clap
-  surface is exactly its rows.
-- `charton-cli/tests/cli.rs` — for each row that claims a document field, the
-  sample value must appear at the pointer the row names.
-- `charton-cli/src/vocabulary.rs` — the table at the end of this page is
-  generated from the rows, and a test fails when the two disagree.
-- The document itself: the schema is generated from the Rust types and compared
-  against the committed file, so a channel cannot be renamed in one place only.
+- `charton-cli/src/vocabulary/flags.rs`: the flag table (name, type, supported
+  marks, document pointer).
+- `charton-cli/src/cli.rs`: generates clap commands from the table.
+- `charton-cli/src/commands/mark.rs`: writes flag values to document pointers.
+- `charton-cli/tests/cli.rs`: drives every flag sample and checks the document
+  field.
+- `charton-cli/src/vocabulary.rs`: generates the table below; a test checks the
+  documentation stays in sync.
 
 ## The flags, one by one
 
-The rules above are a promise; this section is the evidence. Every flag, the
-marks that read it, what it takes, and the document field it fills — generated
-from the table the tests enforce, so a flag cannot exist in the command and be
-missing here.
-
-A name in the **Document** column is checked: `charton <mark>` writes that field,
-and a test drives the flag and reads the value back. A dash means the flag
-describes the medium and fills no field.
+The table lists every flag, the marks that accept it, its value type and the
+document field it writes. A dash in the Document column means the flag controls
+delivery only.
 
 <!-- BEGIN FLAG-TABLE (generated by charton-cli/src/vocabulary.rs) -->
 
@@ -125,8 +74,8 @@ describes the medium and fills no field.
 | `--normalize` | `bar`, `hist` | switch | `/charton/params/normalize` | Not the same knob as --stack normalize |
 | `--bins` | `hist`, `rect` | integer | `/encoding/x/bin/maxbins` |  |
 | `--y-bins` | `rect` | integer | `/encoding/y/bin/maxbins` |  |
-| `--grid-size` | `density_2d` | integer | `/charton/params/gridSize` | --bins is another spelling |
-| `--levels` | `contour` | integer | `/charton/params/levels` | --bins is another spelling |
+| `--grid-size` | `density_2d` | integer | `/charton/params/gridSize` |  |
+| `--levels` | `contour` | integer | `/charton/params/levels` |  |
 | `--density-bandwidth` | `density`, `violin` | number | `/charton/params/bandwidth` |  |
 | `--density-kernel` | `density` | text | `/charton/params/kernel` |  |
 | `--cumulative` | `density` | switch | `/charton/params/cumulative` |  |
@@ -134,8 +83,16 @@ describes the medium and fills no field.
 | `--loess` | `line` | switch | `/charton/params/loess` |  |
 | `--loess-bandwidth` | `line` | number | `/charton/params/loessBandwidth` |  |
 | `--cell-padding` | `rect`, `density_2d` | number | `/charton/params/cellPadding` |  |
-| `--mark-width` | `bar`, `point`, `boxplot`, `errorbar`, `violin` | number | `/charton/params/markWidth` |  |
+| `--mark-width` | `bar`, `point`, `tick`, `boxplot`, `errorbar`, `violin` | number | `/charton/params/markWidth` |  |
 | `--cap-length` | `errorbar` | number | `/charton/params/capLength` |  |
+| `--spacing` | `point`, `bar`, `errorbar`, `boxplot` | number | `/charton/params/spacing` |  |
+| `--span` | `point`, `bar`, `errorbar`, `boxplot`, `violin` | number | `/charton/params/span` |  |
+| `--band-size` | `tick` | number | `/charton/params/bandSize` |  |
+| `--trim` | `density`, `violin` | switch | `/charton/params/trim` |  |
+| `--side` | `violin` | text | `/charton/params/side` |  |
+| `--violin-scale` | `violin` | text | `/charton/params/scale` | Distinct from the delivery flag --scale |
+| `--overlap` | `violin` | number | `/charton/params/overlap` |  |
+| `--split` | `violin` | switch | `/charton/params/split` |  |
 | `--no-center` | `errorbar` | switch | `/charton/params/center` |  |
 | `--no-outliers` | `boxplot` | switch | `/charton/params/outliers` |  |
 | `--outlier-color` | `boxplot` | text | `/charton/params/outlierColor` |  |
@@ -180,8 +137,9 @@ describes the medium and fills no field.
 | `--grid` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | true/false | `/config/grid` |  |
 | `--no-grid` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | switch | `/config/grid` |  |
 | `--background` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/config/background` | A named colour, #hex, or rgb()/hsl()/hwb()/oklab()/oklch() |
+| `--palette` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/config/palette` |  |
 | `--color-map` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/config/colorMap` |  |
-| `--margins` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | numbers | `/config/margins` | Four comma-separated fractions |
+| `--margins` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | numbers | `/config/margins` | Four comma-separated fractions of the canvas |
 | `--mark-color` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | text | `/mark/color` | A named colour, #hex, or rgb()/hsl()/hwb()/oklab()/oklch(); a fixed value, unlike the -c column |
 | `--opacity` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/mark/opacity` |  |
 | `--mark-size` | `point`, `line`, `bar`, `area`, `rect`, `rule`, `text`, `tick`, `boxplot`, `errorbar`, `polygon`, `path`, `violin`, `density`, `density_2d`, `contour`, `hist` | number | `/mark/size` |  |

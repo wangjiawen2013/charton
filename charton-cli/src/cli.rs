@@ -1,36 +1,11 @@
-//! The command line: one subcommand per mark, plus `render`, `validate`,
-//! `schema` and `mcp`.
+//! Command-line definition and argument parsing.
 //!
-//! The mark subcommands are **generated from the flag table** rather than
-//! declared twice. That is what makes `charton bar --help` list exactly the flags
-//! a bar reads, and what keeps a new mark from needing any code here: the mark
-//! list is the dialect's, and every flag says which marks read it.
+//! Mark subcommands are generated from [`charton_cli::vocabulary`], so each
+//! command lists only the flags its mark supports. `recipe`, `render`,
+//! `validate`, `schema` and `mcp` are declared explicitly.
 //!
-//! # Flag vocabulary
-//!
-//! A channel flag names a *column*: `-x`, `-y`, `-c`, `--size`, `--shape` and
-//! their siblings take a column name and become `encoding.<channel>.field` in the
-//! emitted document. A fixed value is never spelled with a channel's name: it
-//! lives in the document's `mark` object (`--mark-color`, `--mark-size`) or in
-//! `charton.params` (`--mark-width`, `--layout`).
-//!
-//! Only the five flags a person types most take a short form: `-x`, `-y`, `-c`
-//! (= `--color`), `-o` (= `--output`), `-t` (= `--title`). Everything else is
-//! long-only, so a short flag always means one thing.
-//!
-//! # Delivery
-//!
-//! Three destinations, one flag each, with the rules `charton::delivery` states:
-//!
-//! - `-o FILE` saves a copy, and nothing else;
-//! - `--inline [STYLE]` draws the chart in the terminal (the default when
-//!   stdout is one, and the only way to draw into a redirect); naming a style
-//!   chooses the renderer for this command;
-//! - `--raw` writes the chart to stdout instead, with `--png` choosing PNG
-//!   bytes.
-//!
-//! With no flag at all, a terminal shows the chart and a pipe writes
-//! `chart.svg`.
+//! `--inline` takes an optional renderer name. Only a known renderer name is
+//! consumed as its value; any other next argument stays a positional input.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -200,13 +175,6 @@ fn mark_command(mark: &'static str) -> Command {
         command = command.arg(flag_arg(flag));
     }
 
-    // The document spells a two-word mark with an underscore; a shell habit
-    // spells it with a hyphen. Both parse, and help lists only the canonical
-    // name.
-    if mark.contains('_') {
-        command = command.alias(mark.replace('_', "-"));
-    }
-
     command
 }
 
@@ -267,9 +235,6 @@ fn flag_arg(flag: &'static Flag) -> Arg {
     let mut arg = Arg::new(flag.name).long(flag.name).help(flag.help);
     if let Some(short) = flag.short {
         arg = arg.short(short);
-    }
-    for alias in flag.aliases {
-        arg = arg.alias(*alias);
     }
     if flag.name == "inline" {
         // A bare `--inline` asks for the default renderer; a value names one.
@@ -397,6 +362,7 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    let args = normalize_inline(args.into_iter().map(Into::into).collect());
     let mut command = root_command();
     let matches = command.try_get_matches_from_mut(args)?;
     let Some((name, sub)) = matches.subcommand() else {
@@ -452,6 +418,66 @@ where
             format!("unknown command `{other}`"),
         )),
     }
+}
+
+/// Disambiguate a bare `--inline` before clap sees it.
+///
+/// `--inline` takes an optional style after a space, so `charton point --inline
+/// data.csv -x a -y b` would make clap consume `data.csv` as the style. The
+/// only values `--inline` can take are renderer names, so when the next argument
+/// is not one, the flag is moved to the end of the command line as a bare flag
+/// and every positional keeps its place. `--inline data.csv` therefore means
+/// "draw inline, read data.csv", while `--inline text` still names the renderer.
+fn normalize_inline(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    use charton::terminal::InlineStyle;
+
+    let mut normalized = Vec::with_capacity(args.len());
+    let mut bare = Vec::new();
+    let mut index = 0;
+    while index < args.len() {
+        let current = &args[index];
+        if current != "--inline" {
+            normalized.push(current.clone());
+            index += 1;
+            continue;
+        }
+        let next = args.get(index + 1);
+        let next_text = next.and_then(|value| value.to_str());
+        let is_style = next_text.is_some_and(|value| InlineStyle::parse(value).is_ok());
+        // A token that names an input (an existing path, `-`, a path with a
+        // separator, or one of the documented table/spec extensions) is a
+        // positional, not a misspelled renderer name. Everything else stays
+        // attached to `--inline`, so `--inline nope` still reports the style
+        // vocabulary instead of reading a file named `nope`.
+        let looks_like_input = next_text.is_some_and(|value| {
+            value == "-"
+                || std::path::Path::new(value).exists()
+                || value.contains('/')
+                || value.contains('\\')
+                || [
+                    "csv", "tsv", "json", "ndjson", "jsonl", "geojson",
+                ]
+                .iter()
+                .any(|extension| {
+                    std::path::Path::new(value)
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+                })
+        });
+        if is_style || !looks_like_input {
+            normalized.push(current.clone());
+            if let Some(next) = next {
+                normalized.push(next.clone());
+            }
+            index += 2;
+        } else {
+            bare.push(current.clone());
+            index += 1;
+        }
+    }
+    normalized.extend(bare);
+    normalized
 }
 
 fn string(matches: &ArgMatches, name: &str) -> String {

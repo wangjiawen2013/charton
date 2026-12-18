@@ -105,6 +105,12 @@ impl CoordinateTrait for Polar {
     /// Because a straight line in Cartesian space (e.g., the top of a bar)
     /// becomes a curve in Polar space, we must interpolate points along
     /// the X-axis (angular axis) to maintain the "circular" look.
+    ///
+    /// The step count is derived from the arc's pixel radius and a fixed
+    /// maximum chord error, so a large pie and a small donut are both smooth to
+    /// the same visual tolerance, and a segment at the centre (radius zero)
+    /// stays a single point instead of emitting duplicate points. This keeps
+    /// every wedge a true circular sector rather than a coarse polygon.
     fn transform_path(
         &self,
         points: &[(f64, f64)],
@@ -115,39 +121,48 @@ impl CoordinateTrait for Polar {
             return vec![];
         }
 
-        // Pre-allocate space to minimize reallocations during adaptive path interpolation.
-        // The actual number of points will be less or more.
-        let mut result = Vec::with_capacity(points.len() * 4);
-        let threshold = 0.01;
+        // Maximum distance between the true arc and its chord, in pixels.
+        const MAX_CHORD_ERROR: f64 = 0.002;
+
+        let max_r = panel.width.min(panel.height) / 2.0;
+        let angle_span = (self.end_angle - self.start_angle).abs();
+        let mut result = Vec::with_capacity(points.len() * 8);
 
         for i in 0..points.len() {
             let p1 = points[i];
             result.push(self.transform(p1.0, p1.1, panel));
 
-            // Determine the next point to check for interpolation
             let next_point = if i + 1 < points.len() {
                 Some(points[i + 1])
             } else if is_closed {
-                // If closed, we must interpolate the segment from LAST point to FIRST point
                 Some(points[0])
             } else {
                 None
             };
 
-            if let Some(p2) = next_point {
-                // Adaptive interpolation logic...
-                let dx = (p2.0 - p1.0).abs();
-                if dx > threshold {
-                    let steps = (dx / threshold).ceil() as usize;
-                    for s in 1..steps {
-                        let t = s as f64 / steps as f64;
-                        result.push(self.transform(
-                            p1.0 + (p2.0 - p1.0) * t,
-                            p1.1 + (p2.1 - p1.1) * t,
-                            panel,
-                        ));
-                    }
-                }
+            let Some(p2) = next_point else {
+                continue;
+            };
+
+            let delta_theta = (p2.0 - p1.0).abs() * angle_span;
+            let r_of = |y: f64| (self.inner_radius + y * (1.0 - self.inner_radius)).abs() * max_r;
+            let radius = r_of(p1.1).max(r_of(p2.1));
+            if delta_theta <= f64::EPSILON || radius <= MAX_CHORD_ERROR {
+                continue;
+            }
+
+            // Sagitta of a chord spanning dθ on a circle of radius r is
+            // r * (1 - cos(dθ / 2)) ≈ r * dθ² / 8. Solve for the largest dθ
+            // whose sagitta stays within the error budget.
+            let max_dtheta = (8.0 * MAX_CHORD_ERROR / radius).sqrt();
+            let steps = (delta_theta / max_dtheta).ceil().clamp(2.0, 2048.0) as usize;
+            for s in 1..steps {
+                let t = s as f64 / steps as f64;
+                result.push(self.transform(
+                    p1.0 + (p2.0 - p1.0) * t,
+                    p1.1 + (p2.1 - p1.1) * t,
+                    panel,
+                ));
             }
         }
         result

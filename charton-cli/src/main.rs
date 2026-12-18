@@ -1,4 +1,7 @@
-//! The `charton` binary: argument parsing and exit codes.
+//! `charton` command-line entry point.
+//!
+//! Parses arguments, runs the selected command, prints errors and returns the
+//! documented exit code. A panic is reported as an internal error.
 
 mod cli;
 mod commands;

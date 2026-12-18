@@ -1,4 +1,6 @@
-//! `charton validate` — check a document, and optionally its data.
+//! `charton validate`: check a chart document, optionally against a data file.
+//!
+//! Human-readable output goes to stderr. `--json` prints the report to stdout.
 
 use charton::spec::{ErrorReport, from_json, validate, validate_with_data};
 
