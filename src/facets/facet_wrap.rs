@@ -63,7 +63,7 @@ impl Facet for FacetWrapImpl {
         let values = &factors[0];
         let n = values.len();
 
-        // --- Pass 1: grid shape -------------------------------------------------
+        // Pass 1: grid shape
         // The number of columns is explicit or the square root of the panel
         // count; the last row may therefore be partial.
         let cols = self
@@ -72,7 +72,7 @@ impl Facet for FacetWrapImpl {
             .max(1);
         let rows = n.div_ceil(cols).max(1);
 
-        // --- Pass 2: decide which axis tracks the grid needs --------------------
+        // Pass 2: decide which axis tracks the grid needs
         //
         // Same idea as the grid facet, with one extra wrinkle: because the last
         // row can be incomplete, "the bottom-most cell of a column" is not always
@@ -97,7 +97,7 @@ impl Facet for FacetWrapImpl {
             has_bottom_axis[r] |= show_x_axis;
         }
 
-        // --- Pass 3: solve the tracks and place the panels ----------------------
+        // Pass 3: solve the tracks and place the panels
         // Reserving `cols` tracks even for a partial last row keeps panels across
         // rows aligned in the same columns.
         let geometry = FacetGridGeometry::new(

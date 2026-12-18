@@ -527,14 +527,14 @@ impl GuideManager {
             }
         };
 
-        // --- Phase 1: Aggregation ---
+        // Aggregate.
         // Scan standard aesthetic channels. Order of collection doesn't affect the
         // result because BTreeMap handles the final sorting.
         collect(&aesthetics.color);
         collect(&aesthetics.shape);
         collect(&aesthetics.size);
 
-        // --- Phase 2: Specification ---
+        // Build the specification.
         // Convert each field group into a high-level GuideSpec.
         // The GuideSpec will later use the `sample_n` logic implemented in the scales
         // to generate the 5 visual steps (circles/colors) you requested.

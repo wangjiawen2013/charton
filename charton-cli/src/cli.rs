@@ -47,9 +47,7 @@ pub enum Invocation {
     Mcp(McpArgs),
 }
 
-// ---------------------------------------------------------------------------
 // The command tree
-// ---------------------------------------------------------------------------
 
 /// The whole command line.
 #[must_use]
@@ -338,9 +336,7 @@ fn flag_arg(flag: &'static Flag) -> Arg {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Parsing
-// ---------------------------------------------------------------------------
 
 /// Parse the command line into an invocation.
 ///
@@ -484,9 +480,7 @@ fn string(matches: &ArgMatches, name: &str) -> String {
     matches.get_one::<String>(name).cloned().unwrap_or_default()
 }
 
-// ---------------------------------------------------------------------------
 // Values
-// ---------------------------------------------------------------------------
 
 /// One parsed flag value.
 #[derive(Debug, Clone)]
@@ -744,9 +738,7 @@ impl RecipeArgs {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Delivery args
-// ---------------------------------------------------------------------------
 
 /// The flags that describe the medium, not the chart.
 #[derive(Debug, Default)]
@@ -798,9 +790,7 @@ impl DeliveryArgs {
     }
 }
 
-// ---------------------------------------------------------------------------
 // The other commands
-// ---------------------------------------------------------------------------
 
 /// `charton render`
 pub struct RenderArgs {
@@ -836,9 +826,7 @@ pub struct McpArgs {
     pub allow_write: bool,
 }
 
-// ---------------------------------------------------------------------------
 // Value parsers
-// ---------------------------------------------------------------------------
 
 /// Read `@file` or return the text itself.
 fn whole_text(value: &str) -> Result<String, String> {

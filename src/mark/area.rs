@@ -27,7 +27,7 @@ impl MarkArea {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the fill color of the area. Accepts "red", "#hex", etc.
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

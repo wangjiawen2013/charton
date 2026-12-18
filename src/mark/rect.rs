@@ -33,7 +33,7 @@ impl MarkRect {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the fill color of the rectangle. Accepts "red", "#hex", etc.
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

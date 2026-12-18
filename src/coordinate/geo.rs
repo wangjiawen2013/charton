@@ -8,9 +8,7 @@ use std::f64::consts::PI;
 use std::f64::consts::SQRT_2;
 use std::sync::Arc;
 
-// ============================================================================
-// Geo Projection Enum
-// ============================================================================
+// Map projections.
 
 /// Supported map projections for the Geo coordinate system.
 ///
@@ -49,9 +47,7 @@ pub enum GeoProjection {
     Mercator,
 }
 
-// ============================================================================
-// Geo Coordinate System
-// ============================================================================
+// The geographic coordinate system.
 
 /// A 2D geographic coordinate system with selectable map projections.
 ///
@@ -130,9 +126,7 @@ impl Geo {
     }
 }
 
-// ============================================================================
-// Projection Implementations
-// ============================================================================
+// Projection implementations.
 
 /// Simple linear projection. No area or angle preservation.
 const fn project_equirectangular(lon_rad: f64, lat_rad: f64) -> (f64, f64) {
@@ -146,7 +140,7 @@ fn project_mercator(lon_rad: f64, lat_rad: f64) -> (f64, f64) {
     (lon_rad, y)
 }
 
-// --- Equal Earth ---
+// Equal Earth projection.
 
 const A1: f64 = 1.340264;
 const A2: f64 = -0.081106;
@@ -197,9 +191,7 @@ fn project_mollweide(lon_rad: f64, lat_rad: f64) -> (f64, f64) {
     (x * 0.8, y * 0.8)
 }
 
-// ============================================================================
-// Scale Inversion Helper
-// ============================================================================
+// Scale inversion.
 
 /// Inverts a normalized [0, 1] value back to the raw data domain.
 ///
@@ -211,9 +203,7 @@ fn invert_norm(scale: &dyn ScaleTrait, norm: f64) -> f64 {
     domain_min + norm * (domain_max - domain_min)
 }
 
-// ============================================================================
-// CoordinateTrait Implementation
-// ============================================================================
+// Coordinate system interface.
 
 impl CoordinateTrait for Geo {
     fn render_axes(
@@ -406,9 +396,7 @@ impl CoordinateTrait for Geo {
     }
 }
 
-// ============================================================================
-// Internal Helper: Projection Bounds Computation
-// ============================================================================
+// Projection bounds.
 
 impl Geo {
     #[allow(clippy::type_complexity)]

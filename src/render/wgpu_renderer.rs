@@ -34,25 +34,23 @@ pub(crate) fn global_context() -> Result<&'static GpuContext, ChartonError> {
                 display: None,
             });
 
-            let adapter = pollster::block_on(instance.request_adapter(
-                &wgpu::RequestAdapterOptions {
+            let adapter =
+                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                     power_preference: wgpu::PowerPreference::HighPerformance,
                     compatible_surface: None,
                     force_fallback_adapter: false,
                     apply_limit_buckets: false,
-                },
-            ))
-            .map_err(|_| "charton: no suitable GPU adapter found".to_string())?;
+                }))
+                .map_err(|_| "charton: no suitable GPU adapter found".to_string())?;
 
-            let (device, queue) = pollster::block_on(adapter.request_device(
-                &wgpu::DeviceDescriptor {
+            let (device, queue) =
+                pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                     label: Some("charton WgpuRenderer"),
                     required_features: wgpu::Features::empty(),
                     required_limits: wgpu::Limits::default(),
                     ..Default::default()
-                },
-            ))
-            .map_err(|e| format!("charton: failed to create wgpu device: {e}"))?;
+                }))
+                .map_err(|e| format!("charton: failed to create wgpu device: {e}"))?;
 
             let shared = Arc::new(GpuShared::new(&device));
             Ok(GpuContext {
@@ -72,7 +70,7 @@ pub(crate) struct Readback {
 }
 
 impl Readback {
-    pub(crate) fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             buffer: None,
             capacity: 0,
@@ -90,7 +88,7 @@ impl Readback {
         height: u32,
     ) -> Result<Vec<u8>, ChartonError> {
         let unpadded_bytes = (width as usize) * 4;
-        // WGPU requires buffer rows to be aligned to 256 bytes (COPY_BYTES_PER_ROW_ALIGNMENT)
+        // Copy rows must be aligned to 256 bytes.
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
         let padded_bytes = unpadded_bytes.div_ceil(align) * align;
         let buffer_size = (padded_bytes * height as usize) as u64;
@@ -300,12 +298,18 @@ impl GpuFrame {
 
         // 2. Read the rendered pixels back from the GPU.
         let texture = &self.target.as_ref().expect("target created above").texture;
-        let mut pixels = self
-            .readback
-            .read(&self.device, &self.queue, texture, plan.width, plan.height)?;
+        let mut pixels =
+            self.readback
+                .read(&self.device, &self.queue, texture, plan.width, plan.height)?;
 
         // 3. Composite deferred text in place when the ledger is non-empty.
-        composite_text(&mut pixels, plan.width, plan.height, scale_factor, text_ledger)?;
+        composite_text(
+            &mut pixels,
+            plan.width,
+            plan.height,
+            scale_factor,
+            text_ledger,
+        )?;
 
         Ok(pixels)
     }

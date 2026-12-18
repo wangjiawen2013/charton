@@ -638,9 +638,7 @@ pub struct MarkDef {
     pub interpolate: Option<InterpolateSpec>,
 }
 
-// ---------------------------------------------------------------------------
 // The published transform catalogue
-// ---------------------------------------------------------------------------
 
 /// One row of the transform catalogue.
 ///
@@ -2271,9 +2269,7 @@ pub struct LegendDef {
     pub format: Option<FormatSpec>,
 }
 
-// ---------------------------------------------------------------------------
 // Transforms
-// ---------------------------------------------------------------------------
 
 /// One entry of the `transform` array.
 ///
@@ -2671,9 +2667,7 @@ where
     parsed.map_err(D::Error::custom)
 }
 
-// ---------------------------------------------------------------------------
 // Charton transforms
-// ---------------------------------------------------------------------------
 
 /// The `op` tag a Charton transform carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2939,6 +2933,4 @@ pub(crate) const fn declared_name(data_type: DataType) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Path and message helpers
-// ---------------------------------------------------------------------------

@@ -1,14 +1,16 @@
 # Integrating Charton with egui (Decoupled Approach)
 
-In desktop data analytics software and quantitative trading dashboards, egui is the most popular GUI framework in the Rust community.
+An egui application and Charton may depend on different `wgpu` versions. Using
+`WgpuRenderer`, the chart is rendered to CPU pixels and uploaded as an
+`egui::TextureHandle`, so no `wgpu` types cross the boundary.
 
-However, embedding an independent graphics library directly into egui's rendering loop often leads to "WGPU Version Hell"—if the two libraries rely on conflicting versions of `wgpu`, the project will fail to compile. To guarantee native cross-platform compatibility and pixel-perfect text rendering, Charton utilizes a Decoupled Memory Bridge architecture to interface with egui.
-
-This tutorial guides you through creating an interactive dashboard featuring a sleek, borderless layout and a custom sidebar panel where chart dimensions can be adjusted smoothly in real time.
+This example builds a small dashboard with a sidebar that changes the chart
+size.
 
 ## Cargo Dependencies
 
-Add `eframe` (the official framework wrapping egui) and `charton` to your project's `Cargo.toml`. By leveraging off-screen rendering via raw byte buffers, your application avoids explicit dependency conflicts.
+Add `eframe` and `charton` to `Cargo.toml`. The two communicate through pixel
+bytes, so their `wgpu` versions do not need to match.
 
 ```toml
 [package]
@@ -23,23 +25,17 @@ eframe = "0.35"
 
 ## Step-by-Step Architecture Breakdown
 
-### Step 1: Tracking the High-DPI Scale Factor
+### Steps
 
-High-density screens (like Mac Retina or 4K monitors) require special scaling parameters. We store `pixels_per_point` directly in the application's state (`ChartApp`), initialized safely from `eframe::CreationContext` during startup.
+1. Store the display scale (`pixels_per_point`) in the app state and update it
+   when the window moves between monitors.
+2. Build a sidebar with the chart size controls.
+3. Render the chart at `size × pixels_per_point` physical pixels, so text and
+   lines stay sharp on high-density screens.
+4. Load the returned pixels into an `egui::ColorImage`, upload them as a
+   texture and display the texture at the logical size.
 
-### Step 2: The Borderless UI Control Panel
-
-We strip away egui’s default gray separator lines by overriding the layout frames with `egui::Frame::stroke = egui::Stroke::NONE`. Sliders use immediate-mode checks (`.changed()`) to catch UI updates exactly when they occur.
-
-### Step 3: High-Res Supersampling Logic
-
-To completely eliminate blurry lines and text, your code implements supersampling. We multiply the logical canvas size by our monitor's scale factor, instructing Charton to render a massive, razor-sharp physical image buffer behind the scenes.
-
-### Step 4: The Downscaled Memory Bridge
-
-Once Charton passes back the raw high-resolution pixel vector (`Vec<u8>`), we load it into an `egui::ColorImage` and pass it to egui’s texture memory. Finally, we tell `egui::Image` to pack that dense, high-resolution texture back down into its exact logical dimensions (`fit_to_exact_size`), resulting in a pristine, crystal-clear visualization.
-
-## The Complete Implementation
+## Complete example
 
 ```rust
 use eframe::egui;
@@ -96,7 +92,7 @@ impl ChartApp {
             ))
             .unwrap()
             .configure_theme(|t| t.with_label_size(20.0).with_tick_label_size(18.0))
-            // Render at physical pixels, then downscale for display
+            // Render at physical pixels, then display at logical size.
             .with_size(
                 (self.chart_width as f32 * self.pixels_per_point) as u32,
                 (self.chart_height as f32 * self.pixels_per_point) as u32,
@@ -113,9 +109,8 @@ impl eframe::App for ChartApp {
         // Update scale factor (might change if window moves across monitors)
         self.pixels_per_point = ctx.pixels_per_point();
 
-        // ==========================================
-        // Visual Polish 1: Custom Frame for Left Control Panel
-        // ==========================================
+        // Sidebar frame.
+
         let mut side_panel_frame = egui::Frame::side_top_panel(ui.style());
         side_panel_frame.stroke = egui::Stroke::NONE;
         side_panel_frame.inner_margin = egui::Margin::same(20);
@@ -148,9 +143,8 @@ impl eframe::App for ChartApp {
                 ui.label(egui::RichText::new("Tip: Drag sliders to trigger fast WGPU off-screen rendering.").weak());
             });
 
-        // ==========================================
         // Chart Rendering Logic
-        // ==========================================
+
         if self.chart_texture.is_none() || inputs_changed {
             let chart = self.build_chart();
             
@@ -172,9 +166,8 @@ impl eframe::App for ChartApp {
             }
         }
 
-        // ==========================================
-        // Visual Polish 3: Custom Frame for Central Panel
-        // ==========================================
+        // Central panel frame.
+
         let mut central_frame = egui::Frame::central_panel(ui.style());
         central_frame.stroke = egui::Stroke::NONE;
         central_frame.inner_margin = egui::Margin::same(20);

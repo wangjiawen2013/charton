@@ -91,37 +91,37 @@ struct AuditLog {
 /// Top-level application state holding all system probes, chart renderers,
 /// metric history, and UI configuration.
 struct RealMonitorApp {
-    // --- chart rendering ---
+    // chart rendering
     renderer: WgpuRenderer,
     pixels_per_point: f32,
     combined_chart_texture: Option<egui::TextureHandle>,
     core_scatter_texture: Option<egui::TextureHandle>,
 
-    // --- time-keeping ---
+    // time-keeping
     start_time: Instant,
     last_refresh: Instant,
 
-    // --- system probes ---
+    // system probes
     sys_handle: System,
     net_handle: Networks,
 
-    // --- metric history buffers ---
+    // metric history buffers
     history: VecDeque<SystemMetric>,
     terminal_logs: VecDeque<AuditLog>,
 
-    // --- chart geometry (user-adjustable via sliders) ---
+    // chart geometry (user-adjustable via sliders)
     chart_width: u32,
     chart_height: u32,
     tick_rate_ms: u64,
     buffer_capacity: usize,
 
-    // --- control flags ---
+    // control flags
     is_frozen: bool,
 
-    // --- process-audit iterator (cycles through PID table) ---
+    // process-audit iterator (cycles through PID table)
     log_counter: usize,
 
-    // --- network-rate tracking ---
+    // network-rate tracking
     last_net_check: Instant,
     last_rx_bytes: u64,
     last_tx_bytes: u64,
@@ -181,9 +181,7 @@ impl RealMonitorApp {
         }
     }
 
-    // ------------------------------------------------------------------
     // Data Collection
-    // ------------------------------------------------------------------
 
     /// Poll every hardware counter and push a new sample into the ring buffer.
     /// Also updates network-rate estimates and feeds the process-audit log.
@@ -202,10 +200,10 @@ impl RealMonitorApp {
 
         let elapsed = self.start_time.elapsed().as_secs_f32();
 
-        // -- CPU utilisation (global, 0-100 %) --
+        // CPU utilisation (global, 0-100 %)
         let real_cpu = self.sys_handle.global_cpu_usage();
 
-        // -- Physical memory utilisation (0-100 %) --
+        // Physical memory utilisation (0-100 %)
         // NOTE: refresh_memory() is called above; we re-fetch totals on every
         // tick so that the percentage reflects the current state.
         let total_mem = self.sys_handle.total_memory() as f64;
@@ -216,7 +214,7 @@ impl RealMonitorApp {
             0.0
         };
 
-        // -- Swap utilisation (0-100 %) --
+        // Swap utilisation (0-100 %)
         let total_swap = self.sys_handle.total_swap() as f64;
         let used_swap = self.sys_handle.used_swap() as f64;
         let real_swap = if total_swap > 0.0 {
@@ -238,7 +236,7 @@ impl RealMonitorApp {
             self.history.pop_front();
         }
 
-        // -- Network throughput estimation (bytes per second) --
+        // Network throughput estimation (bytes per second)
         let now = Instant::now();
         let dt = now.duration_since(self.last_net_check).as_secs_f64();
         if dt > 0.5 {
@@ -270,7 +268,7 @@ impl RealMonitorApp {
             self.last_net_check = now;
         }
 
-        // -- Process-audit log --
+        // Process-audit log
         let processes: Vec<_> = self.sys_handle.processes().values().collect();
         if !processes.is_empty() {
             // Advance the iterator, wrapping around.
@@ -306,9 +304,7 @@ impl RealMonitorApp {
         }
     }
 
-    // ------------------------------------------------------------------
     // Chart Rendering
-    // ------------------------------------------------------------------
 
     /// Render the multi-line chart showing CPU, Memory, and Swap usage over
     /// time. The result is cached as a texture for efficient redraw.
@@ -471,7 +467,7 @@ impl eframe::App for RealMonitorApp {
         let ctx = ui.ctx().clone();
         self.pixels_per_point = ctx.pixels_per_point();
 
-        // ---- Refresh cycle: poll hardware and re-render charts ----
+        // Refresh cycle: poll hardware and re-render charts
         if self.last_refresh.elapsed().as_millis() > self.tick_rate_ms as u128 {
             self.collect_real_hardware_data();
             self.render_combined_chart(&ctx);
@@ -480,9 +476,8 @@ impl eframe::App for RealMonitorApp {
         }
         ctx.request_repaint();
 
-        // ==========================================================
         //  LEFT SIDE PANEL — live metrics & controls
-        // ==========================================================
+
         let mut side_frame = egui::Frame::side_top_panel(ui.style());
         side_frame.fill = egui::Color32::from_rgb(6, 6, 8);
         side_frame.stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(30, 40, 50));
@@ -493,7 +488,7 @@ impl eframe::App for RealMonitorApp {
             .show(ui, |ui| {
                 ui.set_min_width(340.0);
 
-                // ---- Header with uptime ----
+                // Header with uptime
                 ui.vertical_centered(|ui| {
                     ui.heading(
                         egui::RichText::new("◈ SYS::MONITOR")
@@ -515,7 +510,7 @@ impl eframe::App for RealMonitorApp {
                 });
                 ui.add_space(20.0);
 
-                // ---- Live system metrics card ----
+                // Live system metrics card
                 ui.group(|ui| {
                     ui.set_width(ui.available_width());
                     ui.style_mut().visuals.widgets.noninteractive.bg_fill =
@@ -576,7 +571,7 @@ impl eframe::App for RealMonitorApp {
                 });
                 ui.add_space(15.0);
 
-                // ---- Chart controls ----
+                // Chart controls
                 ui.group(|ui| {
                     ui.set_width(ui.available_width());
                     ui.label(
@@ -606,7 +601,7 @@ impl eframe::App for RealMonitorApp {
                 });
                 ui.add_space(20.0);
 
-                // ---- Action buttons ----
+                // Action buttons
                 ui.group(|ui| {
                     ui.set_width(ui.available_width());
                     ui.columns(2, |columns| {
@@ -624,9 +619,8 @@ impl eframe::App for RealMonitorApp {
                 });
             });
 
-        // ==========================================================
         //  CENTRAL PANEL — charts & process audit log
-        // ==========================================================
+
         let mut central_frame = egui::Frame::central_panel(ui.style());
         central_frame.fill = egui::Color32::from_rgb(6, 6, 8);
         central_frame.stroke = egui::Stroke::NONE;
@@ -637,7 +631,7 @@ impl eframe::App for RealMonitorApp {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.vertical_centered(|ui| {
-                        // ---- Resource utilisation line chart ----
+                        // Resource utilisation line chart
                         if let Some(texture) = &self.combined_chart_texture {
                             ui.label(
                                 egui::RichText::new("▸ Resource Utilization Timeline")
@@ -656,7 +650,7 @@ impl eframe::App for RealMonitorApp {
                             ui.add_space(25.0);
                         }
 
-                        // ---- Per-core CPU load scatter plot ----
+                        // Per-core CPU load scatter plot
                         if let Some(scatter_tex) = &self.core_scatter_texture {
                             ui.label(
                                 egui::RichText::new("▸ Per-Core CPU Load Distribution")
@@ -675,7 +669,7 @@ impl eframe::App for RealMonitorApp {
                             ui.add_space(25.0);
                         }
 
-                        // ---- Process audit log (live scrolling terminal) ----
+                        // Process audit log (live scrolling terminal)
                         ui.group(|ui| {
                             ui.set_width(self.chart_width as f32);
                             ui.set_min_height(160.0);

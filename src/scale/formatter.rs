@@ -152,7 +152,7 @@ impl LabelFormat {
         Self::default()
     }
 
-    // --- Text decoration ---
+    // Text decoration
 
     /// Prepends a fixed string, e.g. a currency symbol.
     #[must_use]
@@ -168,7 +168,7 @@ impl LabelFormat {
         self
     }
 
-    // --- Numeric rendering ---
+    // Numeric rendering
 
     /// Fixes the number of decimal places. Overrides the automatic precision.
     #[must_use]
@@ -215,7 +215,7 @@ impl LabelFormat {
         self.with_abbreviation(Abbreviation::Compact)
     }
 
-    // --- Fully custom ---
+    // Fully custom
 
     /// Replaces the numeric rendering entirely. `prefix`/`suffix` still apply.
     ///

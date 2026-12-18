@@ -73,7 +73,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Physical Dimensions ---
+    // Physical dimensions.
 
     /// Sets the layout size of the chart in pixels.
     ///
@@ -117,7 +117,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- View Chrome (what this view draws around its data) ---
+    // Chrome around the data.
 
     /// Hides the x axis: no spine, ticks, labels or title, and no space reserved
     /// for them.
@@ -176,7 +176,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Layout Margins ---
+    // Layout margins.
 
     fn with_top_margin(self, margin: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
@@ -218,7 +218,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Aesthetic Styling ---
+    // Aesthetic styling.
 
     fn with_theme(self, theme: Theme) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
@@ -259,7 +259,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Axis Data & Scale Configuration ---
+    // Axes and scales.
 
     /// Set the global X-axis domain, overriding automatic data range calculation.
     fn with_x_domain(self, min: f64, max: f64) -> LayeredChart {
@@ -332,7 +332,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Label Formatting ---
+    // Label formatting.
 
     /// Formats the X-axis tick labels (e.g. currency, compact notation, precision).
     fn with_x_label_format(self, format: LabelFormat) -> LayeredChart {
@@ -355,7 +355,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Coordinate System ---
+    // Coordinate system.
 
     /// Swaps the X and Y axes (common for horizontal charts).
     fn coord_flip(self) -> LayeredChart {
@@ -371,7 +371,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Polar Context Overrides ---
+    // Polar overrides.
 
     /// Sets the starting angle for polar coordinates (in radians).
     fn with_start_angle(self, angle: f64) -> LayeredChart {
@@ -420,7 +420,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         lc
     }
 
-    // --- Terminal Actions ---
+    // Terminal output.
 
     /// Generates and returns the SVG representation of the chart.
     ///

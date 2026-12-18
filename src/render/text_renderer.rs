@@ -5,13 +5,8 @@ use crate::core::layer::{MarkRenderer, RenderBackend, TextConfig};
 use crate::error::ChartonError;
 use crate::mark::text::MarkText;
 
-// ============================================================================
-// MARK RENDERING (Text implementation)
-// ============================================================================
-
 impl MarkRenderer for Chart<MarkText> {
-    /// Renders text marks by mapping data points to text elements in the backend.
-    /// Processes every row on its own.
+    /// Draws one text element per row at its projected position.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,

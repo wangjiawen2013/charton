@@ -1,12 +1,9 @@
-//! Draws chart shapes with the GPU and collects text for the caller to draw.
+//! Draws chart shapes with the GPU and collects text for the caller.
 //!
-//! Geometry is collected into flat per-kind arrays and uploaded to persistent
-//! buffers once per frame; the pipeline state and shader module live in a
-//! `GpuShared` so a long-lived renderer (or a sequence of exports) builds them
-//! once instead of once per image. The shader reads each instance's data in
-//! the vertex stage and passes the values the fragment stage needs as flat
-//! varyings, so a pixel never fetches an unrelated instance from a storage
-//! buffer.
+//! Geometry is staged in flat arrays and uploaded to persistent GPU buffers.
+//! Shader, layouts and pipelines live in `GpuShared`, so a retained renderer
+//! builds them once. The vertex stage reads each instance and passes only the
+//! values the fragment stage needs as flat varyings.
 
 use crate::Precision;
 use crate::core::layer::{
@@ -20,7 +17,7 @@ use bytemuck::{Pod, Zeroable};
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
-/// Stencil state for drawing that does not use the stencil buffer.
+/// Stencil state for pipelines that do not use the stencil buffer.
 const NO_STENCIL: wgpu::StencilState = wgpu::StencilState {
     front: wgpu::StencilFaceState::IGNORE,
     back: wgpu::StencilFaceState::IGNORE,
@@ -28,12 +25,11 @@ const NO_STENCIL: wgpu::StencilState = wgpu::StencilState {
     write_mask: 0,
 };
 
-/// The depth and stencil setup shared by every pipeline.
+/// Depth and stencil state shared by every pipeline.
 ///
-/// Drawing order decides what is on top, so depth testing is off. The buffer is
-/// still declared because the render pass has one; only shapes with holes need
-/// the stencil part.
-fn depth_stencil(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
+/// Drawing order determines what is on top, so depth testing is off. The
+/// stencil buffer is used only by paths with holes.
+const fn depth_stencil(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: wgpu::TextureFormat::Depth24PlusStencil8,
         depth_write_enabled: Some(false),
@@ -203,18 +199,39 @@ pub struct Uniforms {
 
 #[derive(Debug, Clone, Copy)]
 pub enum DrawBatch {
-    Circle { start: u32, count: u32 },
-    Rect { start: u32, count: u32 },
-    Line { start: u32, count: u32 },
-    Polygon { index_start: u32, index_count: u32 },
-    GradientRect { start: u32, count: u32 },
+    Circle {
+        start: u32,
+        count: u32,
+    },
+    Rect {
+        start: u32,
+        count: u32,
+    },
+    Line {
+        start: u32,
+        count: u32,
+    },
+    Polygon {
+        index_start: u32,
+        index_count: u32,
+    },
+    GradientRect {
+        start: u32,
+        count: u32,
+    },
     PathSimple {
         path_start: u32,
         path_count: u32,
         point_count: u32,
     },
-    PathComplexStencil { index_start: u32, index_count: u32 },
-    PathComplexCover { index_start: u32, index_count: u32 },
+    PathComplexStencil {
+        index_start: u32,
+        index_count: u32,
+    },
+    PathComplexCover {
+        index_start: u32,
+        index_count: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,9 +245,9 @@ pub enum BatchType {
     PathComplexCover,
 }
 
-/// The device-independent state shared by every frame: layouts, shader and
-/// pipelines. Building these is the expensive part of `WgpuBackend::new`, so
-/// callers that own the device keep one of these and reuse it.
+/// Device-independent state shared by every frame: layouts and pipelines.
+/// Building these is the expensive part of `WgpuBackend::new`, so callers that
+/// own the device keep one and reuse it.
 pub(crate) struct GpuShared {
     global_bind_group_layout: wgpu::BindGroupLayout,
     instance_bind_group_layout: wgpu::BindGroupLayout,
@@ -250,11 +267,10 @@ impl GpuShared {
     pub(crate) fn new(device: &wgpu::Device) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("chart.wgsl"));
 
-        // Bind group 0 holds screen settings; group 1 holds shape data.
-
+        // Group 0 holds screen settings; group 1 holds shape data.
         let global_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("Global Environment Bind Group Layout 0"),
+                label: Some("Screen settings layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
@@ -267,10 +283,10 @@ impl GpuShared {
                 }],
             });
 
-        // Shape data for circles, rectangles, lines and gradients.
+        // Instance data for circles, rectangles, lines and gradients.
         let instance_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("Universal Instance Bind Group Layout 1"),
+                label: Some("Instance layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
@@ -283,10 +299,10 @@ impl GpuShared {
                 }],
             });
 
-        // Path drawing needs points, styles, arguments and dash data.
+        // Path data: points, styles, arguments and the dash pattern.
         let path_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("Path Storage Bind Group Layout 1"),
+                label: Some("Path layout"),
                 entries: &[
                     wgpu::BindGroupLayoutEntry {
                         binding: 0,
@@ -333,7 +349,6 @@ impl GpuShared {
                 ],
             });
 
-        // Create one pipeline for each kind of shape.
         let instance_groups = [&global_bind_group_layout, &instance_bind_group_layout];
         let circle_pipeline = Self::create_pipeline(
             device,
@@ -362,8 +377,7 @@ impl GpuShared {
             &[],
             wgpu::PrimitiveTopology::TriangleStrip,
         );
-        // The polygon pass reads its vertices from a vertex buffer, and only
-        // needs the global group.
+        // Polygons come from a vertex buffer and need only the screen group.
         let polygon_pipeline = Self::create_pipeline(
             device,
             &shader,
@@ -383,7 +397,6 @@ impl GpuShared {
             wgpu::PrimitiveTopology::TriangleStrip,
         );
 
-        // Path Simple Pipeline
         let path_simple_pipeline = Self::create_pipeline(
             device,
             &shader,
@@ -394,18 +407,13 @@ impl GpuShared {
             wgpu::PrimitiveTopology::TriangleList,
         );
 
-        // Complex Path Pipeline
-        // Shared pipeline layout utilizing only global environment uniforms
-        let complex_path_pipeline_layout = GpuShared::pipeline_layout(
-            device,
-            "Complex Path Pipeline Layout",
-            &[&global_bind_group_layout],
-        );
+        let complex_path_pipeline_layout =
+            GpuShared::pipeline_layout(device, "Complex path layout", &[&global_bind_group_layout]);
 
-        // PASS 1: STENCIL PIPELINE - Generates the polygon mask via odd-even inversion (Color write disabled)
+        // Stencil pass: invert coverage for each ring, with no colour output.
         let complex_stencil_pipeline =
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("Complex Path - Stencil Pass Pipeline"),
+                label: Some("Complex path stencil pipeline"),
                 layout: Some(&complex_path_pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
@@ -419,7 +427,7 @@ impl GpuShared {
                     targets: &[Some(wgpu::ColorTargetState {
                         format: wgpu::TextureFormat::Rgba8Unorm,
                         blend: None,
-                        write_mask: wgpu::ColorWrites::empty(), // No color writes completely for the stencil pass
+                        write_mask: wgpu::ColorWrites::empty(),
                     })],
                     compilation_options: Default::default(),
                 }),
@@ -429,7 +437,6 @@ impl GpuShared {
                     cull_mode: None,
                     ..Default::default()
                 },
-                // Invert bits on pass to natively resolve self-intersections and concavity.
                 depth_stencil: Some(depth_stencil(wgpu::StencilState {
                     front: wgpu::StencilFaceState {
                         compare: wgpu::CompareFunction::Always,
@@ -451,10 +458,10 @@ impl GpuShared {
                 cache: None,
             });
 
-        // PASS 2: COVER PIPELINE - Rasterizes the bounding color quad, filling and auto-clearing the masked region
+        // Cover pass: paint where the stencil is non-zero, then clear it.
         let complex_cover_pipeline =
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("Complex Path - Cover Pass Pipeline"),
+                label: Some("Complex path cover pipeline"),
                 layout: Some(&complex_path_pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
@@ -468,7 +475,7 @@ impl GpuShared {
                     targets: &[Some(wgpu::ColorTargetState {
                         format: wgpu::TextureFormat::Rgba8Unorm,
                         blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL, // Restore color channel writing
+                        write_mask: wgpu::ColorWrites::ALL,
                     })],
                     compilation_options: Default::default(),
                 }),
@@ -478,7 +485,6 @@ impl GpuShared {
                     cull_mode: None,
                     ..Default::default()
                 },
-                // Render colour where the stencil is non-zero, resetting it to zero.
                 depth_stencil: Some(depth_stencil(wgpu::StencilState {
                     front: wgpu::StencilFaceState {
                         compare: wgpu::CompareFunction::NotEqual,
@@ -530,12 +536,9 @@ impl GpuShared {
         })
     }
 
-    /// Builds one render pipeline.
-    ///
-    /// All pipelines share the same blend, depth and stencil setup. Only the
-    /// name, shader entry points, bind groups, vertex layout and topology are
-    /// given here. The two passes for shapes with holes are built separately
-    /// because they use different stencil settings.
+    /// Builds one render pipeline with the shared blend and depth/stencil setup.
+    /// The two passes for paths with holes are built separately because they
+    /// use different stencil settings.
     fn create_pipeline(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
@@ -545,17 +548,13 @@ impl GpuShared {
         vertex_buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
         topology: wgpu::PrimitiveTopology,
     ) -> wgpu::RenderPipeline {
-        let pipeline_layout = Self::pipeline_layout(
-            device,
-            &format!("{label} Pipeline Layout"),
-            bind_group_layouts,
-        );
+        let pipeline_layout = Self::pipeline_layout(device, label, bind_group_layouts);
 
         let vs = format!("{entry}_vs");
         let fs = format!("{entry}_fs");
 
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(&format!("{label} Render Pipeline")),
+            label: Some(label),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
                 module: shader,
@@ -590,18 +589,11 @@ impl GpuShared {
     }
 }
 
-fn data_usage() -> wgpu::BufferUsages {
-    wgpu::BufferUsages::STORAGE
-        | wgpu::BufferUsages::COPY_DST
-        | wgpu::BufferUsages::VERTEX
-        | wgpu::BufferUsages::INDEX
-}
-
 /// A CPU staging array plus a GPU buffer that grows to fit it.
 ///
 /// The CPU vector keeps its capacity between frames and the GPU buffer is
-/// rewritten in place with `queue.write_buffer`, reallocating only when the
-/// frame needs more room than any previous frame.
+/// rewritten in place with `queue.write_buffer`, reallocating only when a frame
+/// needs more room than any previous frame.
 struct GrowBuffer<T: Pod> {
     data: Vec<T>,
     buffer: wgpu::Buffer,
@@ -612,8 +604,8 @@ struct GrowBuffer<T: Pod> {
 impl<T: Pod> GrowBuffer<T> {
     fn new(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages) -> Self {
         let usage = usage | wgpu::BufferUsages::COPY_DST;
-        // A storage binding must not be empty, so every buffer starts with one
-        // zero element. Frames that use the buffer overwrite it.
+        // Storage bindings cannot be empty, so every buffer starts with one
+        // zero element.
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some(label),
             contents: bytemuck::cast_slice(&[T::zeroed()]),
@@ -635,11 +627,11 @@ impl<T: Pod> GrowBuffer<T> {
         self.data.extend(values);
     }
 
-    fn len(&self) -> usize {
+    const fn len(&self) -> usize {
         self.data.len()
     }
 
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
@@ -660,7 +652,7 @@ impl<T: Pod> GrowBuffer<T> {
                 .next_power_of_two()
                 .max(self.capacity.saturating_mul(2));
             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("Chart instance buffer"),
+                label: Some("Chart data buffer"),
                 size: (capacity * std::mem::size_of::<T>()) as u64,
                 usage: self.usage,
                 mapped_at_creation: false,
@@ -692,6 +684,39 @@ fn storage_bind_group(
     })
 }
 
+fn path_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    points: &wgpu::Buffer,
+    styles: &wgpu::Buffer,
+    args: &wgpu::Buffer,
+    dash: &wgpu::Buffer,
+) -> wgpu::BindGroup {
+    let entries = [points, styles, args, dash];
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Path storage"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(entries[0].as_entire_buffer_binding()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Buffer(entries[1].as_entire_buffer_binding()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Buffer(entries[2].as_entire_buffer_binding()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Buffer(entries[3].as_entire_buffer_binding()),
+            },
+        ],
+    })
+}
+
 /// One kind of instance data: the staging array and the bind group that reads
 /// its GPU buffer.
 struct InstanceBatch<T: Pod> {
@@ -701,19 +726,16 @@ struct InstanceBatch<T: Pod> {
 
 impl<T: Pod> InstanceBatch<T> {
     fn new(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, label: &str) -> Self {
-        let buffer = GrowBuffer::new(device, label, data_usage());
+        let buffer = GrowBuffer::new(device, label, wgpu::BufferUsages::STORAGE);
         let bind_group = storage_bind_group(device, layout, &buffer.buffer, label);
-        Self {
-            buffer,
-            bind_group,
-        }
+        Self { buffer, bind_group }
     }
 
     fn push(&mut self, value: T) {
         self.buffer.push(value);
     }
 
-    fn len(&self) -> usize {
+    const fn len(&self) -> usize {
         self.buffer.len()
     }
 
@@ -739,25 +761,23 @@ pub struct WgpuBackend {
     queue: wgpu::Queue,
     shared: Arc<GpuShared>,
 
-    // Per-frame screen settings. The bind group keeps the uniform buffer alive.
+    // Screen settings. The bind group keeps the uniform buffer alive.
     _uniform_buffer: wgpu::Buffer,
     global_bind_group: wgpu::BindGroup,
 
-    // Primitive instance storage.
+    // Instance storage.
     circles: InstanceBatch<GpuPoint>,
     rects: InstanceBatch<GpuRect>,
     lines: InstanceBatch<GpuLine>,
     gradient_rects: InstanceBatch<GpuGradientRect>,
 
-    // Polygon vertex and index storage.
+    // Polygon geometry.
     polygon_vertices: GrowBuffer<PathVertex>,
-    /// Polygon indices. Large layers can have more than 65,535 vertices, which
-    /// a `u16` cannot address, so 32 bits are stored.
+    /// Indices are 32-bit because a layer can exceed 65,535 vertices.
     polygon_indices: GrowBuffer<u32>,
 
-    // Path storage. Points are shared by all paths in a frame through flat
-    // arrays; a path is an argument record referencing a point range and a
-    // style record.
+    // Path storage. A path is an argument record referring to a range of
+    // points and one style record.
     path_points: GrowBuffer<GpuPathPoint>,
     path_styles: GrowBuffer<GpuPathStyle>,
     path_args: GrowBuffer<GpuPathArgs>,
@@ -766,22 +786,22 @@ pub struct WgpuBackend {
     path_dash: GrowBuffer<f32>,
     path_bind_group: Option<wgpu::BindGroup>,
 
-    /// Text calls collected for the caller to draw, since the shader has no text.
+    /// Text calls deferred until the caller composites them.
     pub(crate) collected_texts: Vec<TextConfig>,
-    // Each batch and the clip rectangle active when it was recorded.
+    // Draw batches with the clip rectangle active when each was recorded.
     #[allow(clippy::type_complexity)]
     batches: Vec<(DrawBatch, Option<(u32, u32, u32, u32)>)>,
-    /// The current clip rectangle in pixels.
+    /// Current clip rectangle in pixels.
     current_scissor: Option<(u32, u32, u32, u32)>,
     /// Clip rectangles saved by enclosing groups.
     scissor_stack: Vec<Option<(u32, u32, u32, u32)>>,
-    /// Target size in device pixels.
+    /// Target width in device pixels.
     physical_width: u32,
-    /// Target size in device pixels.
+    /// Target height in device pixels.
     physical_height: u32,
     scale_factor: f32,
 
-    // Off-screen buffer used to fill shapes with holes.
+    // Stencil attachment for paths with holes.
     depth_stencil_view: wgpu::TextureView,
 }
 
@@ -820,55 +840,42 @@ impl WgpuBackend {
             _padding: 0.0,
         };
         let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Uniform Buffer - Group 0"),
+            label: Some("Screen uniforms"),
             contents: bytemuck::cast_slice(&[uniforms]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let global_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Global Environment Bind Group 0"),
+            label: Some("Screen settings"),
             layout: &shared.global_bind_group_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: wgpu::BindingResource::Buffer(
-                    uniform_buffer.as_entire_buffer_binding(),
-                ),
+                resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()),
             }],
         });
 
-        let circles = InstanceBatch::new(
-            &device,
-            &shared.instance_bind_group_layout,
-            "Circle Instance Group 1",
-        );
-        let rects = InstanceBatch::new(
-            &device,
-            &shared.instance_bind_group_layout,
-            "Rect Instance Group 1",
-        );
-        let lines = InstanceBatch::new(
-            &device,
-            &shared.instance_bind_group_layout,
-            "Line Instance Group 1",
-        );
+        let circles = InstanceBatch::new(&device, &shared.instance_bind_group_layout, "Circles");
+        let rects = InstanceBatch::new(&device, &shared.instance_bind_group_layout, "Rects");
+        let lines = InstanceBatch::new(&device, &shared.instance_bind_group_layout, "Lines");
         let gradient_rects = InstanceBatch::new(
             &device,
             &shared.instance_bind_group_layout,
-            "Gradient Rect Instance Group 1",
+            "Gradient rects",
         );
 
-        let polygon_vertices = GrowBuffer::new(&device, "Polygon Vertex Buffer", data_usage());
-        let polygon_indices = GrowBuffer::new(&device, "Polygon Index Buffer", data_usage());
+        let polygon_vertices =
+            GrowBuffer::new(&device, "Polygon vertices", wgpu::BufferUsages::VERTEX);
+        let polygon_indices =
+            GrowBuffer::new(&device, "Polygon indices", wgpu::BufferUsages::INDEX);
 
-        let path_points = GrowBuffer::new(&device, "Path Points Buffer", data_usage());
-        let path_styles = GrowBuffer::new(&device, "Path Styles Buffer", data_usage());
-        let path_args = GrowBuffer::new(&device, "Path Args Buffer", data_usage());
-        let path_dash = GrowBuffer::new(&device, "Path Dash Buffer", data_usage());
+        let path_points = GrowBuffer::new(&device, "Path points", wgpu::BufferUsages::STORAGE);
+        let path_styles = GrowBuffer::new(&device, "Path styles", wgpu::BufferUsages::STORAGE);
+        let path_args = GrowBuffer::new(&device, "Path arguments", wgpu::BufferUsages::STORAGE);
+        let path_dash = GrowBuffer::new(&device, "Path dashes", wgpu::BufferUsages::STORAGE);
 
-        // STENCIL MASK BUFFER FOR HETEROGENEOUS VECTOR FILLS
         let physical_width = (screen_width as f32 * scale_factor).round() as u32;
         let physical_height = (screen_height as f32 * scale_factor).round() as u32;
         let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("2D Vector Stencil Texture"),
+            label: Some("Stencil texture"),
             size: wgpu::Extent3d {
                 width: physical_width.max(1),
                 height: physical_height.max(1),
@@ -912,13 +919,12 @@ impl WgpuBackend {
         }
     }
 
-    /// Adds a draw command, merging it into the previous batch when possible,
-    /// so many shapes become one GPU draw call.
+    /// Records a draw command, merging it into the previous batch when both
+    /// use the same primitive and clip.
     fn push_batch(&mut self, batch_type: BatchType, count: u32) {
         if count == 0 {
             return;
         }
-        // BATCH MERGING: Only merge if the primitive type AND the scissor clipping state are identical.
         if self
             .batches
             .last()
@@ -949,7 +955,6 @@ impl WgpuBackend {
             }
         }
 
-        // FALLBACK / ISOLATION: Create a new draw batch paired with the current active scissor state.
         let new_batch = match batch_type {
             BatchType::Circle => DrawBatch::Circle {
                 start: self.circles.len() as u32 - count,
@@ -984,9 +989,8 @@ impl WgpuBackend {
         self.batches.push((new_batch, self.current_scissor));
     }
 
-    /// Records one stroked path (one instance of the hardware extrusion
-    /// pipeline), merging neighbouring paths that have the same segment count
-    /// into one instanced draw.
+    /// Records one stroked path, merging neighbouring paths with the same
+    /// segment count into one instanced draw.
     fn push_path_batch(&mut self, path_idx: u32, point_count: u32) {
         if let Some((last_batch, scissor)) = self.batches.last_mut()
             && *scissor == self.current_scissor
@@ -1030,8 +1034,7 @@ impl WgpuBackend {
         self.collected_texts.clear();
     }
 
-    /// Appends one subpath's points, arc length and style, then records the
-    /// stroke instance. `place` maps a template vertex into layer space.
+    /// Emits a stroked path. `place` maps template vertices into layer space.
     #[allow(clippy::too_many_arguments)]
     fn stroke_path_placed<P: Fn(Precision, Precision) -> (Precision, Precision)>(
         &mut self,
@@ -1053,22 +1056,19 @@ impl WgpuBackend {
                 continue;
             }
 
-            // A closed subpath needs its first point re-appended: this shader
-            // extrudes one quad per consecutive pair and never wraps.
+            // The shader extrudes one quad per consecutive pair, so a closed
+            // subpath repeats its first point at the end.
             let close_loop = PathConfig::stroke_closes(topology, points);
 
             let start_point_idx = self.path_points.len() as u32;
             let mut point_count = 0u32;
 
-            // Push the points while accumulating the arc length the dashed
-            // stroke measures against. Solid strokes do not need the length.
+            // Dashes measure against cumulative arc length; solid strokes skip it.
             let mut arc_len = 0.0f32;
             let mut previous: Option<(f32, f32)> = None;
             for &(x, y) in points {
                 let (x, y) = place(x, y);
-                if has_dash
-                    && let Some((px, py)) = previous
-                {
+                if has_dash && let Some((px, py)) = previous {
                     arc_len += ((x - px).powi(2) + (y - py).powi(2)).sqrt();
                 }
                 self.path_points.push(GpuPathPoint { x, y, len: arc_len });
@@ -1077,9 +1077,7 @@ impl WgpuBackend {
             }
             if close_loop {
                 let (x, y) = place(points[0].0, points[0].1);
-                if has_dash
-                    && let Some((px, py)) = previous
-                {
+                if has_dash && let Some((px, py)) = previous {
                     arc_len += ((x - px).powi(2) + (y - py).powi(2)).sqrt();
                 }
                 self.path_points.push(GpuPathPoint { x, y, len: arc_len });
@@ -1110,10 +1108,8 @@ impl WgpuBackend {
         }
     }
 
-    /// Writes the clamped dash pattern into the flat dash buffer once and
-    /// returns its slice, following the SVG rules: negative entries clamp to
-    /// zero, an odd list is repeated so it alternates dash/gap, and a pattern
-    /// with no positive entry is a solid stroke (`len == 0`).
+    /// Appends the normalized SVG dash pattern and returns its slice; length
+    /// zero means a solid stroke.
     fn push_dash_pattern(&mut self, dash: &[Precision]) -> (f32, f32) {
         let start = self.path_dash.len();
         for value in PathConfig::normalized_dash_iter(dash) {
@@ -1123,13 +1119,11 @@ impl WgpuBackend {
         (start as f32, len as f32)
     }
 
-    /// Complex Path (Stencil-then-Cover universal concave polygon filler).
+    /// Fills a concave or multi-ring path with stencil-then-cover.
     ///
-    /// Every subpath contributes a triangle fan to the stencil pass. The
-    /// stencil inverts on every covered sample, so the cover pass fills the
-    /// even-odd interior: an outer ring plus its inner rings becomes a region
-    /// with holes. One cover quad over the combined bounding box paints the
-    /// result.
+    /// Each ring contributes a triangle fan to the stencil pass, which inverts
+    /// coverage for a pixel each time it is drawn. The cover pass then paints
+    /// the even-odd interior, so inner rings become holes.
     fn fill_path_complex_placed<P: Fn(Precision, Precision) -> (Precision, Precision)>(
         &mut self,
         subpaths: &[Vec<(Precision, Precision)>],
@@ -1174,7 +1168,7 @@ impl WgpuBackend {
 
         self.push_batch(BatchType::PathComplexStencil, stencil_index_count);
 
-        // Second pass: paint the marked pixels.
+        // Cover pass: paint the marked pixels.
         let fill = fill.rgba();
         let fill_color = [fill[0], fill[1], fill[2], fill[3] * opacity];
         let cover_base = self.polygon_vertices.len() as u32;
@@ -1242,10 +1236,9 @@ impl WgpuBackend {
         self.push_batch(BatchType::Polygon, index_count);
     }
 
-    /// Emits a path's fill and/or stroke once, with every vertex mapped by
-    /// `place`. This is the shared path used by a one-off `draw_path` and by
-    /// every copy in a `ShapeRun`, so both produce identical geometry without
-    /// allocating intermediate placed copies.
+    /// Emits a path's fill and stroke once with every vertex mapped by `place`.
+    /// Both `draw_path` and `ShapeRun` copies use this path, so the geometry is
+    /// identical and no intermediate placed copies are allocated.
     #[allow(clippy::too_many_arguments)]
     fn emit_path<P: Fn(Precision, Precision) -> (Precision, Precision)>(
         &mut self,
@@ -1293,20 +1286,11 @@ impl WgpuBackend {
                 } else if has_fill {
                     // Auto anti-aliasing fringe: a zero-width stroke in the
                     // fill colour relies on the shader's screen-space padding.
-                    self.stroke_path_placed(
-                        subpaths,
-                        topology,
-                        place,
-                        fill,
-                        0.0,
-                        opacity,
-                        &[],
-                    );
+                    self.stroke_path_placed(subpaths, topology, place, fill, 0.0, opacity, &[]);
                 }
             }
             PathTopology::Convex | PathTopology::Complex => {
-                // A multi-ring `Convex` path is not convex as a whole; the
-                // even-odd stencil path is the correct fallback.
+                // Multiple rings are not a convex shape as a whole.
                 if has_fill {
                     self.fill_path_complex_placed(subpaths, place, fill, opacity);
                 }
@@ -1321,29 +1305,19 @@ impl WgpuBackend {
                         dash,
                     );
                 } else if has_fill {
-                    self.stroke_path_placed(
-                        subpaths,
-                        topology,
-                        place,
-                        fill,
-                        0.0,
-                        opacity,
-                        &[],
-                    );
+                    self.stroke_path_placed(subpaths, topology, place, fill, 0.0, opacity, &[]);
                 }
             }
         }
     }
-
-    // Send the frame to the GPU.
 
     pub fn flush_and_render(
         &mut self,
         view: &wgpu::TextureView, // Required to bind the hardware stencil attachment
         output_ledger: &mut Vec<TextConfig>,
     ) {
-        // Upload the collected shape data to the GPU. Buffers persist across
-        // frames and are rewritten in place unless a frame needs more room.
+        // Upload staged geometry. Buffers persist across frames and are
+        // rewritten in place unless a frame needs more room.
         {
             let Self {
                 device,
@@ -1356,18 +1330,12 @@ impl WgpuBackend {
                 ..
             } = self;
             let layout = &shared.instance_bind_group_layout;
-            circles.upload(device, queue, layout, "Circle Instance Group 1");
-            rects.upload(device, queue, layout, "Rect Instance Group 1");
-            lines.upload(device, queue, layout, "Line Instance Group 1");
-            gradient_rects.upload(
-                device,
-                queue,
-                layout,
-                "Gradient Rect Instance Group 1",
-            );
+            circles.upload(device, queue, layout, "Circles");
+            rects.upload(device, queue, layout, "Rects");
+            lines.upload(device, queue, layout, "Lines");
+            gradient_rects.upload(device, queue, layout, "Gradient rects");
         }
 
-        // Shared buffer allocation for both standard polygons and complex path geometry
         self.polygon_vertices.upload(&self.device, &self.queue);
         self.polygon_indices.upload(&self.device, &self.queue);
 
@@ -1378,44 +1346,19 @@ impl WgpuBackend {
             recreated |= self.path_args.upload(&self.device, &self.queue);
             recreated |= self.path_dash.upload(&self.device, &self.queue);
             if recreated {
-                self.path_bind_group = Some(self.device.create_bind_group(
-                    &wgpu::BindGroupDescriptor {
-                        label: Some("Path Bind Group 1"),
-                        layout: &self.shared.path_bind_group_layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::Buffer(
-                                    self.path_points.buffer.as_entire_buffer_binding(),
-                                ),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::Buffer(
-                                    self.path_styles.buffer.as_entire_buffer_binding(),
-                                ),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 2,
-                                resource: wgpu::BindingResource::Buffer(
-                                    self.path_args.buffer.as_entire_buffer_binding(),
-                                ),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 3,
-                                resource: wgpu::BindingResource::Buffer(
-                                    self.path_dash.buffer.as_entire_buffer_binding(),
-                                ),
-                            },
-                        ],
-                    },
+                self.path_bind_group = Some(path_bind_group(
+                    &self.device,
+                    &self.shared.path_bind_group_layout,
+                    &self.path_points.buffer,
+                    &self.path_styles.buffer,
+                    &self.path_args.buffer,
+                    &self.path_dash.buffer,
                 ));
             }
         }
 
-        // Main descriptor incorporating the mandatory stencil target attachment
         let render_pass_desc = wgpu::RenderPassDescriptor {
-            label: Some("Main Render Pass"),
+            label: Some("Chart render pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view,
                 resolve_target: None,
@@ -1425,7 +1368,6 @@ impl WgpuBackend {
                 },
                 depth_slice: None,
             })],
-            // Binds depth_stencil and clears the stencil buffer to 0 at the start of the frame
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.depth_stencil_view,
                 depth_ops: None,
@@ -1442,17 +1384,13 @@ impl WgpuBackend {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Render Encoder"),
+                label: Some("Chart encoder"),
             });
 
-        // Draw the collected batches, updating the scissor only when it changes.
         {
             let mut pass = encoder.begin_render_pass(&render_pass_desc);
-
-            // Bind global environment once for the entire pass
             pass.set_bind_group(0, &self.global_bind_group, &[]);
 
-            // Last scissor rectangle sent to the GPU.
             let mut active_scissor: Option<(u32, u32, u32, u32)> = None;
 
             for (batch, scissor) in &self.batches {
@@ -1460,7 +1398,6 @@ impl WgpuBackend {
                     if let Some((x, y, w, h)) = scissor {
                         pass.set_scissor_rect(*x, *y, *w, *h);
                     } else {
-                        // Restore to full-screen viewport when no clipping is active
                         pass.set_scissor_rect(0, 0, self.physical_width, self.physical_height);
                     }
                     active_scissor = *scissor;
@@ -1492,7 +1429,6 @@ impl WgpuBackend {
                         index_count,
                     } => {
                         pass.set_pipeline(&self.shared.polygon_pipeline);
-                        // Polygon does not rely on Group 1 instance storage
                         pass.set_vertex_buffer(0, self.polygon_vertices.buffer.slice(..));
                         pass.set_index_buffer(
                             self.polygon_indices.buffer.slice(..),
@@ -1516,7 +1452,6 @@ impl WgpuBackend {
                             );
                         }
                     }
-                    // COMPONENT 1: Stencil Pass - Carves the winding topology into the stencil target
                     DrawBatch::PathComplexStencil {
                         index_start,
                         index_count,
@@ -1527,10 +1462,9 @@ impl WgpuBackend {
                             self.polygon_indices.buffer.slice(..),
                             wgpu::IndexFormat::Uint32,
                         );
-                        pass.set_stencil_reference(0); // Sets baseline comparison reference
+                        pass.set_stencil_reference(0);
                         pass.draw_indexed(*index_start..(*index_start + *index_count), 0, 0..1);
                     }
-                    // COMPONENT 2: Cover Pass - Fills pixels matching the mask, resetting the stencil to 0 inline
                     DrawBatch::PathComplexCover {
                         index_start,
                         index_count,
@@ -1548,14 +1482,11 @@ impl WgpuBackend {
             }
         }
 
-        // Submit operational command buffer stream to the GPU graphics queue
         self.queue.submit(Some(encoder.finish()));
 
-        // Offload UI text configurations for external composition passes
         output_ledger.clear();
         output_ledger.append(&mut self.collected_texts);
 
-        // Reset temporary buffers and batch lists for the next rendering cycle
         self.reset();
     }
 }
@@ -1567,13 +1498,12 @@ impl RenderBackend for WgpuBackend {
             return;
         };
 
-        // Convert virtual logical coordinates into physical pixels
         let physical_x = ((rect.x as f32) * self.scale_factor).max(0.0) as u32;
         let physical_y = ((rect.y as f32) * self.scale_factor).max(0.0) as u32;
         let physical_w = ((rect.width as f32) * self.scale_factor).max(0.0) as u32;
         let physical_h = ((rect.height as f32) * self.scale_factor).max(0.0) as u32;
 
-        // Clamp tightly to the safe physical boundaries to prevent WGPU panic/crashes
+        // Clamp to the target bounds.
         let x = physical_x.min(self.physical_width);
         let y = physical_y.min(self.physical_height);
         let w = physical_w.min(self.physical_width.saturating_sub(x));
@@ -1587,7 +1517,6 @@ impl RenderBackend for WgpuBackend {
     }
 
     fn end_group(&mut self) {
-        // Restore the scissor of the enclosing scope (or the full viewport).
         self.current_scissor = self.scissor_stack.pop().flatten();
     }
 
@@ -1596,8 +1525,7 @@ impl RenderBackend for WgpuBackend {
             return;
         }
         match run.template {
-            // One instance per copy; all copies in the run share a paint, so
-            // they are collected into a single merged draw call.
+            // One instance per copy; the run shares one paint and one draw call.
             ShapeTemplate::Circle => {
                 let fill = run.fill.rgba();
                 let stroke = run.stroke.rgba();
@@ -1712,7 +1640,6 @@ impl RenderBackend for WgpuBackend {
         self.push_batch(BatchType::Line, 1);
     }
 
-    /// Draws an axis-aligned rectangle filled with a linear gradient.
     fn draw_gradient_rect(&mut self, config: GradientRectConfig) {
         if config.stops.is_empty() {
             return;
@@ -1790,8 +1717,7 @@ impl RenderBackend for WgpuBackend {
         self.push_batch(BatchType::GradientRect, count);
     }
 
-    /// Dispatches a path to the stroke, convex-fill or stencil-then-cover
-    /// pipeline according to its topology.
+    /// Chooses the stroke, convex-fill or stencil-then-cover path by topology.
     fn draw_path(&mut self, config: PathConfig) {
         let place = |x: Precision, y: Precision| (x, y);
         self.emit_path(

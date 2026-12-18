@@ -15,39 +15,39 @@ pub struct TemporalScale {
 
 /// Human-friendly time intervals for axis ticks.
 const TICK_LADDER: &[(Duration, &str)] = &[
-    // --- Sub-second ---
+    // Sub-second
     (Duration::microseconds(1), "microsecond"),
     (Duration::microseconds(10), "microsecond"),
     (Duration::microseconds(100), "microsecond"),
     (Duration::milliseconds(1), "millisecond"),
     (Duration::milliseconds(10), "millisecond"),
     (Duration::milliseconds(100), "millisecond"),
-    // --- Seconds ---
+    // Seconds
     (Duration::seconds(1), "second"),
     (Duration::seconds(5), "second"),
     (Duration::seconds(15), "second"),
     (Duration::seconds(30), "second"),
-    // --- Minutes ---
+    // Minutes
     (Duration::minutes(1), "minute"),
     (Duration::minutes(5), "minute"),
     (Duration::minutes(15), "minute"),
     (Duration::minutes(30), "minute"),
-    // --- Hours ---
+    // Hours
     (Duration::hours(1), "hour"),
     (Duration::hours(3), "hour"),
     (Duration::hours(6), "hour"),
     (Duration::hours(12), "hour"),
-    // --- Days & Weeks ---
+    // Days & Weeks
     (Duration::days(1), "day"),
     (Duration::days(2), "day"),
     (Duration::days(7), "day"),
     (Duration::days(14), "day"),
-    // --- Months (Average) ---
+    // Months (Average)
     (Duration::seconds(2629746), "month"),
     (Duration::seconds(5259492), "month"),
     (Duration::seconds(7889238), "month"),
     (Duration::seconds(15778476), "month"),
-    // --- Years (Average) ---
+    // Years (Average)
     (Duration::seconds(31557600), "year"),
     (Duration::seconds(63115200), "year"),
     (Duration::seconds(157788000), "year"),

@@ -1,23 +1,15 @@
-// Draws shapes and lines on the GPU.
-// Group 0 holds the shared screen settings; group 1 holds the shapes.
+// Shape shaders. Group 0 holds screen settings; group 1 holds shape data.
 
 struct Uniforms {
     screen_width: f32,
     screen_height: f32,
     scale_factor: f32,
-    _padding: f32, // Preserves strict 16-byte alignment for std140 layout
+    _padding: f32, // Keeps the uniform block 16-byte aligned.
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 
-
-// ============================================================================
-// SECTION 2: INSTANCE DATA STRUCTURES & ISOLATED BINDINGS (GROUP 1)
-// ============================================================================
-
-// ----------------------------------------------------------------------------
-// 2.1 Circle Data & Binding
-// ----------------------------------------------------------------------------
+// Per-instance shape data. All shapes in one draw call share this layout slot.
 struct PointData {
     x: f32,
     y: f32,
@@ -34,9 +26,6 @@ struct PointData {
 };
 @group(1) @binding(0) var<storage, read> circles: array<PointData>;
 
-// ----------------------------------------------------------------------------
-// 2.2 Rectangle Data & Binding
-// ----------------------------------------------------------------------------
 struct RectData {
     x: f32,
     y: f32,
@@ -55,9 +44,6 @@ struct RectData {
 };
 @group(1) @binding(0) var<storage, read> rects: array<RectData>;
 
-// ----------------------------------------------------------------------------
-// 2.3 Line Data & Binding
-// ----------------------------------------------------------------------------
 struct LineData {
     x1: f32,
     y1: f32,
@@ -68,15 +54,12 @@ struct LineData {
     b: f32,
     a: f32,
     width: f32,
-    _pad1: f32, // Padding fields to guarantee 16-byte structural boundaries
+    _pad1: f32,
     _pad2: f32,
     _pad3: f32,
 };
 @group(1) @binding(0) var<storage, read> lines: array<LineData>;
 
-// ----------------------------------------------------------------------------
-// 2.4 Gradient Rectangle Data & Binding
-// ----------------------------------------------------------------------------
 struct GradientRectData {
     x: f32,
     y: f32,
@@ -95,15 +78,11 @@ struct GradientRectData {
 };
 @group(1) @binding(0) var<storage, read> gradient_rects: array<GradientRectData>;
 
-// ----------------------------------------------------------------------------
-// 2.5 Polyline Path Extrusion Data & Binding
-// Note: Requires 3 distinct storage slots to handle decoupled streaming queues
-// ----------------------------------------------------------------------------
+// Path data: points, styles, argument records and the shared dash pattern.
 struct PathPointData {
     x: f32,
     y: f32,
-    // Cumulative arc length from the path start. The dashed stroke measures
-    // the dash pattern against this, so dashes stay even across segments.
+    // Cumulative arc length from the path start; dashed strokes use it.
     len: f32,
 };
 
@@ -113,7 +92,7 @@ struct PathStyle {
     b: f32,
     a: f32,
     thickness: f32,
-    // Slice of `dash_pattern` for this path; dash_len == 0 is a solid stroke.
+    // Slice of `dash_pattern`; dash_len == 0 is a solid stroke.
     dash_start: f32,
     dash_len: f32,
     dash_offset: f32,
@@ -122,7 +101,7 @@ struct PathStyle {
 struct PathArgs {
     start_point_idx: u32,
     style_idx: u32,
-    _pad0: u32, 
+    _pad0: u32,
     _pad1: u32,
 };
 
@@ -131,11 +110,7 @@ struct PathArgs {
 @group(1) @binding(2) var<storage, read> path_args: array<PathArgs>;
 @group(1) @binding(3) var<storage, read> dash_pattern: array<f32>;
 
-
-// ============================================================================
-// SECTION 3: VERTEX OUTPUT PIPELINE STRUCTURES
-// ============================================================================
-
+// Values passed from the vertex stage to the fragment stage.
 struct CircleOutput {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) local_pos: vec2<f32>,
@@ -189,29 +164,16 @@ struct PathOutput {
 };
 
 
-// ============================================================================
-// SECTION 4: SIGNED DISTANCE FIELD (SDF) CORE MATH LIBRARY
-// ============================================================================
-
-/// Computes the Signed Distance Field for a perfect circle.
+// Signed distance functions for anti-aliased shapes.
 fn sd_circle(p: vec2<f32>, r: f32) -> f32 {
     return length(p) - r;
 }
 
-/// Computes the Signed Distance Field for a rectangle with optional rounded corners.
 fn sd_rounded_rect(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
     let d = abs(p) - b + vec2(r);
     return min(max(d.x, d.y), 0.0) + length(max(d, vec2(0.0))) - r;
 }
 
-
-// ============================================================================
-// SECTION 5: SHADER PIPELINES (VERTEX & FRAGMENT)
-// ============================================================================
-
-// ----------------------------------------------------------------------------
-// 5.1 Circle Pipeline
-// ----------------------------------------------------------------------------
 @vertex
 fn circle_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> CircleOutput {
     var quad = vec2<f32>();
@@ -228,8 +190,7 @@ fn circle_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
     let radius = circle.radius * scale;
     let half_stroke = (circle.stroke_width * scale) * 0.5;
 
-    // Inflate the quad only by the stroke's outer half plus a small screen-
-    // space margin for the SDF anti-aliasing fade.
+    // Quad covers the stroke plus a two-pixel fade margin for anti-aliasing.
     let extent = radius + half_stroke + 2.0;
     let local = quad * extent;
     let final_pos = vec2(circle.x, circle.y) * scale + local;
@@ -253,16 +214,13 @@ fn circle_fs(in: CircleOutput) -> @location(0) vec4<f32> {
     let dist = sd_circle(in.local_pos, in.radius);
     let aa = fwidth(dist);
 
-    // Compute Core Fill
     let fill_alpha = 1.0 - smoothstep(-aa, aa, dist);
     let fill_color = vec4(in.fill_color.rgb, in.fill_color.a * fill_alpha);
 
-    // Compute Boundary Stroke (Centered)
     let stroke_dist = abs(dist) - in.half_stroke;
     let stroke_alpha = 1.0 - smoothstep(-aa, aa, stroke_dist);
     let stroke_color = vec4(in.stroke_color.rgb, in.stroke_color.a * stroke_alpha);
 
-    // Standard Porter-Duff Over Alpha Compositing
     let out_a = stroke_color.a + fill_color.a * (1.0 - stroke_color.a);
     if (out_a <= 0.01) { discard; }
 
@@ -270,16 +228,12 @@ fn circle_fs(in: CircleOutput) -> @location(0) vec4<f32> {
     return vec4(out_rgb, out_a);
 }
 
-// ----------------------------------------------------------------------------
-// 5.2 Rectangle Pipeline
-// ----------------------------------------------------------------------------
 @vertex
 fn rect_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> RectOutput {
     let r = rects[ii];
     let scale = uniforms.scale_factor;
 
-    // Dynamic quad inflation to prevent clipping of the external stroke
-    // perimeter plus a small margin for the anti-aliasing fade.
+    // Leave room for the outer half of the stroke and the anti-aliasing fade.
     let padding = (r.stroke_width * 0.5 + 2.0) * scale;
     let half_extents = vec2(r.width, r.height) * 0.5 * scale;
     let extents = half_extents + vec2(padding);
@@ -316,16 +270,13 @@ fn rect_fs(in: RectOutput) -> @location(0) vec4<f32> {
     let dist = sd_rounded_rect(in.local_pos, in.half_extents, in.corner_radius);
     let aa = fwidth(dist);
 
-    // Compute Core Fill
     let fill_alpha = 1.0 - smoothstep(-aa, aa, dist);
     let fill_color = vec4(in.fill_color.rgb, in.fill_color.a * fill_alpha);
 
-    // Compute Boundary Stroke (Centered)
     let stroke_dist = abs(dist) - in.half_stroke;
     let stroke_alpha = 1.0 - smoothstep(-aa, aa, stroke_dist);
     let stroke_color = vec4(in.stroke_color.rgb, in.stroke_color.a * stroke_alpha);
 
-    // Alpha Compositing
     let out_a = stroke_color.a + fill_color.a * (1.0 - stroke_color.a);
     if (out_a <= 0.01) { discard; }
 
@@ -333,9 +284,6 @@ fn rect_fs(in: RectOutput) -> @location(0) vec4<f32> {
     return vec4(out_rgb, out_a);
 }
 
-// ----------------------------------------------------------------------------
-// 5.3 Line Segment Pipeline
-// ----------------------------------------------------------------------------
 @vertex
 fn line_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> LineOutput {
     let line = lines[ii];
@@ -349,7 +297,7 @@ fn line_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     }
     dir = normalize(dir);
     
-    // Extrude geometry to create sub-pixel feathering margins
+    // Extend past the stroke for the anti-aliasing fade.
     let aa_padding = 1.5; 
     let h_width = line.width * 0.5 * scale;
     let total_extruding = h_width + aa_padding;
@@ -379,7 +327,6 @@ fn line_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 
 @fragment
 fn line_fs(in: LineOutput) -> @location(0) vec4<f32> {
-    // Formulate analytical edge distance
     let dist = abs(in.v_offset) - in.half_width;
     let aa = fwidth(dist);
     let alpha = 1.0 - smoothstep(-aa, aa, dist);
@@ -389,9 +336,6 @@ fn line_fs(in: LineOutput) -> @location(0) vec4<f32> {
     return vec4(in.color.rgb, in.color.a * alpha);
 }
 
-// ----------------------------------------------------------------------------
-// 5.4 Polygon Pipeline (Triangle/Star/Diamond via Vertex Buffer)
-// ----------------------------------------------------------------------------
 @vertex
 fn polygon_vs(
     @location(0) position: vec2<f32>,
@@ -415,16 +359,12 @@ fn polygon_fs(in: PolygonOutput) -> @location(0) vec4<f32> {
     return in.color;
 }
 
-// ----------------------------------------------------------------------------
-// 5.5 Gradient Rectangle Pipeline
-// ----------------------------------------------------------------------------
 @vertex
 fn grad_rect_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> GradientRectOutput {
     let r = gradient_rects[ii];
     var quad = vec2<f32>();
     var uv = vec2<f32>();
     
-    // UV Mapping: Top=0.0 to Bottom=1.0, Left=0.0 to Right=1.0
     switch vi {
         case 0u: { quad = vec2(r.x, r.y);                uv = vec2(0.0, 0.0); }
         case 1u: { quad = vec2(r.x + r.width, r.y);      uv = vec2(1.0, 0.0); }
@@ -451,20 +391,16 @@ fn grad_rect_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32
 
 @fragment
 fn grad_rect_fs(in: GradientRectOutput) -> @location(0) vec4<f32> {
-    // Resolve interpolation axis based on CPU-provided angle parameter
     var mix_val = in.uv.x;
     if (in.vertical > 0.5) {
         mix_val = in.uv.y;
     }
 
     let src = mix(in.start_color, in.end_color, mix_val);
-    // Straight-alpha output; the pipeline's alpha blending premultiplies it.
+    // Straight-alpha output; the pipeline blend premultiplies it.
     return vec4<f32>(src.rgb, src.a * in.opacity);
 }
 
-// ----------------------------------------------------------------------------
-// 5.6 Pure GPU Polyline Extrusion Pipeline
-// ----------------------------------------------------------------------------
 @vertex
 fn path_simple_vs(
     @builtin(vertex_index) vi: u32,
@@ -508,7 +444,7 @@ fn path_simple_vs(
         default: {}
     }
 
-    // Arc length at this vertex; interpolates linearly along the segment.
+    // Arc length interpolates linearly along the segment.
     let v_len = select(
         p0.len,
         p1.len,
@@ -517,15 +453,12 @@ fn path_simple_vs(
 
     let scale = uniforms.scale_factor;
     
-    // Screen-space over-extrusion for anti-aliasing
+    // Extend in screen pixels so the stroke width does not depend on scale.
     let actual_half_width = path_style.thickness * 0.5 * scale;
-    let aa_padding = 1.5; // Extra 1.5 pixels extrusion as fade buffer for anti-aliasing
+    let aa_padding = 1.5;
     let total_extruding = actual_half_width + aa_padding;
 
-    // Separate base coordinate and extrusion vector to ensure accurate line thickness in screen pixel space
-    let screen_pos_base = raw_pos * scale;
-    let screen_offset = normal * (total_extruding * extrusion_side);
-    let screen_pos = screen_pos_base + screen_offset;
+    let screen_pos = raw_pos * scale + normal * (total_extruding * extrusion_side);
 
     let sw = uniforms.screen_width * scale;
     let sh = uniforms.screen_height * scale;
@@ -535,8 +468,7 @@ fn path_simple_vs(
     var out: PathOutput;
     out.clip_pos = vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
     out.color = vec4<f32>(path_style.r, path_style.g, path_style.b, path_style.a);
-    // Pass offset and actual target width to fragment shader for SDF clipping
-    out.v_offset = total_extruding * extrusion_side; 
+    out.v_offset = total_extruding * extrusion_side;
     out.half_width = actual_half_width;
     out.v_len = v_len;
     out.dash_start = path_style.dash_start;
@@ -547,18 +479,12 @@ fn path_simple_vs(
 
 @fragment
 fn path_simple_fs(in: PathOutput) -> @location(0) vec4<f32> {
-    // Calculate distance from current pixel to the logical edge of the line segment
     let dist = abs(in.v_offset) - in.half_width;
-    
-    // Create a precise 0.5 pixel physical anti-aliasing fade
-    let aa = fwidth(dist) * 0.5; 
+    let aa = fwidth(dist) * 0.5;
     let alpha = 1.0 - smoothstep(-aa, aa, dist);
-    
-    // Discard fully transparent redundant pixels
     if (alpha <= 0.01) { discard; }
 
-    // Dashed stroke: walk the dash pattern and drop the pixels that land in a
-    // gap. The pattern alternates dash/gap and repeats every `period`.
+    // The pattern alternates dash and gap and repeats every `period`.
     if (in.dash_len > 0.5) {
         let count = u32(in.dash_len);
         let base = u32(in.dash_start);

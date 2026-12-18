@@ -5,17 +5,9 @@ use crate::core::layer::{LineConfig, MarkRenderer, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::rule::MarkRule;
 
-// ============================================================================
-// MARK RENDERING (Rule Implementation)
-// ============================================================================
-
 impl MarkRenderer for Chart<MarkRule> {
-    /// Renders "Rule" marks, which are straight line segments typically used for
-    /// axis rulers, error bars, or range indicators.
-    ///
-    /// This implementation treats every row independently (similar to PointMark)
-    /// because each rule is a standalone geometry that doesn't require connecting
-    /// points or path interpolation.
+    /// Draws one straight segment per row, for reference lines, error bars and
+    /// range indicators.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,

@@ -386,9 +386,7 @@ pub fn flags_for(mark: &str) -> impl Iterator<Item = &'static Flag> {
     FLAGS.iter().filter(move |flag| flag.applies(mark))
 }
 
-// ---------------------------------------------------------------------------
 // The published section
-// ---------------------------------------------------------------------------
 
 /// The markers the generated section sits between in `vocabulary.md`.
 pub const SECTION_START: &str =

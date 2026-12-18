@@ -99,7 +99,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                 let total_groups = groups_counts[i];
                 let sub_idx = sub_indices[i];
 
-                // --- DODGE LOGIC ---
+                // Dodge layout.
                 // The side-by-side layout is owned by `Position`; the renderer
                 // only converts the resulting category-step shift into pixels.
                 let position = Position::Dodge {
@@ -113,7 +113,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
 
                 let x_center_n = x_norms[i]? + offset_norm;
 
-                // --- RESOLVE COLOR ---
+                // RESOLVE COLOR
                 let fill = if let Some(ref norms) = color_norms {
                     crate::render::resolve_color(
                         Some(norms[i].unwrap_or(f64::NAN)),
@@ -124,7 +124,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                     mark_config.color
                 };
 
-                // --- COORDINATE PROJECTION ---
+                // COORDINATE PROJECTION
                 // Reuse the local validated variables (q1_val, med_val, etc.)
                 // to avoid redundant indexing and Option unwrapping.
                 let (bx1, by1) = context.coord.transform(
@@ -157,7 +157,7 @@ impl MarkRenderer for Chart<MarkBoxplot> {
                     &context.panel,
                 );
 
-                // --- OUTLIER PARSING ---
+                // OUTLIER PARSING
                 let mut outlier_circles = Vec::new();
                 if mark_config.show_outliers
                     && let Some(raw_outliers) = outliers_col.get(i).to_string()

@@ -173,9 +173,7 @@ pub(crate) trait CellView {
     }
 }
 
-// ----------------------------------------------------------------------------
 // A chart, as a cell
-// ----------------------------------------------------------------------------
 
 impl CellView for LayeredChart {
     fn primitive_count(&self) -> usize {
@@ -324,9 +322,7 @@ const fn pixels(size: f64) -> u32 {
     size.round().max(1.0) as u32
 }
 
-// ----------------------------------------------------------------------------
 // The public handle
-// ----------------------------------------------------------------------------
 
 /// A view that can be placed in a cell: a finished chart, or a nested
 /// composition.

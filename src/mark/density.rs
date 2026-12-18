@@ -25,21 +25,21 @@ use crate::visual::color::SingleColor;
 /// Gaussian kernel.
 #[derive(Debug, Clone)]
 pub struct MarkDensity {
-    // --- Visual style (forwarded to the area geometry) ---
+    // Style passed to the area geometry.
     pub(crate) color: SingleColor,
     pub(crate) opacity: f64,
     pub(crate) stroke: SingleColor,
     pub(crate) stroke_width: f64,
     pub(crate) dash: Vec<f64>,
 
-    // --- Recipe parameters ---
+    // Recipe parameters.
     pub(crate) bandwidth: BandwidthType,
     pub(crate) kernel: KernelType,
     pub(crate) trim: bool,
     pub(crate) counts: bool,
     pub(crate) cumulative: bool,
 
-    // --- Resolved input columns ---
+    // Input columns.
     //
     // Cached on the first transform so a faceted re-run (when the encoding no
     // longer names the original column) can still find the value and group.

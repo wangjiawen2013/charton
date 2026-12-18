@@ -5,13 +5,8 @@ use crate::core::layer::{MarkRenderer, RectConfig, RenderBackend};
 use crate::error::ChartonError;
 use crate::mark::tick::MarkTick;
 
-// ============================================================================
-// MARK RENDERING (Tick Implementation)
-// ============================================================================
-
 impl MarkRenderer for Chart<MarkTick> {
-    /// Renders tick marks by transforming data points into thin rectangular geometries.
-    /// Projects every row's geometry independently.
+    /// Draws one thin rectangle per row at its projected position.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,

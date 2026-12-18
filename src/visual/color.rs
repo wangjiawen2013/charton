@@ -159,7 +159,7 @@ impl ColorMap {
                 t,
             ),
 
-            // --- Sequential ---
+            // Sequential
             ColorMap::Blues => Self::interpolate_stops(
                 &[
                     (0.000, 0.969, 0.984, 1.000), // #f7fbff
@@ -245,7 +245,7 @@ impl ColorMap {
                 t,
             ),
 
-            // --- Multi-hue Sequential ---
+            // Multi-hue Sequential
             ColorMap::BuGn => Self::interpolate_stops(
                 &[
                     (0.000, 0.969, 0.988, 0.992), // #f7fcfd
@@ -415,7 +415,7 @@ impl ColorMap {
                 t,
             ),
 
-            // --- Specialized ---
+            // Specialized
             ColorMap::Rainbow => Self::hsv_to_rgb((1.0 - t) * 300.0, 1.0, 1.0),
             ColorMap::Jet => Self::interpolate_stops(
                 &[
@@ -777,7 +777,7 @@ impl SingleColor {
     }
 }
 
-// --- Fluent API Support ---
+// Fluent API Support
 
 impl core::str::FromStr for SingleColor {
     type Err = ColorParseError;

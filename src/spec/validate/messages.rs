@@ -225,9 +225,7 @@ pub(super) fn missing_field_hint(context: &str, name: &str) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Stage 2: semantics that need only the document
-// ---------------------------------------------------------------------------
 
 /// serde_path_to_error's path becomes a JSON Pointer.
 ///

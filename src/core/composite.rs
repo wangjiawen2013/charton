@@ -306,7 +306,7 @@ impl LayeredChart {
         channel: Channel,
         layers: &[Arc<dyn Layer>],
     ) -> Result<Option<ResolvedSpec>, ChartonError> {
-        // --- Accumulators for Data Inference ---
+        // Accumulators for data inference.
         let mut inferred_field: Option<String> = None;
         let mut inferred_label: Option<String> = None;
         let mut inferred_type: Option<Scale> = None;
@@ -1889,8 +1889,10 @@ impl LayeredChart {
         Ok(frame_ledger)
     }
 
-    /// Future-proof entry: render chart into an external WGPU texture view.
-    /// Expects an active backend instance passed from the host application (e.g., Bevy/egui system).
+    /// Renders the chart into a caller-owned WGPU texture view.
+    ///
+    /// The host keeps one `WgpuBackend` and reuses it across frames. Text is
+    /// returned as a ledger for the host to composite.
     #[cfg(feature = "wgpu")]
     pub async fn render_to_surface(
         &self,

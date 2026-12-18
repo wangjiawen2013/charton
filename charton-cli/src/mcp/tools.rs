@@ -156,9 +156,7 @@ static TOOLS: &[Tool] = &[
     },
 ];
 
-// ---------------------------------------------------------------------------
 // Arguments
-// ---------------------------------------------------------------------------
 
 fn empty_schema() -> Value {
     json!({"type": "object", "properties": {}, "additionalProperties": false})
@@ -242,9 +240,7 @@ fn to_schema(schema: schemars::Schema) -> Value {
     serde_json::to_value(schema).unwrap_or(Value::Null)
 }
 
-// ---------------------------------------------------------------------------
 // Tools
-// ---------------------------------------------------------------------------
 
 fn get_schema(_call: Call<'_>) -> Outcome {
     Outcome::text(schema_json())
@@ -429,9 +425,7 @@ fn export_spec(call: Call<'_>) -> Outcome {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Shared plumbing
-// ---------------------------------------------------------------------------
 
 /// Deserialize arguments, turning a bad shape into a readable failure.
 fn parse<T>(arguments: &Value) -> Result<T, Outcome>

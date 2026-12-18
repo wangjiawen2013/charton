@@ -32,13 +32,13 @@ use crate::visual::color::SingleColor;
 /// Gaussian kernel with Scott's rule, and a per-group width scale.
 #[derive(Debug, Clone)]
 pub struct MarkViolin {
-    // --- Visual style ---
+    // Visual style.
     pub(crate) color: SingleColor,
     pub(crate) opacity: f64,
     pub(crate) stroke: SingleColor,
     pub(crate) stroke_width: f64,
 
-    // --- Recipe parameters ---
+    // Recipe parameters.
     pub(crate) bandwidth: BandwidthType,
     pub(crate) trim: bool,
     pub(crate) split: bool,
@@ -48,7 +48,7 @@ pub struct MarkViolin {
     pub(crate) span: f64,
     pub(crate) overlap: f64,
 
-    // --- Resolved input columns ---
+    // Input columns.
     //
     // Populated from the encodings on the first transform. A faceted chart
     // re-runs the recipe on each panel subset, at which point the encoding

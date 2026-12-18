@@ -165,7 +165,7 @@ impl Chart<MarkErrorBar> {
         context: &PanelContext,
         backend: &mut dyn RenderBackend,
     ) {
-        // --- 1. Calculate Dodge Offset ---
+        // 1. Calculate Dodge Offset
         // The side-by-side layout is owned by `Position`; this only converts the
         // resulting category-step shift into pixels.
         let position = Position::Dodge {
@@ -189,7 +189,7 @@ impl Chart<MarkErrorBar> {
             mark_config.color
         };
 
-        // --- 2. Draw Main Whisker and Caps ---
+        // 2. Draw Main Whisker and Caps
         if let (Some(yn1), Some(yn2)) = (y_min_norms[idx], y_max_norms[idx]) {
             // Transform both endpoints to pixel coordinates
             let (x_pix1, y_pix1) = context.coord.transform(x_final_n, yn1, &context.panel);
@@ -240,7 +240,7 @@ impl Chart<MarkErrorBar> {
             }
         }
 
-        // --- 3. Draw Center Point ---
+        // 3. Draw Center Point
         if let Some(center_norms) = yc_norms
             && let Some(ycn) = center_norms[idx]
         {

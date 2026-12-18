@@ -40,7 +40,7 @@ pub(crate) const DEFAULT_FONT_STACK: &str = "Inter, -apple-system, BlinkMacSyste
 #[cfg(any(feature = "png", feature = "pdf"))]
 pub(crate) const FALLBACK_FONT_STACK: &str = "'PingFang SC', 'Hiragino Sans GB', 'Heiti SC', 'Songti SC', 'Microsoft YaHei', SimHei, 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', 'WenQuanYi Zen Hei', 'Droid Sans Fallback', 'Arial Unicode MS', 'Segoe UI', 'DejaVu Sans', 'Liberation Sans', Arial";
 
-// =============================== Resolution =====================================
+// Font resolution.
 
 #[cfg(any(feature = "png", feature = "pdf"))]
 use std::sync::OnceLock;
@@ -215,7 +215,7 @@ pub(crate) fn resolve_candidates(
     Ok(ids)
 }
 
-// =============================== Text metrics ===================================
+// Text metrics.
 
 /// Converts an em size in pixels into `ab_glyph`'s [`PxScale`] for one face.
 ///
@@ -309,7 +309,7 @@ pub(crate) fn run_width(placements: &[ShapedGlyph]) -> f32 {
     placements.iter().map(|g| g.kern + g.advance).sum()
 }
 
-// =============================== Raster (PNG) ===================================
+// Raster fonts (PNG).
 
 /// A resolved raster font chain. `faces[0]` is the primary face; the rest are
 /// fallbacks for characters the earlier faces cannot draw.
@@ -406,7 +406,7 @@ pub(crate) fn get_raster_fonts(
     Ok(fonts)
 }
 
-// =============================== PDF ============================================
+// PDF fonts.
 
 /// Builds the krilla and `ab_glyph` handles for one font face.
 #[cfg(feature = "pdf")]

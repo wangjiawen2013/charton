@@ -25,7 +25,7 @@ macro_rules! load_polars_df {
             let name = series.name().to_string();
 
             match series.dtype() {
-                // --- Continuous: Numerical types ---
+                // Continuous numeric types.
                 polars::prelude::DataType::Float64 => {
                     let ca = series.f64().map_err(|e| {
                         $crate::error::ChartonError::Data(format!(
@@ -149,7 +149,7 @@ macro_rules! load_polars_df {
                     dataset.add_column(name, vec)?;
                 }
 
-                // --- Discrete: Qualitative types ---
+                // Discrete qualitative types.
                 polars::prelude::DataType::String => {
                     let ca = series.str().map_err(|e| {
                         $crate::error::ChartonError::Data(format!(
@@ -204,7 +204,7 @@ macro_rules! load_polars_df {
                     dataset.add_column(name, vec)?;
                 }
 
-                // --- Temporal: Normalized to Charton Standards ---
+                // Temporal values.
 
                 polars::prelude::DataType::Datetime(unit, _tz) => {
                     let ca = series.datetime().map_err(|e| {
@@ -385,19 +385,19 @@ macro_rules! load_polars_df {
 /// The macro itself does not panic, but it propagates errors via the `?` operator.
 #[macro_export]
 macro_rules! chart {
-    // --- MODE 1: Dataset Reference Mode ---
+    // Mode 1: dataset reference.
     // Specifically matches a reference to an existing Dataset: chart!(&ds)
     (&$ds:expr) => {
         $crate::chart::Chart::build($ds.clone())
     };
 
-    // --- MODE 2: Dataset Ownership Move Mode ---
+    // Mode 2: dataset ownership move.
     // Specifically matches an owned Dataset: chart!(ds)
     ($ds:expr) => {
         $crate::chart::Chart::build($ds)
     };
 
-    // --- MODE 3: Variadic Variable Mode ---
+    // Mode 3: variadic variable arguments.
     // We use a specialized pattern to capture either '&ident' or 'ident'
     // without using 'tt', which prevents the "leftover tokens" issue.
     ($( $(&)? $col:ident ),+ $(,)?) => {{
@@ -412,7 +412,7 @@ macro_rules! chart {
         result.and_then(|ds| $crate::chart::Chart::build(ds))
     }};
 
-    // --- INTERNAL STRICT DISPATCHER ---
+    // Internal strict dispatcher.
 
     // Sub-mode: Borrowed variable
     // This handles the logic when the caller provided '&variable'
@@ -455,7 +455,7 @@ macro_rules! load_polars_v44_52 {
             let name = series.name().to_string();
 
             match series.dtype() {
-                // --- Continuous: Numerical types ---
+                // Continuous numeric types.
                 polars::prelude::DataType::Float64 => {
                     let ca = series.f64().map_err(|e| {
                         $crate::error::ChartonError::Data(format!(
@@ -560,7 +560,7 @@ macro_rules! load_polars_v44_52 {
                     dataset.add_column(name, vec)?;
                 }
 
-                // --- Discrete: Qualitative types ---
+                // Discrete qualitative types.
                 polars::prelude::DataType::String => {
                     let ca = series.str().map_err(|e| {
                         $crate::error::ChartonError::Data(format!(
@@ -586,7 +586,7 @@ macro_rules! load_polars_v44_52 {
                     dataset.add_column(name, vec)?;
                 }
 
-                // --- Temporal: Normalized to Charton Standards ---
+                // Temporal values.
 
                 polars::prelude::DataType::Datetime(unit, _tz) => {
                     let ca = series.datetime().map_err(|e| {

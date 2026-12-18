@@ -1,28 +1,31 @@
 # GUI Integration Concepts
 
-Integrating a data visualization library into a native desktop application or game engine introduces a unique challenge: who owns the GPU context?
+A native GUI framework (Bevy, egui, Iced, winit) already owns a `wgpu` device
+and render loop. Charton offers two ways to put a chart into it:
 
-Most native frameworks (like `Bevy`, `egui`, `Iced`, or raw `winit`) create and manage their own WGPU instance, device, and render loop. If your charting library also tries to manage the GPU, you run into resource conflicts, thread blocking, or dependency hell (mismatched wgpu versions).
+| | Shared context (`render_to_surface`) | Standalone (`WgpuRenderer`) |
+|---|---|---|
+| Data flow | Charton records GPU commands into the host's texture view | Charton renders offscreen and returns RGBA bytes |
+| Readback | None | One GPU → CPU readback per image |
+| Text | Returned as a `TextConfig` ledger for the host to draw | Composited on CPU by Charton |
+| wgpu version | Must match the host's `wgpu` | Independent of the host's `wgpu` |
+| Best for | Interactive charts and dashboards | One-off images, background workers, GUI tools |
 
-Charton solves this by treating rendering as a purely functional pipeline. We offer two distinct integration strategies depending on your application's needs:
+## Sharing the GPU context
 
-## The Two Paradigms
+`chart.render_to_surface(&mut backend, &view)` records geometry directly into a
+host-owned `wgpu::TextureView`. The host keeps one `WgpuBackend` and calls it
+each frame; text comes back in the returned ledger. This path has no readback
+and is the right choice for a 60 FPS loop.
 
-| Feature | Zero-Copy Rendering (render_to_surface) | Decoupled Rendering (WgpuRenderer) |
-|------|------------------------------------------|-------------------------------------|
-| Data Flow | GPU Only (Zero-Copy) | GPU → CPU → GPU |
-| Performance | Maximum (Native 60+ FPS) | Moderate (Memory readback overhead) |
-| WGPU Context | Shared with Host App | Charton creates its own |
-| Dependency | Host and Charton wgpu versions must match | Version independent (Black-box) |
-| Best For | Game engines, fluid dashboards, real-time data | Background workers, CLI tools, basic GUI |
+Because `WgpuBackend` exposes `wgpu::Device` types from Charton's dependency,
+the host application and Charton must depend on the same `wgpu` version (for
+example `wgpu 31`).
 
-If your application demands smooth, interactive 60 FPS animations, choose Zero-Copy. If you are building a tool where charts update infrequently and you want to completely avoid dependency conflicts, choose Decoupled.
+## Standalone rendering
 
-## The WGPU Version Dilemma
-In the Rust ecosystem, sharing a GPU Context (Zero-Copy) is strictly enforced by the compiler. If your host application (e.g., Bevy) uses `wgpu v0.30` and Charton uses `wgpu v0.31`, Rust considers their `Device` types to be completely incompatible.
-
-If you cannot align the versions, you must use the `WgpuRenderer` (Decoupled Rendering). It communicates via generic CPU memory (`Vec<u8>`), making it immune to version conflicts.
-
-If you need the performance of Zero-Copy rendering, you must ensure both your host framework and Charton depend on the exact same `wgpu` crate version.
-
-The following chapters will walk you through implementing both approaches.
+`WgpuRenderer::render` owns a process-wide GPU device, renders offscreen,
+composites text and returns premultiplied RGBA bytes (`Vec<u8>`). The bytes can
+be uploaded as a texture by any framework, regardless of its `wgpu` version.
+Use it when charts update infrequently or when version isolation matters more
+than per-frame latency.

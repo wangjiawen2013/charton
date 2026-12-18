@@ -27,42 +27,21 @@ pub enum PathInterpolation {
     StepBefore,
 }
 
-/// Implements conversion from string slices to `PathInterpolation`.
-///
-/// This enables a more ergonomic Fluent API, allowing users to pass string literals
-/// like `.interpolation("step")` instead of the more verbose `PathInterpolation::StepAfter`.
+/// Parses an interpolation name (`linear`, `step`, `step-after`, `step-before`).
+/// Unknown names fall back to linear.
 impl From<&str> for PathInterpolation {
-    /// Performs the conversion.
-    ///
-    /// # Arguments
-    /// * `s` - A string slice representing the interpolation method (case-insensitive).
     fn from(s: &str) -> Self {
-        // Convert to lowercase to ensure the API is case-insensitive (e.g., "Linear" vs "linear").
         match s.to_lowercase().as_str() {
-            // Step-after: The value changes at the next data point.
-            // Often used for step functions or ECDF visualizations.
             "step" | "step-after" => PathInterpolation::StepAfter,
-
-            // Step-before: The value changes immediately at the current data point.
             "step-before" => PathInterpolation::StepBefore,
-
-            // Linear: Simple straight line segments between data points (Standard).
-            "linear" => PathInterpolation::Linear,
-
-            // Fallback: If the input string is unrecognized, default to Linear interpolation
-            // to ensure the rendering pipeline does not fail.
             _ => PathInterpolation::Linear,
         }
     }
 }
 
-// ============================================================================
-// MARK RENDERING
-// ============================================================================
 impl MarkRenderer for Chart<MarkLine> {
-    /// Transforms grouped raw data into connected paths (lines).
-    /// Handles aesthetics, statistical smoothing (LOESS), and interpolation
-    /// while maintaining Z-index order based on data appearance.
+    /// Draws one path per group, in data order, with optional smoothing and
+    /// interpolation.
     fn render_marks(
         &self,
         backend: &mut dyn RenderBackend,

@@ -62,7 +62,7 @@ impl Facet for FacetGridImpl {
         let n_rows = row_values.len().max(1);
         let n_cols = col_values.len().max(1);
 
-        // --- Pass 1: decide which axis tracks the grid needs --------------------
+        // Pass 1: decide which axis tracks the grid needs
         //
         // The grid owns the axis space, so it has to know which columns draw a y
         // axis and which rows draw an x axis *before* it can size the panels. The
@@ -85,7 +85,7 @@ impl Facet for FacetGridImpl {
             }
         }
 
-        // --- Pass 2: solve the tracks and place the panels ----------------------
+        // Pass 2: solve the tracks and place the panels
         //
         // `FacetGridGeometry` turns the flags into one shared panel size plus the
         // cumulative offset of every track; this pass only reads those back, so

@@ -131,9 +131,7 @@ pub(crate) fn parse(input: &str) -> Result<[Precision; 4], ColorParseError> {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Hex
-// ---------------------------------------------------------------------------
 
 fn parse_hex(digits: &str) -> Result<[Precision; 4], ColorParseError> {
     let bytes = digits.as_bytes();
@@ -184,9 +182,7 @@ const fn nibble(byte: u8) -> Result<u8, ColorParseError> {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Functions
-// ---------------------------------------------------------------------------
 
 /// One component of a colour function.
 ///
@@ -478,9 +474,7 @@ const fn is_value_byte(byte: u8) -> bool {
     !(byte.is_ascii_whitespace() || byte == b',' || byte == b'/' || byte == b')')
 }
 
-// ---------------------------------------------------------------------------
 // Colour space conversions
-// ---------------------------------------------------------------------------
 
 /// HSL to sRGB, all channels normalized.
 fn hsl_to_srgb(hue: Precision, saturation: Precision, lightness: Precision) -> [Precision; 3] {

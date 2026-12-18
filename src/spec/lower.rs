@@ -30,10 +30,9 @@ use crate::scale::ScaleDomain;
 use crate::scale::formatter::LabelFormat;
 use crate::spec::error::{SpecError, codes};
 use crate::spec::types::{
-    AggregateSpec, AxisDef, BandScaleSpec, BandSideSpec, BinSpec, ColorMapSpec, Config, CoordSpec,
-    DomainSpec, ExpandSpec, ExtensionMark, FieldDef, FormatSpec, KernelSpec, LevelsSpec, MarkDef,
-    MarkParams, MarkType, PaletteSpec, PointLayoutSpec, ScaleTypeSpec, Spec, SpecMark, StackSpec,
-    ThemeName,
+    AggregateSpec, AxisDef, BandScaleSpec, BandSideSpec, BinSpec, Config, CoordSpec, DomainSpec,
+    ExpandSpec, ExtensionMark, FieldDef, FormatSpec, KernelSpec, LevelsSpec, MarkParams, MarkType,
+    PaletteSpec, PointLayoutSpec, ScaleTypeSpec, Spec, SpecMark, StackSpec,
 };
 use crate::visual::color::{ColorPalette, SingleColor};
 
@@ -326,9 +325,7 @@ impl IntoEncoding for Whole {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Chart-wide metadata
-// ---------------------------------------------------------------------------
 
 fn with_metadata(chart: LayeredChart, spec: &Spec) -> LayeredChart {
     let mut chart = chart;
@@ -493,9 +490,7 @@ fn expansion(expand: ExpandSpec) -> Expansion {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Mark style
-// ---------------------------------------------------------------------------
 
 /// Every visual override a document can state about a mark.
 ///
@@ -986,9 +981,7 @@ const fn kernel_of(kernel: KernelSpec) -> crate::stats::kde::KernelType {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Encoding
-// ---------------------------------------------------------------------------
 
 fn encoding_of(
     source: &crate::spec::Encoding,
@@ -1199,9 +1192,7 @@ const fn stack_of(stack: StackSpec) -> crate::encode::y::StackMode {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Diagnostics
-// ---------------------------------------------------------------------------
 
 /// Turn a core failure into the diagnostic that says "this is our bug".
 fn internal(error: ChartonError, spec: &Spec) -> SpecError {
@@ -1216,11 +1207,3 @@ fn internal(error: ChartonError, spec: &Spec) -> SpecError {
          Please report it together with the spec.",
     )
 }
-
-/// Silence unused-import warnings for names kept for the next stage.
-const _: () = {
-    let _ = core::mem::size_of::<MarkDef>();
-    let _ = core::mem::size_of::<Config>();
-    let _ = core::mem::size_of::<ThemeName>();
-    let _ = core::mem::size_of::<ColorMapSpec>();
-};

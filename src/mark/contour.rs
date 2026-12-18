@@ -24,17 +24,17 @@ use crate::visual::color::SingleColor;
 /// for a single-colour outline, or set a `color` encoding yourself to override.
 #[derive(Debug, Clone)]
 pub struct MarkContour {
-    // --- Visual style ---
+    // Visual style.
     pub(crate) stroke: SingleColor,
     pub(crate) opacity: f64,
     pub(crate) stroke_width: f64,
     pub(crate) dash: Vec<f64>,
 
-    // --- Recipe parameters ---
+    // Recipe parameters.
     pub(crate) levels: ContourLevels,
     pub(crate) color_by_level: bool,
 
-    // --- Resolved input columns ---
+    // Input columns.
     //
     // `z` is supplied to `mark_contour` explicitly. `x`/`y` are read from the
     // encodings on the first transform and cached here, because a faceted

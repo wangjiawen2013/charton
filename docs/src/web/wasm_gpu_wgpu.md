@@ -1,17 +1,17 @@
-# Part 2: Blazing-Fast GPU Acceleration via WGPU & Hybrid Typography
+# Part 2: GPU Rendering with WGPU and Native Text
 
-Building directly upon the foundations laid in Part 1 (where we created an animated SVG chart driven by the CPU), this chapter upgrades our rendering engine into a high-performance, native GPU pipeline.
+Building on Part 1, this chapter moves the chart geometry onto the GPU and leaves text to the browser's native Canvas 2D text renderer.
 
-When dealing with massive datasets—such as real-time financial tickers, high-frequency bioinformatic sequences, or dense sensor streams—the CPU-driven SVG approach hits an immediate bottleneck. Every frame requires generating megabytes of XML text strings, causing the browser DOM to choke at just a few hundred points.
-
-To break through this wall, we will rewrite our application to leverage **WGPU** (WebGPU/WebGL2) inside WebAssembly. We will push our dataset from a modest 200 points to **50,000+ points**, rendering them smoothly at a locked **60 FPS**. Furthermore, we will implement your engine's signature feature: the **Zero-Allocation Deferred Ledger Architecture**, which offloads text rendering back to the browser's native Canvas 2D subsystem for perfect subpixel anti-aliasing.
-
-> Every frame is fully rendered via hardware acceleration directly on your graphics card.
+Generating an SVG string for every frame becomes expensive with large
+datasets. This part moves the chart geometry to WGPU inside WebAssembly: the
+vertex buffers are uploaded to the GPU, while text is returned as a ledger and
+drawn by the browser's Canvas 2D text renderer.
 
 ## 0) Prerequisites
 
 * You must complete **Part 1** and ensure your Rust WASM toolchain (`wasm-pack`, stable Rust) is fully operational.
-* A WebGPU-capable browser (Chromium-based browsers like Chrome/Edge v113+, or Firefox/Safari with experimental flags enabled). If WebGPU is unavailable, `wgpu` will automatically and seamlessly fall back to hardware-accelerated WebGL2.
+* A WebGPU-capable browser (Chrome/Edge 113+, or Firefox/Safari with the
+  required flags). `wgpu` falls back to WebGL 2 when WebGPU is unavailable.
 
 ## 1) Project Layout
 
@@ -64,24 +64,22 @@ codegen-units = 1
 panic = "abort"
 ```
 
-## 3) `src/lib.rs` - The GPU Hardware Architecture
+## 3) `src/lib.rs`
 
 In this module, we expose an asynchronous `render_chart_gpu` function.
 
-Instead of generating and serializing heavy string data back to JavaScript, the Rust engine directly acquires a handle to your browser's canvas, spawns an isolated OffscreenCanvas for the WGPU render pipeline, flushes pure geometric primitives directly into VRAM, and hands a lightweight text ledger back to the browser's native typography engine.
+The Rust module gets the canvas from the DOM, renders geometry with WGPU and
+returns the text ledger to JavaScript for Canvas 2D compositing.
 
 Replace the contents of `src/lib.rs` with the following implementation:
 
 ```rust
-//! Charton WASM WGPU Demo: Extreme high-performance scatter plot rendering.
-//! 
-//! This module binds directly to a browser-side HTML canvas, bypassing the DOM 
-//! completely to perform high-throughput GPU instanced drawing.
+//! Charton WASM WGPU demo: instanced scatter plot rendering.
 
 use wasm_bindgen::prelude::*;
 use charton::prelude::*;
 
-/// Render a massive dataset straight to a canvas using WGPU hardware acceleration.
+/// Render the scatter plot directly to the canvas with WGPU.
 ///
 /// # Arguments
 /// * `canvas_id` - The DOM ID of the target HTML `<canvas>` element.
@@ -212,14 +210,14 @@ Create or update `index.html` in your project root:
             const pointCountElement = document.getElementById('point-count');
             const fpsCounterElement = document.getElementById('fps-counter');
 
-            // --- STRESS TEST CONFIGURATION ---
+            // Point count.
             const TOTAL_POINTS = 50_000; 
             
             let xs = new Float64Array(TOTAL_POINTS);
             let ys = new Float64Array(TOTAL_POINTS);
             let colors = new Float64Array(TOTAL_POINTS);
 
-            // Populate initial massive data buffers (Complex overlapping waves)
+            // Populate the initial point buffers.
             for (let i = 0; i < TOTAL_POINTS; i++) {
                 xs[i] = i * 0.01;
                 ys[i] = Math.sin(i * 0.05) * Math.cos(i * 0.002);
@@ -281,16 +279,14 @@ Start your local static HTTP server:
 python -m http.server 8080
 ```
 
-**What you are witnessing:**
+The page should now show the 50,000-point scatter plot moving smoothly. Geometry
+is drawn by WGPU; labels and ticks are drawn by Canvas 2D using the returned
+`TextConfig` ledger, so text keeps browser-native anti-aliasing at any display
+scale.
 
-- Look closely at the data points and lines. You will notice 50,000 independent data points floating and flowing simultaneously across the screen.
-- Look at the performance metrics indicator. Despite rendering 500 times more data than the SVG example in Part 1, the framerate remains pinned at a rock-solid, buttery-smooth 60 FPS.
-- Look at the chart labels and axes tick marks. Thanks to the Deferred Ledger Design, text anti-aliasing remains flawlessly sharp, crisp, and beautifully proportioned regardless of your monitor's DPI scaling, without embedding a massive 5MB `.ttf` font compiler inside your WASM package.
+## 7) Summary
 
-## 7) Conclusion: The Power of Hybrid Architecture
-
-By splitting the rendering pipeline into a Pure GPU Instancing Layer for Primitives and a Deferred Subsystem for Typography, `charton` delivers the best of both worlds.
-
-You have just successfully designed and executed an industrial-grade visualization engine structure engineered to effortlessly handle real-time Big Data visualizations directly inside native web architectures.
-
-> *This example serves as a fundamental demonstration of Charton’s core usage within WebAssembly; advanced high-performance patterns are covered in the Case Studies chapter.*
+The browser example separates the pipeline into two parts: GPU instancing for
+geometry and a deferred ledger for typography. This keeps the data path compact
+while preserving native text rendering. More complete examples are in the Case
+Studies chapter.

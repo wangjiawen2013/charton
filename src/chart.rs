@@ -891,7 +891,7 @@ where
             });
         }
 
-        // --- Determine the active scale type (User Override > Inferred) ---
+        // Resolve the scale type: explicit override first, inferred value second.
         // This ensures if a user sets alt::color("year").scale_type(Scale::Discrete),
         // we treat it as Discrete here.
         let active_scale = self.encoding.get_scale_by_channel(channel).ok_or_else(|| {
@@ -932,7 +932,7 @@ where
                 Ok(ScaleDomain::Temporal(min_ts as i64, max_ts as i64))
             }
 
-            // --- CONTINUOUS DOMAIN (Linear, Log, Sqrt, etc.) ---
+            // Continuous domains (linear, log, sqrt, ...).
             _ => {
                 let mut global_min = f64::INFINITY;
                 let mut global_max = f64::NEG_INFINITY;
@@ -1080,7 +1080,7 @@ where
         // 2. Inject Aesthetic Scales (Color, Shape, Size)
         // We perform a "Field Match" check to ensure the global scale matches this layer's intent.
 
-        // --- Color Channel ---
+        // Color Channel
         // Use .as_ref() to match against a reference instead of moving the value
         if let (Some(enc), Some(map)) = (self.encoding.color.as_ref(), aesthetics.color.as_ref())
             && enc.field == map.field
@@ -1089,7 +1089,7 @@ where
             *guard = Some(map.scale_impl.clone());
         }
 
-        // --- Shape Channel ---
+        // Shape Channel
         if let (Some(enc), Some(map)) = (self.encoding.shape.as_ref(), aesthetics.shape.as_ref())
             && enc.field == map.field
             && let Ok(mut guard) = enc.resolved_scale.0.write()
@@ -1097,7 +1097,7 @@ where
             *guard = Some(map.scale_impl.clone());
         }
 
-        // --- Size Channel ---
+        // Size Channel
         if let (Some(enc), Some(map)) = (self.encoding.size.as_ref(), aesthetics.size.as_ref())
             && enc.field == map.field
             && let Ok(mut guard) = enc.resolved_scale.0.write()

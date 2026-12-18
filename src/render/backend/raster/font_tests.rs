@@ -89,7 +89,7 @@ fn render_sized(title: &str, family: Option<&str>, title_size: f32) -> Pixmap {
     lc.render_pixmap().expect("chart should render")
 }
 
-// ============================== Pixel helpers =================================
+// Pixel helpers.
 
 struct Ink {
     width: usize,
@@ -352,10 +352,10 @@ impl<'a> Tofu<'a> {
     }
 }
 
-// ============================ System font probe ================================
+// System font probe.
 //
-// The tests pick fonts by measured coverage rather than by platform-specific
-// names, so the assertions are about the renderer, not about one machine.
+// Pick fonts by measured coverage, not by platform names, so assertions test
+// the renderer rather than one machine.
 
 struct Face {
     family: String,
@@ -464,7 +464,7 @@ fn skip(reason: &str) {
     eprintln!("skipping font test: {reason}");
 }
 
-// ================================== Tests =====================================
+// Tests.
 
 /// Report 1: the default theme's stack is CSS syntax, not one family name.
 ///

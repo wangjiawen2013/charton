@@ -272,9 +272,7 @@ impl PathConfig {
     /// these rules themselves; the iterator is shared so the GPU path writes
     /// the pattern straight into its flat storage buffer.
     #[cfg(any(feature = "wgpu", test))]
-    pub(crate) fn normalized_dash_iter(
-        dash: &[Precision],
-    ) -> impl Iterator<Item = Precision> + '_ {
+    pub(crate) fn normalized_dash_iter(dash: &[Precision]) -> impl Iterator<Item = Precision> + '_ {
         let active = !dash.is_empty() && dash.iter().any(|&value| value > 0.0);
         let copies = if active {
             if dash.len() % 2 == 1 { 2 } else { 1 }

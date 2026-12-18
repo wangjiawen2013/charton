@@ -29,7 +29,7 @@ pub const ALL: &[&str] = &[
 /// The flags, in help order: encodings, statistics, scales, appearance,
 /// styling, delivery.
 pub const FLAGS: &[Flag] = &[
-    // --- Encodings: a channel flag names a column ---------------------------
+    // Encodings: a channel flag names a column
     Flag::column("x", Some('x'), "/encoding/x/field", ALL)
         .doc("Column for the x axis")
         .sample("a"),
@@ -76,7 +76,7 @@ pub const FLAGS: &[Flag] = &[
     .doc("Category column that labels a continuous band position")
     .sample("group"),
 
-    // --- Statistics and transforms ------------------------------------------
+    // Statistics and transforms
     Flag::json("transform", None, "/transform", ALL)
     .doc("A transform record, or @file; repeat to chain them in order")
     .sample(r#"{"op":"density","field":"v"}"#)
@@ -109,7 +109,7 @@ pub const FLAGS: &[Flag] = &[
         .doc("Number of iso-lines")
         .sample("6"),
 
-    // --- Mark-level parameters ---------------------------------------------
+    // Mark-level parameters
     Flag::number("density-bandwidth", None, "/charton/params/bandwidth", &["density", "violin"])
         .doc("Kernel bandwidth in data units")
         .sample("0.4"),
@@ -198,7 +198,7 @@ pub const FLAGS: &[Flag] = &[
         .doc("Italic text")
         .sample("true"),
 
-    // --- Scales and axes ----------------------------------------------------
+    // Scales and axes
     Flag::value("x-scale", None, "/encoding/x/scale/type", ALL)
         .doc("X scale: linear | log | band | point | ordinal | time | utc")
         .sample("log")
@@ -257,7 +257,7 @@ pub const FLAGS: &[Flag] = &[
         .doc("Shape legend title")
         .sample("Kind"),
 
-    // --- Layout -------------------------------------------------------------
+    // Layout
     Flag::switch("flip", None, "/charton/flip", ALL)
         .doc("Swap the horizontal and vertical axes")
         .sample("true"),
@@ -300,7 +300,7 @@ pub const FLAGS: &[Flag] = &[
         .sample("world.geojson")
         .needs(&["coord"]),
 
-    // --- Chart-wide appearance ---------------------------------------------
+    // Chart-wide appearance
     Flag::int("tick-count", None, "/config/tickCount", ALL)
         .doc("Aim for about this many ticks per axis")
         .sample("6"),
@@ -345,7 +345,7 @@ pub const FLAGS: &[Flag] = &[
         .sample("0.05,0.03,0.08,0.06")
         .note("four comma-separated fractions of the canvas"),
 
-    // --- Mark styling -------------------------------------------------------
+    // Mark styling
     Flag::value("mark-color", None, "/mark/color", ALL)
         .doc("Fixed mark colour")
         .sample("steelblue")
@@ -374,7 +374,7 @@ pub const FLAGS: &[Flag] = &[
         .sample("step")
         .values(&["linear", "step", "step-before"]),
 
-    // --- Titles -------------------------------------------------------------
+    // Titles
     Flag::text("title", Some('t'), "/title", ALL)
         .doc("Chart title")
         .sample("Revenue"),
@@ -382,7 +382,7 @@ pub const FLAGS: &[Flag] = &[
         .doc("Accessible description; exported, never drawn")
         .sample("Revenue by month"),
 
-    // --- Delivery: the medium, not the chart -------------------------------
+    // Delivery: the medium, not the chart
     Flag::medium("output", Some('o'))
         .doc("Save a copy to .svg, .png or .pdf")
         .note("the file extension picks the format"),

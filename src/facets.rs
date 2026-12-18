@@ -78,7 +78,7 @@ impl FacetMetrics {
     }
 }
 
-// ============== Core Facet Trait ==============
+// Facet trait.
 
 /// The core trait that all Faceting methods must implement.
 ///
@@ -282,7 +282,7 @@ impl FacetGridGeometry {
     }
 }
 
-// ============== User-Friendly API Entry Point ==============
+// User-facing facet specification.
 
 /// User-friendly specification for creating facets.
 ///
@@ -404,7 +404,7 @@ impl FacetSpec {
     }
 }
 
-// ============== Convenient From Implementations ==============
+// Convenience conversions.
 
 /// Enables `chart.facet("category")`
 impl From<&str> for FacetSpec {
@@ -427,7 +427,7 @@ impl From<(&str, &str)> for FacetSpec {
     }
 }
 
-// ============== Strategy Enums & Conversions ==============
+// Axis-sharing strategies.
 
 /// Determines how axes are shared across panels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -638,7 +638,7 @@ mod tests {
     }
 }
 
-// ============== Layout Structures ==============
+// Panel layout metadata.
 
 /// Metadata for a single panel within a faceted grid.
 #[derive(Debug, Clone)]

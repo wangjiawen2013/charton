@@ -143,7 +143,7 @@ impl Encoding {
     }
 }
 
-/* ---------- IntoEncoding Implementations ---------- */
+/* IntoEncoding Implementations */
 
 impl IntoEncoding for X {
     fn apply(self, enc: &mut Encoding) {

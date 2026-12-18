@@ -284,7 +284,6 @@ impl WindowTransform {
         let grouped =
             data.group_rows(&self.groupby.iter().map(String::as_str).collect::<Vec<_>>())?;
 
-        // --- PHASE 3: OPERATION MATCHING ---
         match self.window.op {
             WindowOnlyOp::CumeDist => {
                 data = self.ecdf_with_padding(&target_values, &grouped)?;

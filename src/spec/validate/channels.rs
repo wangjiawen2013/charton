@@ -459,6 +459,4 @@ pub(super) fn effective_scale(def: &FieldDef) -> Option<ScaleTypeSpec> {
         })
 }
 
-// ---------------------------------------------------------------------------
 // Stage 3: semantics that need the data
-// ---------------------------------------------------------------------------

@@ -168,6 +168,4 @@ where
     serde_path_to_error::deserialize(deserializer).map_err(|err| vec![structural(&err)])
 }
 
-// ---------------------------------------------------------------------------
 // Stage 1: turning serde's message into a diagnostic a machine can act on
-// ---------------------------------------------------------------------------

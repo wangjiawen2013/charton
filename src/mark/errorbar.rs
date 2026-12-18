@@ -13,7 +13,7 @@ pub struct MarkErrorBar {
     pub(crate) stroke_width: f64,
     pub(crate) cap_length: f64,
     pub(crate) show_center: bool,
-    // --- Layout parameters for grouping (dodge) ---
+    // Group layout parameters.
     pub(crate) width: f64,   // Relative width of a error bar
     pub(crate) spacing: f64, // Proportional gap between bars in a axis position (discrete scale)
     pub(crate) span: f64,    // Total category width in a axis position (discrete scale)
@@ -36,7 +36,7 @@ impl MarkErrorBar {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the color of the error bar and its caps. Accepts "red", "#hex", etc.
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

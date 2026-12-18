@@ -24,7 +24,7 @@ impl MarkRule {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the color of the rule line. Accepts "red", "#hex", etc.
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

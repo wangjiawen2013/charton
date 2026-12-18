@@ -922,9 +922,7 @@ impl Composition {
         (self.width, self.height)
     }
 
-    // ------------------------------------------------------------------------
     // Layout
-    // ------------------------------------------------------------------------
 
     /// Resolves track starts and extents for one axis.
     fn tracks(sizes: &[TrackSize], total: f64, spacing: f64) -> (Vec<f64>, Vec<f64>) {
@@ -1267,9 +1265,7 @@ impl Composition {
         }
     }
 
-    // ------------------------------------------------------------------------
     // Rendering
-    // ------------------------------------------------------------------------
 
     /// Draws the whole page into `backend`, inside `canvas`.
     ///
@@ -1653,9 +1649,7 @@ impl Composition {
         self.render(backend)
     }
 
-    // ------------------------------------------------------------------------
     // Export
-    // ------------------------------------------------------------------------
 
     /// Roughly how many primitives the page draws: the sum over its cells.
     ///
@@ -1776,9 +1770,7 @@ impl Composition {
     }
 }
 
-// ----------------------------------------------------------------------------
 // A page, as a cell
-// ----------------------------------------------------------------------------
 
 /// A composition is a view too, which is what makes nesting recursive *and*
 /// alignable.

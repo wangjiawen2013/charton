@@ -133,7 +133,7 @@ impl MarkText {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the text color. Accepts "red", "#hex", etc.
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

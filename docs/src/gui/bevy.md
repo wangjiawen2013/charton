@@ -1,10 +1,9 @@
 # Integrating Charton with Bevy (Decoupled Architecture)
 
-When attempting to embed charts into a powerful game engine like Bevy, you often run into the brutal reality of the Rust ecosystem: WGPU Version Hell. If the `wgpu` version required by Bevy mismatches the one used by your charting library, the compiler's type system will flat-out reject your build.
-
-Charton's `WgpuRenderer` provides an elegant Decoupled Rendering solution to bypass this entirely. It spins up its own independent GPU context in the background, renders the chart off-screen, reads the pixels back to CPU memory (`Vec<u8>`), and then uploads them to Bevy as a standard texture. This design allows you to completely ignore dependency conflicts between the two ecosystems.
-
-Here is the complete integration logic and a step-by-step breakdown of the source code.
+Bevy and Charton may depend on different `wgpu` versions, and `wgpu::Device`
+types from different versions cannot be shared. `WgpuRenderer` avoids that
+coupling: it renders offscreen with Charton's own device, reads the pixels back
+as a `Vec<u8>`, and Bevy uploads them as a normal image asset.
 
 ## Cargo Dependencies
 
@@ -23,27 +22,31 @@ bevy = "0.18"
 
 ## Step-by-Step Architecture Breakdown
 
-The core of this integration is "separation of concerns." We break the entire lifecycle down into four clear steps:
+The integration has four steps:
 
 ### Step 1: Initialize the Host App (App Config)
 
-Configure the base Bevy plugins. Because modern Bevy strongly types `WindowResolution` to avoid floating-point precision issues, we must pass an explicit integer tuple `(800, 600)`. We then mount our core rendering logic into the `Startup` schedule, ensuring it only runs once.
+Configure the Bevy plugins and run the chart setup once in `Startup`. The window
+resolution uses an integer `(800, 600)` tuple.
 
 ### Step 2: Headless Chart Generation (Phase 1: Charton Domain)
 
-The `WgpuRenderer` initializes silently in the background. It doesn't rely on any visible window; instead, it allocates an off-screen canvas in VRAM, draws the chart primitives, and overlays text via the CPU. Finally, calling `.render()` yields a pure, raw `Vec<u8>` array of RGBA pixels.
+`WgpuRenderer` renders the chart to an offscreen texture, composites text on the
+CPU and returns premultiplied RGBA pixels. It needs no window.
 
 ### Step 3: The Asset Handshake (Phase 2: Memory Bridge)
 
-Once we have the pixels on the CPU side, we wrap them in a Bevy Image struct. We explicitly define the texture format as `TextureFormat::Rgba8Unorm` to match Charton's output. By calling `images.add(chart_image)`, we register this raw memory block into Bevy's asset pipeline and receive a lightweight pointer: `Handle<Image>`.
+Wrap the pixels in a Bevy `Image` with `TextureFormat::Rgba8UnormSrgb`,
+register it with `images.add(...)`, and keep the returned `Handle<Image>`.
 
 ### Step 4: Modern Component Spawning (Phase 3: Bevy Domain)
 
-Thanks to modern Bevy's Required Components feature, we can say goodbye to bloated `Bundles`. By simply spawning the core `Camera2d` and `Sprite::from_image(texture_handle)` components, Bevy's underlying engine automatically detects dependencies and injects `Transform`, `Visibility`, and other required components to perfectly center the chart on screen.
+Spawn a `Camera2d` and a `Sprite::from_image(texture_handle)`; Bevy supplies the
+required transform and visibility components.
 
 ## The Complete Implementation
 
-Here is the complete, standalone rendering example that compiles and runs flawlessly in a Bevy 0.18 environment:
+Complete example:
 
 ```rust
 use bevy::prelude::*;
@@ -77,10 +80,7 @@ fn setup(
         Tonemapping::None, 
     ));
 
-    // ==========================================
-    // Phase 1: Chart Rendering (Headless & Decoupled)
-    // ==========================================
-    // Spin up an independent GPU instance for off-screen rendering
+    // Render the chart offscreen to RGBA bytes.
     let mut charton_renderer = WgpuRenderer::new();
 
     let ds = load_dataset("mtcars").unwrap();
@@ -97,12 +97,8 @@ fn setup(
         .configure_theme(|t| t.with_label_size(20.0).with_tick_label_size(18.0))
         .with_size(800, 600);
 
-    // The perfect black box: compress complex chart rendering into a pure byte array
     let pixels = charton_renderer.render(&chart, 800, 600, 1.0).unwrap();
 
-    // ==========================================
-    // Phase 2: Bevy 0.18 Integration 
-    // ==========================================
     let size = Extent3d {
         width: 800,
         height: 600,
@@ -130,6 +126,7 @@ fn setup(
 
 **Performance Strategy: The One-Shot Rule**
 
-Placing `WgpuRenderer` inside Bevy's `Startup` system is critical to this architecture. Memory readback (transferring data from GPU to CPU, then back to GPU) is an incredibly expensive operation. If you drop this into the `Update` schedule—which runs 60 times a second—you will block the main thread and tank your framerate. Treating the chart as a static asset, generating it once, and caching it is the best practice for maintaining game-level performance.
-
-Through this approach, it doesn't matter how fast the Bevy community iterates its rendering pipeline, nor does it matter how many major versions separate the `wgpu` dependencies. As long as `Vec<u8>` remains a universal memory bridge, Charton can seamlessly integrate into any complex Bevy project with minimal effort and maximum stability.
+Render charts in `Startup` or when the data changes. `render()` waits for a
+GPU→CPU readback and composites text on the CPU, so calling it every update
+would block the frame. Treat the result as a cached asset; for live animation,
+use `render_to_surface` with a host-owned `WgpuBackend`.

@@ -43,7 +43,7 @@ impl MarkBar {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the fill color of the bars. Accepts names like "red" or hex strings like "#ff0000".
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

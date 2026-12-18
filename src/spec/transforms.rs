@@ -54,9 +54,7 @@ fn step(transform: &Transform, data: &Dataset, index: usize) -> Result<Dataset, 
     }
 }
 
-// ---------------------------------------------------------------------------
 // filter
-// ---------------------------------------------------------------------------
 
 fn filter_step(expr: &FilterExpr, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
     let Some(predicate) = predicate_of(expr) else {
@@ -120,9 +118,7 @@ fn predicate_value(value: &FilterValue) -> PredicateValue {
     }
 }
 
-// ---------------------------------------------------------------------------
 // fold
-// ---------------------------------------------------------------------------
 
 fn fold_step(entry: &FoldEntry, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
     if entry.fold.is_empty() {
@@ -168,9 +164,7 @@ fn fold_step(entry: &FoldEntry, data: &Dataset, index: usize) -> Result<Dataset,
         .map_err(|error| internal(index, error))
 }
 
-// ---------------------------------------------------------------------------
 // aggregate
-// ---------------------------------------------------------------------------
 
 fn aggregate_step(
     entry: &AggregateEntry,
@@ -248,9 +242,7 @@ fn aggregate_step(
         .map_err(|error| internal(index, error))
 }
 
-// ---------------------------------------------------------------------------
 // bin
-// ---------------------------------------------------------------------------
 
 fn bin_step(entry: &BinEntry, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
     let maxbins = match entry.bin {
@@ -312,9 +304,7 @@ fn bin_step(entry: &BinEntry, data: &Dataset, index: usize) -> Result<Dataset, S
         .map_err(|error| internal(index, error))
 }
 
-// ---------------------------------------------------------------------------
 // window
-// ---------------------------------------------------------------------------
 
 fn window_step(entry: &WindowEntry, data: &Dataset, index: usize) -> Result<Dataset, SpecError> {
     if entry.window.is_empty() {
@@ -376,9 +366,7 @@ fn window_step(entry: &WindowEntry, data: &Dataset, index: usize) -> Result<Data
     Ok(current)
 }
 
-// ---------------------------------------------------------------------------
 // Charton transforms
-// ---------------------------------------------------------------------------
 //
 // These five are the core's own statistics, exposed to a document. Each one is a
 // pure `Dataset -> Dataset` function, so a document's transform chain and the
@@ -580,9 +568,7 @@ fn quantile_box_step(
     Ok(chart.data)
 }
 
-// ---------------------------------------------------------------------------
 // shared diagnostics
-// ---------------------------------------------------------------------------
 
 fn missing_column(at: String, field: &str, data: &Dataset) -> SpecError {
     let available = data.get_column_names();

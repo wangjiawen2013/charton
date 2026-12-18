@@ -72,14 +72,14 @@ pub struct MarkPoint {
     pub(crate) stroke: SingleColor,
     pub(crate) stroke_width: f64,
 
-    // --- Layout strategy ---
+    // Layout strategy.
     /// The physical arrangement strategy (Standard, Jitter, Beeswarm, or
     /// Quasirandom).
     pub(crate) layout: PointLayout,
     /// The pairing strategy used when the layout is Quasirandom.
     pub(crate) quasirandom_method: QuasirandomMethod,
 
-    // --- Layout parameters for grouping (dodge) ---
+    // Group layout parameters.
     /// Relative width of a group/lane. In Jitter/Beeswarm mode,
     /// points stay within this boundary.
     pub(crate) width: f64,
@@ -128,7 +128,7 @@ impl MarkPoint {
         }
     }
 
-    // --- Fluent Configuration Methods (Builder Pattern) ---
+    // Builder methods.
 
     /// Sets the fill color. Accepts "red", "#hex", etc.
     pub fn with_color(mut self, color: impl Into<SingleColor>) -> Self {

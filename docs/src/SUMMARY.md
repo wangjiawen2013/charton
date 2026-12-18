@@ -85,7 +85,7 @@
 
 # WebAssembly
 - [WASM CPU-Driven SVG Animation](web/wasm_cpu_svg.md)
-- [WASM WGPU Blazing-Fast Rendering](web/wasm_gpu_wgpu.md)
+- [GPU Rendering in the Browser](web/wasm_gpu_wgpu.md)
 
 # Native GUI & Engine Integration
 - [GUI Integration Concepts](gui/concepts.md)

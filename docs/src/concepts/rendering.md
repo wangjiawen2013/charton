@@ -6,101 +6,82 @@ The design follows strict principles of semantic clarity, cross-backend consiste
 
 ## Core Design Principles
 
-Charton’s `RenderBackend` is engineered around five non-negotiable constraints:
+`RenderBackend` has six drawing primitives plus groups. The same mark code runs
+on SVG, PDF, raster (PNG), WGPU and the terminal renderer.
 
-1. Backend Agnosticism: A single implementation of marks (Point, Line, Boxplot, Area) must work identically across vector (SVG, PDF) and raster (PNG, WGPU) targets without modification. The same input produces identical visual output regardless of backend. This is a claim about *meaning*, and the terminal backend is the one target where it must be read that way — see [Semantics, not fidelity](#semantics-not-fidelity).
+1. **Backends share meaning.** A primitive means the same thing in every
+   backend; the terminal renderer keeps the semantics while changing the ink.
+2. **Geometry is explicit.** Positions, fills and strokes arrive as primitives.
+   A lightweight topology hint (`PathTopology`) tells a backend whether a path
+   is open, convex or multi-ring without making it guess.
+3. **Text is deferred.** Drawing primitives never rasterise glyphs. Backends that
+   draw on a GPU or a terminal collect `TextConfig` entries and let the host or
+   its native 2D engine composite them.
 
-2. Semantic Separation & Data-Driven Routing: Each drawing method corresponds to a distinct geometric category. We do not force primitives to guess intents. Complex geometries are routed automatically via lightweight topology hints (e.g., `PathTopology`), ensuring the backend always selects the optimal hardware pathway.
-
-3. Cross-Backend Semantic Consistency: All backends must implement exactly the same set of primitives with identical semantics. What `draw_path` means in SVG is exactly what it means in PNG and WGPU. This is the foundation of Charton's reliability.
-
-4. Performance by Design (The 4-Tier Architecture): Primitives are optimized for their intended use cases: instanced SDF for circles on GPU, line extrusion for fast strokes, hardware triangle fans for convex paths, and stencil-then-cover for concave or multi-ring paths.
-
-5. Deferred Typography: Font rendering and glyph layout are highly platform-dependent. The backend contract treats text as a "Deferred Ledger," collecting text commands during the geometric pass and executing them natively via the host environment (HTML5 Canvas 2D or CPU-composited Skia) to guarantee pixel-perfect legibility and zero GPU-atlas overhead.
-
-## The RenderBackend Primitives: Semantics & Usage
-
-Below is the formal definition of each primitive, its semantic role, performance characteristics, and intended use cases across all backends.
+## The RenderBackend primitives
 
 1. `draw_circle(&mut self, config: CircleConfig)`
-- Semantics: Renders a perfect circle defined by a center point and radius.
-- Implementation:
-    - Vector: Native `<circle>` primitive.
-    - CPU Raster: Path-built vector circles rendered via anti-aliased scan-conversion.
-    - GPU Raster (WGPU): Instanced SDF (Signed Distance Field) shader evaluated on a single quad.
-
-- Performance: Extremely fast. Constant-time shader math on GPU. Ideal for millions of scatter plot markers.
-- Use Cases: Scatter points, outlier dots in boxplots, radar chart vertices.
+- Draws a circle from a centre, radius, fill and stroke.
+- SVG/PDF use a native circle; raster backends draw an anti-aliased outline;
+  WGPU evaluates a signed-distance field on an instanced quad.
 
 2. `draw_rect(&mut self, config: RectConfig)`
-- Semantics: Draws an axis-aligned rectangle from position, width, and height, with optional rounded corners.
-- Implementation:
-    - Vector: Native `<rect>` primitive with `rx/ry` attributes.
-    - CPU Raster: Optimized direct pixel bounding-box fill.
-    - GPU Raster (WGPU): Instanced quad with fragment shader clipping for rounded corners.
-- Performance: Near-optimal. Simple bounds check, zero complex geometry generation. Supports millions of instances.
-- Use Cases: Bar marks, boxplot bodies, heatmap cells, UI backgrounds.
+- Draws an axis-aligned rectangle with optional corners and stroke.
+- Used for bars, boxplot bodies, heatmap cells and backgrounds.
 
 3. `draw_line(&mut self, config: LineConfig)`
-- Semantics: Draws a single, straight line segment between two explicit points.
-- Implementation:
-    - Vector: Native `<line>` primitive.
-    - GPU Raster (WGPU): Expanded directly to an instanced quad in the WGSL vertex shader.
-- Performance: Minimal overhead. Bypasses traditional line width limitations.
-- Use Cases: Boxplot whiskers, axis ticks, grid strokes, error bars.
+- Draws one straight segment. WGPU expands it into a quad in the vertex shader.
 
 4. `draw_gradient_rect(&mut self, config: GradientRectConfig)`
-- Semantics: Fills an axis-aligned rectangle with a seamless linear gradient.
-- Implementation:
-    - Vector: Context-linked `<linearGradient>`.
-    - GPU Raster (WGPU): Custom fragment shader computing interpolations directly on instanced quads.
+- Fills an axis-aligned rectangle with a linear colour ramp.
 
 5. `draw_path(&mut self, config: PathConfig)`
-- Semantics: The universal vector-path primitive. A path contains one or more subpaths (rings). Its behavior is dictated by the `topology` hint:
-    - `PathTopology::Simple`: open polylines. Every subpath is stroked independently; nothing is closed or filled.
-    - `PathTopology::Convex`: one closed, convex ring. Backends may use a triangle fan or another convex fast path.
-    - `PathTopology::Complex`: one or more closed rings, filled with the even-odd rule. Concave shapes, self-intersections and holes are all expressed by the subpath list; an inner ring simply flips the parity to zero.
-- Implementation:
-    - Vector: `<path>` for multi-subpath paths, or a smaller `<polygon>` for a single convex ring.
-    - GPU Raster (WGPU): Acts as a dispatcher:
-        - `Simple` -> normal-extrusion stroke shader.
-        - `Convex` -> direct triangle-fan fill (the convex fast path).
-        - `Complex` -> stencil-then-cover, one stencil fan per ring and one cover pass for the combined bounding box.
-- Use Cases: Line marks, area fill and boundary, point glyphs (convex or star), violins, maps, and any path with holes.
+- The general vector path primitive.
+  - `Simple`: open subpaths, stroked independently.
+  - `Convex`: one closed convex ring, filled with a triangle fan or native path.
+  - `Complex`: one or more closed rings filled with the even-odd rule, so inner
+    rings become holes and concave shapes need no winding convention.
 
 6. `draw_text(&mut self, config: TextConfig)`
-- Semantics: Registers formatted text with strict layout attributes (text-anchor, dominant-baseline) into a Deferred Text Ledger.
-- Implementation:
-    - Vector (SVG/PDF): Native `<text>` nodes.
-    - Desktop/Headless (WGPU + PNG): Text commands are collected and bypassed during the WGPU pass. After reading the WGPU rendered buffer back to the CPU, `tiny-skia` handles the typography compositing.
-    - WASM/Web (WGPU + Canvas2D): The WGPU virtual surface renders the geometry. Text is deferred to an absolute-positioned HTML5 `<canvas>` overlay, utilizing the browser's highly optimized `CanvasRenderingContext2D` for pixel-perfect native font rendering.
-- Performance: Eliminates WebAssembly-to-JS font glyph memory roundtrips, avoids GPU atlas bloat, and guarantees pristine native text antialiasing across all operating systems.
-- Use Cases: Data labels, axis labels, titles, and legends.
+- Registers text with position, anchor, baseline, font and colour. Vector
+  backends emit native text; GPU and terminal backends defer it to the host or a
+  native 2D renderer.
 
-## Mark-to-Primitive Routing Rules
-The real power of this design is how high-level declarative marks map to low-level primitives. This routing is deterministic, optimized, and identical across all backends:
+## How marks reach primitives
 
-| Mark Type       | Primary Primitive Mapping                              | Backend Execution Strategy                                                                 |
-| --------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| PointMark       | `draw_circle`, `draw_rect`, `draw_path`                | Instanced SDF for circles, rect fast path for squares, triangle fan for convex glyphs, STC for the concave star. |
-| LineMark        | `draw_path` (`Simple`)                                 | GPU on-chip vertex extrusion (stroke only).                                                |
-| AreaMark        | `draw_path` (`Complex` fill, `Simple` top stroke)       | Even-odd fill for the closed area; the top boundary is a separate open path.                |
-| BoxplotMark     | `draw_rect`, `draw_line`, `draw_circle`                | Decomposed cleanly into atomic backend shape calls.                                        |
-| BarMark         | `draw_rect`                                            | Highly optimized direct bounding-box rectangle fills.                                      |
-| Geographic      | `draw_path` (`Complex`)                                | Multi-ring STC fill: outer ring plus holes as separate subpaths.                           |
-| TextMark        | `draw_text` (Deferred Ledger)                          | Geometry rendered via GPU, typography composited via host native environment (HTML5 Canvas 2D / tiny-skia). |
+| Mark | Primitives | Notes |
+|---|---|---|
+| Point | `draw_circle`, `draw_rect`, `draw_path` | One shape run per group; the backend chooses the primitive from the marker template. |
+| Line | `draw_path` (`Simple`) | One open path per group, optionally interpolated. |
+| Area | `draw_path` (`Complex` fill, `Simple` stroke) | Closed fill plus an open boundary. |
+| Boxplot | `draw_rect`, `draw_line`, `draw_circle` | Whiskers, box and outliers are separate primitives. |
+| Bar | `draw_rect` | One rectangle per bar, or a batched rectangle run. |
+| Geographic | `draw_path` (`Complex`) | An outer ring plus one ring per hole. |
+| Text | `draw_text` | Deferred ledger on GPU and terminal targets. |
 
-## WGPU Implementation Notes (For Backend Developers)
-The WGPU backend (`WgpuBackend`) strictly adheres to a 4-Tier Geometry Architecture mixed with a Deferred Compositing pipeline:
+## WGPU implementation
 
-1. Tier 1 (SDF Instancing): `circle_pipeline`, `rect_pipeline` for mathematically perfect, zero-tessellation primitives.
-2. Tier 2 (Vertex Extrusion): the `Simple` path pipeline uses normal-expansion in WGSL to create resolution-independent thick lines.
-3. Tier 3 (Convex Fast-Path): `draw_path` with `PathTopology::Convex` uses a triangle fan for blindingly fast fills. The mark layer guarantees the single ring is convex.
-4. Tier 4 (STC Heavy Weapon): `draw_path` with `PathTopology::Complex` uses `wgpu::StencilState` with `StencilOperation::Invert` (odd-even winding). One stencil fan per ring makes holes and arbitrary concave shapes fall out of the parity rule.
+`WgpuBackend` stages geometry in flat arrays and records draw batches together
+with the clip rectangle active when each batch was recorded. Pipelines and
+bind-group layouts live in `GpuShared`, so a retained backend builds them once.
+GPU buffers grow to fit and are rewritten with `queue.write_buffer`.
 
-**The Deferred Text Ledger:**
+Each primitive has its own pipeline:
 
-To decouple heavy font-shaping from the GPU, `render_primitive_only` collects all `TextConfig` calls into a `Vec<TextConfig>`. This ledger is returned to the host runner (`save_wgpu_png` or `render_to_canvas`), which then safely overlays the text using the most optimal native 2D API available to the platform. Font families, fallback and error handling for that overlay are described in [Fonts & Text Rendering](fonts.md).
+- circles and rectangles are instanced quads with signed-distance anti-aliasing;
+  the vertex stage reads instance data and passes flat varyings to the fragment
+  stage;
+- lines and open paths are extruded in the vertex shader;
+- a single convex ring is filled with a triangle fan;
+- multi-ring or concave paths use stencil-then-cover: one stencil fan per ring
+  with inverted coverage, then one cover quad for the ordinary even-odd fill.
+
+Text is deferred. `LayeredChart::render_gpu_frame` collects `TextConfig` entries
+while drawing geometry. `save_wgpu_png` composites them with tiny-skia after the
+readback, `render_to_canvas` draws them with Canvas 2D, and an embedding host
+receives the same ledger from `render_to_surface`. Font handling is described in
+[Fonts & Text Rendering](fonts.md).
+
 ## Semantic Scopes: the Sixth Contract
 
 The six drawing methods above answer *what shape* and *where*. They cannot

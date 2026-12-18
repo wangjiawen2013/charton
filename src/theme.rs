@@ -76,7 +76,7 @@ impl std::str::FromStr for ThemeMode {
 /// It does NOT store data-specific content like titles or domain limits.
 #[derive(Clone)]
 pub struct Theme {
-    // --- Global Canvas & Layout ---
+    // Global Canvas & Layout
     /// The fill color of the entire chart background.
     pub(crate) background_color: SingleColor,
     /// Default relative margins for the chart (top, right, bottom, left).
@@ -94,7 +94,7 @@ pub struct Theme {
     pub(crate) grid_color: SingleColor,
     pub(crate) grid_width: f64,
 
-    // --- Main Title Styling ---
+    // Main Title Styling
     /// Font size for the main chart title.
     pub(crate) title_size: f64,
     /// Font family stack for the main chart title.
@@ -108,7 +108,7 @@ pub struct Theme {
     /// The width the title is aligned to.
     pub(crate) title_frame: TitleFrame,
 
-    // --- Axis Title (Label) Styling ---
+    // Axis Title (Label) Styling
     /// Font size for axis titles (e.g., "Price").
     pub(crate) label_size: f64,
     /// Font family for axis titles.
@@ -122,7 +122,7 @@ pub struct Theme {
     /// [`Theme::with_font_scale`] so enlarged text does not crowd its title.
     pub(crate) label_padding: f64,
 
-    // --- Tick Label Styling (The numbers/categories on axes) ---
+    // Tick Label Styling (The numbers/categories on axes)
     /// Font size for the text next to axis ticks.
     pub(crate) tick_label_size: f64,
     /// Font family for tick labels.
@@ -136,7 +136,7 @@ pub struct Theme {
     /// Default rotation angle in degrees for Y-axis tick labels.
     pub(crate) y_tick_label_angle: f64,
 
-    // --- Geometry & Stroke Properties ---
+    // Geometry & Stroke Properties
     /// Width of the main axis lines.
     pub(crate) axis_width: f64,
     pub(crate) axes_color: SingleColor,
@@ -152,7 +152,7 @@ pub struct Theme {
     /// [`Theme::with_tick_count`].
     pub(crate) tick_count: Option<usize>,
 
-    // --- Legend Styling ---
+    // Legend Styling
     pub(crate) show_legend: bool,
     /// Font size for the legend's title.
     pub(crate) legend_title_size: f64,
@@ -178,7 +178,7 @@ pub struct Theme {
     /// Spacing between the legend marker (e.g., circle) and its label text.
     pub(crate) legend_marker_text_gap: f64,
 
-    // --- Layout Defense & Auto-Sizing ---
+    // Layout Defense & Auto-Sizing
     /// The minimum size (pixels) the data panel must maintain.
     pub(crate) min_panel_size: f64,
     /// Max ratio of the canvas that axes and margins can occupy.
@@ -186,13 +186,13 @@ pub struct Theme {
     /// Reserved pixel buffer for axis labels to prevent cropping.
     pub(crate) axis_reserve_buffer: f64,
 
-    // --- Aesthetic Defaults ---
+    // Aesthetic Defaults
     /// Default color map for continuous data mapping.
     pub(crate) color_map: ColorMap,
     /// Default categorical palette for discrete data mapping.
     pub(crate) palette: ColorPalette,
 
-    // --- Facet (Subplot) Styling ---
+    // Facet (Subplot) Styling
     /// Font size for facet strip labels.
     pub(crate) facet_label_size: f64,
     /// Color for facet label text.
@@ -204,7 +204,7 @@ pub struct Theme {
     /// Padding inside the facet strip.
     pub(crate) facet_strip_padding: f64,
 
-    // --- Polar Chart Defaults ---
+    // Polar Chart Defaults
     /// Default starting angle for polar charts (e.g., 12 o'clock).
     pub(crate) polar_start_angle: f64,
     /// Default angular span (e.g., 360 degrees).
@@ -214,7 +214,7 @@ pub struct Theme {
 }
 
 impl Theme {
-    // --- Presets ---
+    // Presets
 
     /// The default light theme: dark text on a light background.
     pub fn light() -> Self {
@@ -274,7 +274,7 @@ impl Theme {
         (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.5
     }
 
-    // --- Global Configuration ---
+    // Global Configuration
 
     pub fn with_background_color(mut self, color: impl Into<SingleColor>) -> Self {
         self.background_color = color.into();
@@ -321,7 +321,7 @@ impl Theme {
         self
     }
 
-    // --- Title ---
+    // Title
 
     pub const fn with_title_size(mut self, size: f64) -> Self {
         self.title_size = size;
@@ -357,7 +357,7 @@ impl Theme {
         self
     }
 
-    // --- Axis Label ---
+    // Axis Label
 
     pub const fn with_label_size(mut self, size: f64) -> Self {
         self.label_size = size;
@@ -380,7 +380,7 @@ impl Theme {
         self
     }
 
-    // --- Tick Label ---
+    // Tick Label
 
     pub const fn with_tick_label_size(mut self, size: f64) -> Self {
         self.tick_label_size = size;
@@ -412,7 +412,7 @@ impl Theme {
         self
     }
 
-    // --- Geometry Strokes ---
+    // Geometry Strokes
 
     pub const fn with_axis_width(mut self, width: f64) -> Self {
         self.axis_width = width;
@@ -460,7 +460,7 @@ impl Theme {
         self
     }
 
-    // --- Legend Styling ---
+    // Legend Styling
 
     pub const fn with_show_legend(mut self, show: bool) -> Self {
         self.show_legend = show;
@@ -517,7 +517,7 @@ impl Theme {
         self
     }
 
-    // --- Legend Logic ---
+    // Legend Logic
 
     pub const fn with_legend_position(mut self, position: LegendPosition) -> Self {
         self.legend_position = position;
@@ -529,7 +529,7 @@ impl Theme {
         self
     }
 
-    // --- Layout Defense ---
+    // Layout Defense
 
     pub const fn with_min_panel_size(mut self, size: f64) -> Self {
         self.min_panel_size = size;
@@ -546,7 +546,7 @@ impl Theme {
         self
     }
 
-    // --- Color & Palette Defaults ---
+    // Color & Palette Defaults
 
     pub const fn with_color_map(mut self, map: ColorMap) -> Self {
         self.color_map = map;
@@ -558,7 +558,7 @@ impl Theme {
         self
     }
 
-    // --- Facet Styling ---
+    // Facet Styling
     /// The font size for the facet labels (the text in the strip).
     pub const fn with_facet_label_size(mut self, size: f64) -> Self {
         self.facet_label_size = size;

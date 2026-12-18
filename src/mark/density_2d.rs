@@ -25,7 +25,7 @@ use crate::visual::color::SingleColor;
 /// fill here is only a fallback.
 #[derive(Debug, Clone)]
 pub struct MarkDensity2D {
-    // --- Visual style (forwarded to the rectangle geometry) ---
+    // Style passed to the rectangle geometry.
     pub(crate) color: SingleColor,
     pub(crate) opacity: f64,
     pub(crate) stroke: SingleColor,
@@ -33,12 +33,12 @@ pub struct MarkDensity2D {
     /// Extra pixels per cell side; the shared rectangle renderer applies it.
     pub(crate) cell_padding: f64,
 
-    // --- Recipe parameters ---
+    // Recipe parameters.
     pub(crate) bandwidth: BandwidthType,
     pub(crate) grid: usize,
     pub(crate) padding: f64,
 
-    // --- Resolved input columns ---
+    // Input columns.
     pub(crate) inputs_resolved: bool,
     pub(crate) x_field: Option<String>,
     pub(crate) y_field: Option<String>,
