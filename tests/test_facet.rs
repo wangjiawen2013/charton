@@ -109,7 +109,6 @@ fn test_multi_panel_shows_grid_by_default_but_can_be_disabled() -> Result<(), Bo
 }
 
 /// Wrap faceting with an explicit column count and a free-axis strategy.
-/// (`FacetSpec` is now re-exported from the prelude.)
 #[test]
 fn test_facet_wrap_with_columns_and_strategy() -> Result<(), Box<dyn Error>> {
     let ds = load_dataset("mtcars")?;

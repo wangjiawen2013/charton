@@ -1,4 +1,4 @@
-//! Wrap-faceting smoke test (was `examples/facet_wrap.rs`).
+//! Wrap-faceting smoke test.
 
 use charton::prelude::*;
 use std::error::Error;

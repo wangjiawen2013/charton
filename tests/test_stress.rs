@@ -1,4 +1,4 @@
-//! Stress smoke test (was `examples/w.rs`).
+//! Stress smoke test.
 //!
 //! Renders a few thousand points through the full pipeline to make sure the
 //! hot path stays healthy. Output goes to `target/test-output/`.

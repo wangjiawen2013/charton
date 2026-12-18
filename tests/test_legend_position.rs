@@ -1,4 +1,4 @@
-//! Legend placement smoke tests (was `examples/legend_position.rs`).
+//! Legend placement smoke tests.
 //!
 //! Renders the same categorical chart at every legend position, plus a
 //! continuous colour-bar legend. Output goes to `target/test-output/`.

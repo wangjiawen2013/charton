@@ -173,9 +173,8 @@ fn gradient_bar_chart(
 }
 
 /// A gradient bar must be drawn at the size the layout reserved for it, which in
-/// turn is derived from the panel it sits next to. It used to be drawn at a fixed
-/// 150px length, so on a short canvas it spilled over the x-axis, and on a tall
-/// one it looked lost.
+/// turn is derived from the panel it sits next to. A fixed 150px length would
+/// spill over the x-axis on a short canvas and look lost on a tall one.
 #[test]
 fn colorbar_is_drawn_at_the_measured_size() -> Result<(), Box<dyn std::error::Error>> {
     use charton::core::guide::LegendPosition;
@@ -220,8 +219,7 @@ fn colorbar_is_drawn_at_the_measured_size() -> Result<(), Box<dyn std::error::Er
 }
 
 /// A legend far too large to fit must be clipped to the region outside the plot
-/// panel. It used to be drawn straight over the data on the left and top edges,
-/// and off the canvas on the right and bottom edges.
+/// panel, rather than drawn over the data or off the canvas.
 #[test]
 fn an_oversized_legend_is_clipped_to_the_band_outside_the_panel()
 -> Result<(), Box<dyn std::error::Error>> {

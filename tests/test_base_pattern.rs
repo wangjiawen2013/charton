@@ -1,4 +1,4 @@
-//! The base-pattern smoke test (was `examples/base.rs`).
+//! The base-pattern smoke test.
 //!
 //! One `Chart<NoMark>` base is specialized into a line *and* a point layer and
 //! layered together, demonstrating the "one base, many marks" pattern.

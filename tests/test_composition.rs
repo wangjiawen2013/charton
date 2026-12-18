@@ -679,11 +679,10 @@ fn align_all_gives_every_cell_the_same_panel() -> Result<(), Box<dyn Error>> {
 /// vconcat[ top strip, hconcat[ scatter, right strip ] ]
 /// ```
 ///
-/// Under the old `View` enum a nested composition reported no panel, so flush
-/// bounds silently degraded to `Full` for it and the top strip lined up with the
-/// inner page's canvas instead of the scatter's data. This is the test that the
-/// alignment now crosses that boundary: the bar centres of the top strip must
-/// land on the same pixels as the points of the scatter inside the inner page.
+/// A nested composition must report its inner panel rather than falling back to
+/// the full canvas; otherwise the top strip lines up with the inner page's canvas
+/// instead of the scatter's data. The bar centres of the top strip must land on
+/// the same pixels as the points of the scatter inside the inner page.
 #[test]
 fn a_nested_marginal_aligns_across_the_nesting() -> Result<(), Box<dyn Error>> {
     // The inner page carries no margins of its own: it is a row inside another

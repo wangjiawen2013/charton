@@ -3,9 +3,8 @@
 //! `with_category_labels` turns a numeric position column into a discrete axis:
 //! the ticks sit on the category indices (`0..n-1`). Marks such as a ridgeline
 //! place geometry *around* those indices, and an overlapping ridge grows past
-//! the last category. The scale now trains on the real position extent as well,
-//! so those marks fit without the hand-written `with_expansion` that the
-//! recipe used to need.
+//! the last category. The scale trains on the real position extent as well,
+//! so those marks fit without hand-written expansion.
 
 mod common;
 

@@ -4,7 +4,11 @@ All notable changes to the `charton` library are documented here. The project
 follows [Semantic Versioning](https://semver.org/). Releases before 0.7.0
 predate this file.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-18
+
+The performance release: SVG, PDF and PNG backends share more work per mark and
+per document, making large scatters, dense charts and CLI exports much faster
+than 0.9.3.
 
 ### Changed
 
@@ -1467,6 +1471,7 @@ No API changes. This release bumps the version to stay in lockstep with
   legend ink instead of a hard-coded `#333333`, which was nearly invisible on
   dark backgrounds.
 
+[0.10.0]: https://github.com/wangjiawen2013/charton/releases/tag/v0.10.0
 [0.9.3]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.3
 [0.9.2]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.2
 [0.9.1]: https://github.com/wangjiawen2013/charton/releases/tag/charton-v0.9.1

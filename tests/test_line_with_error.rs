@@ -1,4 +1,4 @@
-//! Line + error-bar layering smoke test (was `examples/line_with_error.rs`).
+//! Line + error-bar layering smoke test.
 
 use charton::prelude::*;
 use std::error::Error;

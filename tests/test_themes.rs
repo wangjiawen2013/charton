@@ -1,8 +1,6 @@
 //! Theme, palette and style customization smoke tests.
 //!
-//! These were previously `examples/theme.rs`, `examples/custom_palette.rs` and
-//! `examples/customization.rs`; they live here so `cargo test` actually runs
-//! them. Output goes to `target/test-output/` for visual inspection.
+//! Output goes to `target/test-output/` for visual inspection.
 
 use charton::prelude::*;
 use std::error::Error;

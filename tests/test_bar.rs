@@ -117,8 +117,8 @@ fn floating_bar_does_not_force_zero() -> Result<(), Box<dyn Error>> {
 }
 
 /// A negative bar must reach the horizontal axis at the bottom of the panel,
-/// just as a positive bar rests on it. The old directional padding put the 5%
-/// buffer below the most negative value, leaving a visible gap above the axis.
+/// just as a positive bar rests on it. Padding below the most negative value
+/// would leave a visible gap above the axis.
 #[test]
 fn a_negative_bar_touches_the_horizontal_axis() -> Result<(), Box<dyn Error>> {
     let ds = Dataset::new()

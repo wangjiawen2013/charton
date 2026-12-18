@@ -1,4 +1,4 @@
-//! Geographic polygons smoke test (was `examples/geo_islands.rs`).
+//! Geographic polygons smoke test.
 
 use charton::prelude::*;
 use std::error::Error;

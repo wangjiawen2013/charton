@@ -1,4 +1,4 @@
-//! Grouped/coloured bar smoke test (was `examples/grouped_bar.rs`).
+//! Grouped/coloured bar smoke test.
 
 use charton::prelude::*;
 use std::error::Error;

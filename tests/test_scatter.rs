@@ -350,7 +350,7 @@ fn test_scatter_15() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Shape + size + colour on a flipped axis (was `examples/scatter.rs`).
+/// Shape + size + colour on a flipped axis.
 #[test]
 fn test_scatter_16() -> Result<(), Box<dyn Error>> {
     let ds = load_dataset("mtcars")?;
