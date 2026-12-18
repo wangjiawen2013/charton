@@ -116,7 +116,6 @@ fn floating_bar_does_not_force_zero() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-
 /// A negative bar must reach the horizontal axis at the bottom of the panel,
 /// just as a positive bar rests on it. The old directional padding put the 5%
 /// buffer below the most negative value, leaving a visible gap above the axis.
@@ -125,10 +124,9 @@ fn a_negative_bar_touches_the_horizontal_axis() -> Result<(), Box<dyn Error>> {
     let ds = Dataset::new()
         .with_column("x", vec!["a", "b", "c"])?
         .with_column("y", vec![-1.0, -5.0, -3.0])?;
-    let chart = Chart::build(&ds)?.mark_bar()?.encode((
-        alt::x("x"),
-        alt::y("y"),
-    ))?;
+    let chart = Chart::build(&ds)?
+        .mark_bar()?
+        .encode((alt::x("x"), alt::y("y")))?;
     let expansion = chart
         .get_expand(Channel::Y)
         .expect("a bar fixes its y expansion");

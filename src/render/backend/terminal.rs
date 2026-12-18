@@ -1660,7 +1660,10 @@ mod tests {
         });
         let art: String = plain(&backend).join("\n");
         assert!(is_braille(&art), "a circle is drawn with dots");
-        assert!(!art.contains('█'), "a dense circle must not turn into blocks");
+        assert!(
+            !art.contains('█'),
+            "a dense circle must not turn into blocks"
+        );
     }
 
     #[test]

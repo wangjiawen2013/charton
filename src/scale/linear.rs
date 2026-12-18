@@ -163,9 +163,6 @@ impl ScaleTrait for LinearScale {
             range * 1e-10
         };
 
-        let mut type_mismatch = 0;
-        let mut out_of_domain = 0;
-
         // Plain numeric ticks are formatted automatically after the loop; ticks
         // that carry a label are kept with that label untouched.
         let mut continuous_values: Vec<f64> = Vec::new();
@@ -174,13 +171,10 @@ impl ScaleTrait for LinearScale {
         for tick in explicit {
             match tick {
                 ExplicitTick::Continuous(val) => {
-                    // Logic: Only allow values within the numeric range, in either
-                    // direction.
+                    // Only allow values within the numeric range, in either direction.
                     if *val >= lo - tolerance && *val <= hi + tolerance {
                         // Clean up near-zero values for cleaner labels
                         continuous_values.push(if val.abs() < 1e-12 { 0.0 } else { *val });
-                    } else {
-                        out_of_domain += 1;
                     }
                 }
                 ExplicitTick::Labeled(val, label) => {
@@ -190,27 +184,11 @@ impl ScaleTrait for LinearScale {
                             value: *val,
                             label: label.clone(),
                         });
-                    } else {
-                        out_of_domain += 1;
                     }
                 }
-                // Count mismatches for a single bulk warning later
-                _ => {
-                    type_mismatch += 1;
-                }
+                // A discrete or temporal tick does not belong on a numeric axis.
+                _ => {}
             }
-        }
-
-        // High-Performance Logging: Bulk report issues after the hot loop
-        if type_mismatch > 0 || out_of_domain > 0 {
-            eprintln!(
-                "LinearScale: Filtered {} ticks ({} type mismatch, {} out of domain [{}, {}]).",
-                type_mismatch + out_of_domain,
-                type_mismatch,
-                out_of_domain,
-                min,
-                max
-            );
         }
 
         // Delegate to the shared formatting logic for the numeric ticks, then

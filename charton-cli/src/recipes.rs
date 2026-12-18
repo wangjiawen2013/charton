@@ -379,10 +379,8 @@ mod tests {
                 .iter()
                 .map(|input| (input.placeholder, format!("col_{}", input.placeholder)))
                 .collect();
-            let document =
-                expand(recipe, &columns, serde_json::json!({ "url": "data.csv" })).expect(
-                    "a template only uses placeholders it declares",
-                );
+            let document = expand(recipe, &columns, serde_json::json!({ "url": "data.csv" }))
+                .expect("a template only uses placeholders it declares");
             if let Err(errors) = charton::spec::from_value(&document) {
                 panic!(
                     "recipe `{}` expanded to an invalid document: {:?}",

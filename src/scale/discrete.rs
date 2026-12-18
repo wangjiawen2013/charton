@@ -218,45 +218,23 @@ impl ScaleTrait for DiscreteScale {
     /// For discrete scales, we map the provided string labels to their
     /// corresponding integer indices defined in the domain.
     fn create_explicit_ticks(&self, explicit: &[ExplicitTick]) -> Vec<Tick> {
-        let mut type_mismatch = 0;
-        let mut not_in_domain = 0;
-
-        let ticks: Vec<Tick> = explicit
+        explicit
             .iter()
-            .filter_map(|tick| {
-                match tick {
-                    ExplicitTick::Discrete(label) => {
-                        // Find the index of this label in our domain categories
-                        if let Some(index) = self.domain.iter().position(|d| d == label) {
-                            Some(Tick {
-                                value: index as f64,
-                                label: label.clone(),
-                            })
-                        } else {
-                            not_in_domain += 1;
-                            None
-                        }
-                    }
-                    // Handle cases where user passed Continuous or Temporal to a Discrete scale
-                    _ => {
-                        type_mismatch += 1;
-                        None
-                    }
+            .filter_map(|tick| match tick {
+                ExplicitTick::Discrete(label) => {
+                    // Find the index of this label in our domain categories
+                    self.domain
+                        .iter()
+                        .position(|d| d == label)
+                        .map(|index| Tick {
+                            value: index as f64,
+                            label: label.clone(),
+                        })
                 }
+                // A continuous or temporal tick does not belong on a discrete axis.
+                _ => None,
             })
-            .collect();
-
-        // Bulk warning for debugging
-        if type_mismatch > 0 || not_in_domain > 0 {
-            eprintln!(
-                "Warning [DiscreteScale]: Filtered {} ticks ({} type mismatch, {} not found in domain).",
-                type_mismatch + not_in_domain,
-                type_mismatch,
-                not_in_domain
-            );
-        }
-
-        ticks
+            .collect()
     }
 
     /// Returns the raw category list as a categorical domain variant.

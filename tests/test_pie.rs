@@ -90,7 +90,6 @@ fn test_nightingale() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-
 // ---------------------------------------------------------------------------
 // Polar geometry: pie, donut and rose must be true circles
 // ---------------------------------------------------------------------------
@@ -145,11 +144,7 @@ fn pie_svg(inner_radius: Option<f64>) -> Result<String, Box<dyn Error>> {
     let value = [35.0, 25.0, 20.0, 15.0];
     let mut chart = chart!(value, category)?
         .mark_bar()?
-        .encode((
-            alt::x(""),
-            alt::y("value"),
-            alt::color("category"),
-        ))?
+        .encode((alt::x(""), alt::y("value"), alt::color("category")))?
         .with_coord(CoordSystem::Polar);
     if let Some(radius) = inner_radius {
         chart = chart.with_inner_radius(radius);
@@ -206,11 +201,7 @@ fn rose_wedges_are_circular_sectors() -> Result<(), Box<dyn Error>> {
     let value = [5.0, 10.0, 15.0, 20.0];
     let svg = chart!(category, value)?
         .mark_bar()?
-        .encode((
-            alt::x("category"),
-            alt::y("value"),
-            alt::color("category"),
-        ))?
+        .encode((alt::x("category"), alt::y("value"), alt::color("category")))?
         .with_coord(CoordSystem::Polar)
         .to_svg()?;
 
@@ -242,7 +233,10 @@ fn rose_wedges_are_circular_sectors() -> Result<(), Box<dyn Error>> {
     // A Nightingale-style rose scales radius by sqrt(value), so larger values
     // still get strictly larger circular wedges.
     for pair in outer_radii.windows(2) {
-        assert!(pair[1] > pair[0], "rose radii should grow with value: {outer_radii:?}");
+        assert!(
+            pair[1] > pair[0],
+            "rose radii should grow with value: {outer_radii:?}"
+        );
     }
     Ok(())
 }

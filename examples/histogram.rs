@@ -3,7 +3,6 @@ use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let ds = load_dataset("iris")?;
-    println!("{:?}", ds);
 
     let raw_sl = ds.get_column::<f64>("sepal_length")?;
     let raw_sw = ds.get_column::<f64>("sepal_width")?;

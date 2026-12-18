@@ -147,10 +147,7 @@ pub fn read_document(path: &Path) -> Result<String, CliError> {
 ///
 /// Fails when the spec has neither inline rows nor a path, when the resolver
 /// refuses the path, or when the file cannot be read.
-pub fn dataset_for_with<F>(
-    spec: &charton::spec::Spec,
-    resolve: F,
-) -> Result<Dataset, CliError>
+pub fn dataset_for_with<F>(spec: &charton::spec::Spec, resolve: F) -> Result<Dataset, CliError>
 where
     F: FnOnce(&str) -> Result<Option<PathBuf>, CliError>,
 {

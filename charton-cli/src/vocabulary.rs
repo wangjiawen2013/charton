@@ -549,9 +549,9 @@ mod tests {
     #[test]
     fn closed_value_lists_match_the_dialects_enums() {
         use charton::spec::{
-            AggregateSpec, BandScaleSpec, BandSideSpec, ColorMapSpec, CoordSpec,
-            FacetStrategySpec, InterpolateSpec, KernelSpec, LegendPositionSpec, PaletteName,
-            PointLayoutSpec, ScaleTypeSpec, ShapeSpec, StackKind,
+            AggregateSpec, BandScaleSpec, BandSideSpec, ColorMapSpec, CoordSpec, FacetStrategySpec,
+            InterpolateSpec, KernelSpec, LegendPositionSpec, PaletteName, PointLayoutSpec,
+            ScaleTypeSpec, ShapeSpec, StackKind,
         };
 
         fn wire<T: Copy>(all: &[T], name: fn(T) -> &'static str) -> Vec<&'static str> {
@@ -562,16 +562,31 @@ mod tests {
             ("stack", wire(StackKind::ALL, StackKind::as_str)),
             ("aggregate", wire(AggregateSpec::ALL, AggregateSpec::as_str)),
             ("density-kernel", wire(KernelSpec::ALL, KernelSpec::as_str)),
-            ("layout", wire(PointLayoutSpec::ALL, PointLayoutSpec::as_str)),
+            (
+                "layout",
+                wire(PointLayoutSpec::ALL, PointLayoutSpec::as_str),
+            ),
             ("side", wire(BandSideSpec::ALL, BandSideSpec::as_str)),
-            ("violin-scale", wire(BandScaleSpec::ALL, BandScaleSpec::as_str)),
+            (
+                "violin-scale",
+                wire(BandScaleSpec::ALL, BandScaleSpec::as_str),
+            ),
             ("x-scale", wire(ScaleTypeSpec::ALL, ScaleTypeSpec::as_str)),
             ("y-scale", wire(ScaleTypeSpec::ALL, ScaleTypeSpec::as_str)),
-            ("facet-strategy", wire(FacetStrategySpec::ALL, FacetStrategySpec::as_str)),
+            (
+                "facet-strategy",
+                wire(FacetStrategySpec::ALL, FacetStrategySpec::as_str),
+            ),
             ("coord", wire(CoordSpec::ALL, CoordSpec::as_str)),
-            ("legend", wire(LegendPositionSpec::ALL, LegendPositionSpec::as_str)),
+            (
+                "legend",
+                wire(LegendPositionSpec::ALL, LegendPositionSpec::as_str),
+            ),
             ("mark-shape", wire(ShapeSpec::ALL, ShapeSpec::as_str)),
-            ("interpolation", wire(InterpolateSpec::ALL, InterpolateSpec::as_str)),
+            (
+                "interpolation",
+                wire(InterpolateSpec::ALL, InterpolateSpec::as_str),
+            ),
             ("palette", wire(PaletteName::ALL, PaletteName::as_str)),
             ("color-map", wire(ColorMapSpec::ALL, ColorMapSpec::as_str)),
         ];

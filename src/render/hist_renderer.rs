@@ -158,7 +158,7 @@ impl Chart<MarkHist> {
         let x_scale = context.coord.get_x_scale();
         let col = self.data.column(&x_enc.field)?;
 
-// OPTIMIZED: one pass for the domain
+        // OPTIMIZED: one pass for the domain
         // This replaces two separate .min() and .max() calls with a single scan.
         let (v_min, v_max) = col.min_max();
 

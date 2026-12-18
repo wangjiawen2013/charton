@@ -450,16 +450,14 @@ fn normalize_inline(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
                 || std::path::Path::new(value).exists()
                 || value.contains('/')
                 || value.contains('\\')
-                || [
-                    "csv", "tsv", "json", "ndjson", "jsonl", "geojson",
-                ]
-                .iter()
-                .any(|extension| {
-                    std::path::Path::new(value)
-                        .extension()
-                        .and_then(|ext| ext.to_str())
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
-                })
+                || ["csv", "tsv", "json", "ndjson", "jsonl", "geojson"]
+                    .iter()
+                    .any(|extension| {
+                        std::path::Path::new(value)
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+                    })
         });
         if is_style || !looks_like_input {
             normalized.push(current.clone());

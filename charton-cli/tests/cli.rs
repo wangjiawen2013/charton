@@ -794,7 +794,8 @@ fn text_render_never_turns_a_dense_mark_into_a_block() {
             "{mark}: a dense mark must not become solid block glyphs"
         );
         assert!(
-            art.chars().any(|ch| ('\u{2800}'..='\u{28ff}').contains(&ch)),
+            art.chars()
+                .any(|ch| ('\u{2800}'..='\u{28ff}').contains(&ch)),
             "{mark}: the marks are still drawn with braille dots"
         );
     }
@@ -849,7 +850,10 @@ fn a_bare_inline_flag_may_precede_the_input() {
         ],
     );
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
-    assert!(stdout(&output).contains('\u{2502}'), "a terminal chart is drawn");
+    assert!(
+        stdout(&output).contains('\u{2502}'),
+        "a terminal chart is drawn"
+    );
 }
 
 #[test]

@@ -5,8 +5,8 @@
 //! JSON-RPC error responses.
 use charton::core::data::Dataset;
 use charton::spec::{
-    ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json,
-    mark_requirements, schema_json, validate, validate_with_data,
+    ErrorReport, ExtensionMark, MarkType, Spec, SpecMark, ThemeName, from_json, mark_requirements,
+    schema_json, validate, validate_with_data,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;

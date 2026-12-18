@@ -125,27 +125,37 @@ impl SvgDocument<'_> {
         };
 
         let mut body = String::with_capacity(body_capacity(primitives));
-        let defs = {
+        let (defs, uses_prefix) = {
             let mut backend =
                 SvgBackend::new(&mut body, &prefix, self.options.classes, self.options.a11y);
             draw(&mut backend)?;
-            backend.into_defs()
+            let uses_prefix = backend.uses_prefix();
+            (backend.into_defs(), uses_prefix)
         };
+
+        // A drawing that has no ids of its own needs no namespace, so the
+        // finished body does not have to be hashed or scanned to name one.
+        // Accessible metadata adds ids only when it is enabled and has text.
+        let names_document =
+            self.options.a11y.is_enabled() && (self.title.is_some() || self.description.is_some());
+        let needs_prefix = uses_prefix || names_document;
 
         // Identical drawings get the same prefix, and different drawings get
         // different prefixes, so ids are stable and do not clash on one page.
-        let prefix = if generated {
+        let prefix = if generated && needs_prefix {
             format!(
                 "charton-{:08x}",
                 (drawing_hash(body.as_bytes()) ^ drawing_hash(defs.as_bytes())) as u32
             )
+        } else if generated {
+            String::new()
         } else {
             prefix
         };
 
         // Replace the marker while copying the body into the final document,
         // so the body is never rewritten in place.
-        let substitute = generated.then_some(prefix.as_str());
+        let substitute = uses_prefix.then_some(prefix.as_str());
         self.assemble(&prefix, substitute, &defs, &body)
     }
 
@@ -243,8 +253,10 @@ impl SvgDocument<'_> {
 ///
 /// The `\u{1}` character cannot occur in an id, in text content or in an
 /// attribute value, so the substitution performed after rendering cannot
-/// rewrite real content by accident.
-const ID_PLACEHOLDER: &str = "charton-\u{1}-id-";
+/// rewrite real content by accident. One byte rather than a longer marker lets
+/// the substitution scan with a single-character search, which is much faster
+/// over a large drawing.
+const ID_PLACEHOLDER: &str = "\u{1}";
 
 /// Makes a caller-supplied id prefix safe to use in `id="…"` and `url(#…)`.
 fn sanitize_id(prefix: &str) -> String {
@@ -275,15 +287,39 @@ fn sanitize_id(prefix: &str) -> String {
 fn drawing_hash(bytes: &[u8]) -> u64 {
     const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
     const PRIME: u64 = 0x0000_0100_0000_01b3;
-    let mut hash = OFFSET;
-    let (words, rest) = bytes.as_chunks::<8>();
+    const PRIME2: u64 = 0x9e37_79b1_85eb_ca87;
+    const PRIME3: u64 = 0xc2b2_ae3d_27d4_eb4f;
+    const PRIME4: u64 = 0x1656_67b1_9e37_79f9;
+
+    // Four independent lanes read 32 bytes per step, so a large body is
+    // limited by memory bandwidth rather than by one dependent multiply chain.
+    let mut h0 = OFFSET;
+    let mut h1 = OFFSET ^ PRIME2;
+    let mut h2 = OFFSET ^ PRIME3;
+    let mut h3 = OFFSET ^ PRIME4;
+    let (chunks, rest) = bytes.as_chunks::<32>();
+    for chunk in chunks {
+        let w0 = u64::from_le_bytes(chunk[0..8].try_into().unwrap());
+        let w1 = u64::from_le_bytes(chunk[8..16].try_into().unwrap());
+        let w2 = u64::from_le_bytes(chunk[16..24].try_into().unwrap());
+        let w3 = u64::from_le_bytes(chunk[24..32].try_into().unwrap());
+        h0 = (h0 ^ w0).wrapping_mul(PRIME);
+        h1 = (h1 ^ w1).wrapping_mul(PRIME2);
+        h2 = (h2 ^ w2).wrapping_mul(PRIME3);
+        h3 = (h3 ^ w3).wrapping_mul(PRIME4);
+    }
+    let (words, tail) = rest.as_chunks::<8>();
     for chunk in words {
         let word = u64::from_le_bytes(*chunk);
-        hash = (hash ^ word).wrapping_mul(PRIME).rotate_left(7);
+        h0 = (h0 ^ word).wrapping_mul(PRIME).rotate_left(7);
     }
-    for byte in rest {
-        hash = (hash ^ u64::from(*byte)).wrapping_mul(PRIME);
+    for byte in tail {
+        h1 = (h1 ^ u64::from(*byte)).wrapping_mul(PRIME);
     }
+    let mut hash = h0
+        .wrapping_add(h1.rotate_left(13))
+        .wrapping_add(h2.rotate_left(29))
+        .wrapping_add(h3.rotate_left(47));
     // Mix the bits so similar drawings still get different low bits.
     hash ^= hash >> 33;
     hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);

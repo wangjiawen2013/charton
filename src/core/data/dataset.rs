@@ -1120,10 +1120,6 @@ mod tests {
         // Ensure the string 'None' was correctly mapped to the validity bitmap
         assert!(ds_complex.is_null("tags", 1));
 
-        // Print output to verify the Debug implementation with mixed types
-        println!("\n--- Construction Method 3 Output ---");
-        println!("{:?}", ds_complex);
-
         // Best for static configurations or building datasets without 'mut' variables.
         // It demonstrates how ownership moves through each 'with_column' call.
         let ds_fluent = Dataset::new()
@@ -1140,9 +1136,6 @@ mod tests {
         // Verify that even without 'mut', the data is correctly ingested
         assert!(ds_fluent.is_null("y", 1)); // The 'None' value
         assert!(!ds_fluent.is_null("x", 1)); // The float value (20.0) is valid
-
-        println!("\n--- Construction Method 4 (Fluent) Output ---");
-        println!("{:?}", ds_fluent);
     }
 
     #[test]
@@ -1195,12 +1188,6 @@ mod tests {
         ds.add_column("city", vec![Some("San Francisco"), None])
             .unwrap();
         ds.add_column("value", vec![1.234567, 8.9]).unwrap();
-
-        // The output should show aligned columns, 'null' for None,
-        // and truncated string for "San Francisco" -> "San Fra..."
-        println!("\n--- Dataset Debug Output ---");
-        println!("{:?}", ds);
-        println!("----------------------------");
 
         assert_eq!(ds.row_count, 2);
     }

@@ -3,7 +3,6 @@ use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let ds = load_dataset("penguins")?;
-    println!("{:?}", ds);
 
     // 2. Build the Error Bar layer
     let errorbar = chart!(&ds)?

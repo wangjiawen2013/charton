@@ -206,41 +206,17 @@ impl ScaleTrait for LogScale {
         let lower_bound = min * 0.9999999999;
         let upper_bound = max * 1.0000000001;
 
-        let mut type_mismatch = 0;
-        let mut out_of_domain = 0;
-
         let valid_values: Vec<f64> = explicit
             .iter()
-            .filter_map(|tick| {
-                match tick {
-                    ExplicitTick::Continuous(val) => {
-                        // 1. Check for mathematical validity (Log(v) requires v > 0)
-                        // 2. Check if the value is within the scale's current domain
-                        if *val > 0.0 && *val >= lower_bound && *val <= upper_bound {
-                            Some(*val)
-                        } else {
-                            out_of_domain += 1;
-                            None
-                        }
-                    }
-                    // Mismatch if the user passed Discrete or Temporal to a Log scale
-                    _ => {
-                        type_mismatch += 1;
-                        None
-                    }
+            .filter_map(|tick| match tick {
+                ExplicitTick::Continuous(val) => {
+                    // A log axis needs a positive value inside the current domain.
+                    (*val > 0.0 && *val >= lower_bound && *val <= upper_bound).then_some(*val)
                 }
+                // A discrete or temporal tick does not belong on a log axis.
+                _ => None,
             })
             .collect();
-
-        // Report all filtered values at once instead of one line per value.
-        if type_mismatch > 0 || out_of_domain > 0 {
-            eprintln!(
-                "Warning [LogScale]: Filtered {} ticks ({} type mismatch, {} out of domain or <= 0).",
-                type_mismatch + out_of_domain,
-                type_mismatch,
-                out_of_domain
-            );
-        }
 
         // Reuse the shared formatting logic to ensure consistent labels
         // (especially important for scientific notation in log scales).

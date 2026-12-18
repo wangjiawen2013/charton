@@ -240,7 +240,6 @@ impl MarkRenderer for Chart<MarkArea> {
     }
 }
 
-
 /// One closed area segment: the upper+lower fill polygon and its top stroke.
 type ProjectedSegment = (Vec<(Precision, Precision)>, Vec<(Precision, Precision)>);
 

@@ -8,6 +8,15 @@ predate this file.
 
 ### Changed
 
+- **Large drawings take less work in the shared SVG and raster backends.** The
+  SVG document hashes its id namespace with four independent lanes, skips the
+  namespace work entirely when the drawing has no ids, and uses a one-byte
+  placeholder so the substitution scan stays cheap. The raster shape blit
+  copies an opaque, fully covered pixel directly instead of running the blend
+  arithmetic. A 1M-point scatter drops from 85 ms to 73 ms (SVG circle),
+  146 ms to 128 ms (SVG triangle), 195 ms to 148 ms (PNG circle) and 201 ms to
+  162 ms (PNG triangle).
+
 - **Markers keep their size cache while other sizes are drawn.** The raster
   cache now counts requests separately from built shape masks and evicts only
   when a memory budget is reached, so a chart with many marker sizes no longer

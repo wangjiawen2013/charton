@@ -189,6 +189,8 @@ pub struct SvgBackend<'a> {
     in_element: bool,
     /// The shared paint of the currently open `<g>`, if there is one.
     paint: Option<Paint>,
+    /// Whether the drawing referenced an `id`, and so needs a namespace prefix.
+    uses_prefix: bool,
 }
 
 /// The colours, outline and dash shared by one or more shapes.
@@ -288,7 +290,16 @@ impl<'a> SvgBackend<'a> {
             element_series: String::new(),
             in_element: false,
             paint: None,
+            uses_prefix: false,
         }
+    }
+
+    /// Whether the drawing wrote an id that starts with the prefix.
+    ///
+    /// When nothing did, the prefix never reaches the output, so the document
+    /// does not need to derive one from the finished drawing.
+    pub(crate) const fn uses_prefix(&self) -> bool {
+        self.uses_prefix
     }
 
     /// Consumes the backend and returns the collected definition block.
@@ -474,6 +485,7 @@ impl RenderBackend for SvgBackend<'_> {
         self.close_paint();
         // A clip needs a definition in `<defs>` and a reference on the group.
         let clip = group.clip.map(|rect| {
+            self.uses_prefix = true;
             let id = self.clip_id;
             self.clip_id += 1;
             let _ = write!(
@@ -812,6 +824,7 @@ impl RenderBackend for SvgBackend<'_> {
         // A gradient is a definition, not a paint: it goes into the shared defs
         // block with a namespaced id, and the rect only references it.
         self.close_paint();
+        self.uses_prefix = true;
         let id = self.gradient_id;
         self.gradient_id += 1;
         let _ = write!(

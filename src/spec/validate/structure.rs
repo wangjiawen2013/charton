@@ -470,9 +470,7 @@ pub(super) fn check_config(spec: &Spec, errors: &mut Vec<SpecError>) {
                 "/config/margins",
                 "`margins` must be four non-negative numbers",
             )
-            .with_hint(
-                "Order is `[top, right, bottom, left]`, as fractions of the canvas.",
-            ),
+            .with_hint("Order is `[top, right, bottom, left]`, as fractions of the canvas."),
         );
     }
     if let Some(crate::spec::types::LegendSpec::Def(def)) = config.legend.as_ref()

@@ -524,21 +524,7 @@ impl<'a> RasterBackend<'a> {
             if alpha == 0 {
                 continue;
             }
-            let offset = index * 4;
-            let target = &mut data[offset..offset + 4];
-            if alpha == 255 {
-                target[0] = source[0] as u8;
-                target[1] = source[1] as u8;
-                target[2] = source[2] as u8;
-                target[3] = 255;
-                continue;
-            }
-            let inverse = 255 - alpha;
-            for (channel, source) in source.iter().enumerate() {
-                target[channel] =
-                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
-            }
-            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+            blend_source(data, index * 4, source, alpha);
         }
         path_touched.clear();
         true
@@ -1146,14 +1132,8 @@ fn blit<P: CoveragePaint>(
             let py = (y0 + dy) as usize;
             let coverage = (pixel & 0xff) as usize;
             let (source, alpha) = paint.source(coverage);
-            let inverse = 255 - alpha;
             let index = (py * stride + px) * 4;
-            let target = &mut data[index..index + 4];
-            for (channel, source) in source.iter().enumerate() {
-                target[channel] =
-                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
-            }
-            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+            blend_source(data, index, source, alpha);
         }
         return;
     }
@@ -1168,15 +1148,31 @@ fn blit<P: CoveragePaint>(
         }
         let coverage = (pixel & 0xff) as usize;
         let (source, alpha) = paint.source(coverage);
-        let inverse = 255 - alpha;
         let index = (py as usize * width as usize + px as usize) * 4;
-        let target = &mut data[index..index + 4];
-        for (channel, source) in source.iter().enumerate() {
-            target[channel] =
-                (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
-        }
-        target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+        blend_source(data, index, source, alpha);
     }
+}
+
+/// Blends one premultiplied source colour with coverage alpha into a pixel.
+#[inline(always)]
+fn blend_source(data: &mut [u8], offset: usize, source: [u32; 3], alpha: u32) {
+    if alpha == 0 {
+        return;
+    }
+    let target = &mut data[offset..offset + 4];
+    if alpha == 255 {
+        target[0] = source[0] as u8;
+        target[1] = source[1] as u8;
+        target[2] = source[2] as u8;
+        target[3] = 255;
+        return;
+    }
+    let inverse = 255 - alpha;
+    for (channel, source) in source.iter().enumerate() {
+        target[channel] =
+            (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
+    }
+    target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
 }
 
 /// Draws a cached glyph mask at an integer pixel origin.
@@ -1202,14 +1198,8 @@ fn blit_glyph_mask(
             let py = (y0 + dy) as usize;
             let coverage = (pixel & 0xff) as usize;
             let (source, alpha) = paint.source(coverage);
-            let inverse = 255 - alpha;
             let index = (py * stride + px) * 4;
-            let target = &mut data[index..index + 4];
-            for (channel, source) in source.iter().enumerate() {
-                target[channel] =
-                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
-            }
-            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+            blend_source(data, index, source, alpha);
         }
     } else {
         for &pixel in &mask.pixels {
@@ -1222,14 +1212,8 @@ fn blit_glyph_mask(
             }
             let coverage = (pixel & 0xff) as usize;
             let (source, alpha) = paint.source(coverage);
-            let inverse = 255 - alpha;
             let index = (py as usize * width as usize + px as usize) * 4;
-            let target = &mut data[index..index + 4];
-            for (channel, source) in source.iter().enumerate() {
-                target[channel] =
-                    (*source + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
-            }
-            target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+            blend_source(data, index, source, alpha);
         }
     }
 }
@@ -1381,20 +1365,7 @@ fn blend_pixel(
         return;
     }
     let index = (py as usize * width + px as usize) * 4;
-    let target = &mut data[index..index + 4];
-    if alpha == 255 {
-        target[0] = source[0] as u8;
-        target[1] = source[1] as u8;
-        target[2] = source[2] as u8;
-        target[3] = 255;
-        return;
-    }
-    let inverse = 255 - alpha;
-    for (channel, src) in source.iter().enumerate() {
-        target[channel] =
-            (*src + (u32::from(target[channel]) * inverse + 127) / 255).min(255) as u8;
-    }
-    target[3] = (alpha + (u32::from(target[3]) * inverse + 127) / 255).min(255) as u8;
+    blend_source(data, index, source, alpha);
 }
 
 /// Fraction of pixel `p` covered by the interval `[a, b]`.
