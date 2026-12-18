@@ -1,28 +1,28 @@
 <svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-2d70d70b-clip-0"><rect x="68.7" y="10" width="421.3" height="327" /></clipPath>
+<defs><clipPath id="charton-0f495509-clip-0"><rect x="68.7" y="10" width="421.3" height="327" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
 <g class="charton-grid">
-<line x1="74.643" y1="10" x2="74.643" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="140.678" y1="10" x2="140.678" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="206.712" y1="10" x2="206.712" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="272.747" y1="10" x2="272.747" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="338.781" y1="10" x2="338.781" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="404.816" y1="10" x2="404.816" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="470.85" y1="10" x2="470.85" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="68.7" y1="253.658" x2="490" y2="253.658" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="68.7" y1="168.06" x2="490" y2="168.06" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="68.7" y1="82.463" x2="490" y2="82.463" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="74.643" y1="10" x2="74.643" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="140.678" y1="10" x2="140.678" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="206.712" y1="10" x2="206.712" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="272.747" y1="10" x2="272.747" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="338.781" y1="10" x2="338.781" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="404.816" y1="10" x2="404.816" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="470.85" y1="10" x2="470.85" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="68.7" y1="253.658" x2="490" y2="253.658" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="68.7" y1="168.06" x2="490" y2="168.06" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="68.7" y1="82.463" x2="490" y2="82.463" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
 <g class="charton-frame">
-<line x1="68.7" y1="10" x2="490" y2="10" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="490" y1="10" x2="490" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="490" y1="337" x2="68.7" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="68.7" y1="337" x2="68.7" y2="10" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="68.7" y1="10" x2="490" y2="10" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="490" y1="10" x2="490" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="490" y1="337" x2="68.7" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="68.7" y1="337" x2="68.7" y2="10" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
 </g>
 </g>
-<g class="charton-plot" clip-path="url(#charton-2d70d70b-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-0f495509-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-polygon" data-layer="0" data-mark="polygon">
 <g class="charton-series" data-series="feature_0#0">
 <path d="M 483.506 201.042 L 483.259 202.11 L 482.392 202.649 L 481.537 203.11 L 481.581 202.294 L 482.268 201.845 L 482.665 201.725 L 483.506 201.042 Z" fill="#808080" fill-rule="evenodd" />

@@ -1,70 +1,70 @@
 <svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-3d21f763-clip-0"><rect x="57.65" y="10" width="383.55" height="327" /></clipPath>
-<clipPath id="charton-3d21f763-clip-1"><rect x="441.2" y="0" width="58.8" height="400" /></clipPath>
+<defs><clipPath id="charton-8245dc02-clip-0"><rect x="57.65" y="10" width="383.55" height="327" /></clipPath>
+<clipPath id="charton-8245dc02-clip-1"><rect x="441.2" y="0" width="58.8" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-3d21f763-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-8245dc02-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-errorbar" data-layer="0" data-mark="errorbar">
 <g class="charton-series" data-series="E">
-<line x1="88.014" y1="165.604" x2="88.014" y2="146.167" stroke="#000000" />
-<line x1="85.014" y1="165.604" x2="91.014" y2="165.604" stroke="#000000" />
-<line x1="85.014" y1="146.167" x2="91.014" y2="146.167" stroke="#000000" />
-<line x1="215.864" y1="160.303" x2="215.864" y2="142.633" stroke="#000000" />
-<line x1="212.864" y1="160.303" x2="218.864" y2="160.303" stroke="#000000" />
-<line x1="212.864" y1="142.633" x2="218.864" y2="142.633" stroke="#000000" />
-<line x1="343.714" y1="156.327" x2="343.714" y2="137.774" stroke="#000000" />
-<line x1="340.714" y1="156.327" x2="346.714" y2="156.327" stroke="#000000" />
-<line x1="340.714" y1="137.774" x2="346.714" y2="137.774" stroke="#000000" />
+<line x1="88.014" y1="165.604" x2="88.014" y2="146.167" fill="none" stroke="#000000" />
+<line x1="85.014" y1="165.604" x2="91.014" y2="165.604" fill="none" stroke="#000000" />
+<line x1="85.014" y1="146.167" x2="91.014" y2="146.167" fill="none" stroke="#000000" />
+<line x1="215.864" y1="160.303" x2="215.864" y2="142.633" fill="none" stroke="#000000" />
+<line x1="212.864" y1="160.303" x2="218.864" y2="160.303" fill="none" stroke="#000000" />
+<line x1="212.864" y1="142.633" x2="218.864" y2="142.633" fill="none" stroke="#000000" />
+<line x1="343.714" y1="156.327" x2="343.714" y2="137.774" fill="none" stroke="#000000" />
+<line x1="340.714" y1="156.327" x2="346.714" y2="156.327" fill="none" stroke="#000000" />
+<line x1="340.714" y1="137.774" x2="346.714" y2="137.774" fill="none" stroke="#000000" />
 </g>
 <g class="charton-series" data-series="F">
-<line x1="110.388" y1="114.362" x2="110.388" y2="91.391" stroke="#000000" />
-<line x1="107.388" y1="114.362" x2="113.388" y2="114.362" stroke="#000000" />
-<line x1="107.388" y1="91.391" x2="113.388" y2="91.391" stroke="#000000" />
-<line x1="238.238" y1="121.871" x2="238.238" y2="101.551" stroke="#000000" />
-<line x1="235.238" y1="121.871" x2="241.238" y2="121.871" stroke="#000000" />
-<line x1="235.238" y1="101.551" x2="241.238" y2="101.551" stroke="#000000" />
-<line x1="366.088" y1="102.876" x2="366.088" y2="85.207" stroke="#000000" />
-<line x1="363.088" y1="102.876" x2="369.088" y2="102.876" stroke="#000000" />
-<line x1="363.088" y1="85.207" x2="369.088" y2="85.207" stroke="#000000" />
+<line x1="110.388" y1="114.362" x2="110.388" y2="91.391" fill="none" stroke="#000000" />
+<line x1="107.388" y1="114.362" x2="113.388" y2="114.362" fill="none" stroke="#000000" />
+<line x1="107.388" y1="91.391" x2="113.388" y2="91.391" fill="none" stroke="#000000" />
+<line x1="238.238" y1="121.871" x2="238.238" y2="101.551" fill="none" stroke="#000000" />
+<line x1="235.238" y1="121.871" x2="241.238" y2="121.871" fill="none" stroke="#000000" />
+<line x1="235.238" y1="101.551" x2="241.238" y2="101.551" fill="none" stroke="#000000" />
+<line x1="366.088" y1="102.876" x2="366.088" y2="85.207" fill="none" stroke="#000000" />
+<line x1="363.088" y1="102.876" x2="369.088" y2="102.876" fill="none" stroke="#000000" />
+<line x1="363.088" y1="85.207" x2="369.088" y2="85.207" fill="none" stroke="#000000" />
 </g>
 <g class="charton-series" data-series="G">
-<line x1="132.762" y1="100.226" x2="132.762" y2="87.857" stroke="#000000" />
-<line x1="129.762" y1="100.226" x2="135.762" y2="100.226" stroke="#000000" />
-<line x1="129.762" y1="87.857" x2="135.762" y2="87.857" stroke="#000000" />
-<line x1="260.612" y1="90.508" x2="260.612" y2="79.906" stroke="#000000" />
-<line x1="257.612" y1="90.508" x2="263.612" y2="90.508" stroke="#000000" />
-<line x1="257.612" y1="79.906" x2="263.612" y2="79.906" stroke="#000000" />
-<line x1="388.462" y1="118.779" x2="388.462" y2="104.643" stroke="#000000" />
-<line x1="385.462" y1="118.779" x2="391.462" y2="118.779" stroke="#000000" />
-<line x1="385.462" y1="104.643" x2="391.462" y2="104.643" stroke="#000000" />
+<line x1="132.762" y1="100.226" x2="132.762" y2="87.857" fill="none" stroke="#000000" />
+<line x1="129.762" y1="100.226" x2="135.762" y2="100.226" fill="none" stroke="#000000" />
+<line x1="129.762" y1="87.857" x2="135.762" y2="87.857" fill="none" stroke="#000000" />
+<line x1="260.612" y1="90.508" x2="260.612" y2="79.906" fill="none" stroke="#000000" />
+<line x1="257.612" y1="90.508" x2="263.612" y2="90.508" fill="none" stroke="#000000" />
+<line x1="257.612" y1="79.906" x2="263.612" y2="79.906" fill="none" stroke="#000000" />
+<line x1="388.462" y1="118.779" x2="388.462" y2="104.643" fill="none" stroke="#000000" />
+<line x1="385.462" y1="118.779" x2="391.462" y2="118.779" fill="none" stroke="#000000" />
+<line x1="385.462" y1="104.643" x2="391.462" y2="104.643" fill="none" stroke="#000000" />
 </g>
 <g class="charton-series" data-series="H">
-<line x1="155.136" y1="60.027" x2="155.136" y2="39.707" stroke="#000000" />
-<line x1="152.136" y1="60.027" x2="158.136" y2="60.027" stroke="#000000" />
-<line x1="152.136" y1="39.707" x2="158.136" y2="39.707" stroke="#000000" />
-<line x1="282.986" y1="105.085" x2="282.986" y2="82.998" stroke="#000000" />
-<line x1="279.986" y1="105.085" x2="285.986" y2="105.085" stroke="#000000" />
-<line x1="279.986" y1="82.998" x2="285.986" y2="82.998" stroke="#000000" />
-<line x1="410.836" y1="47.659" x2="410.836" y2="25.571" stroke="#000000" />
-<line x1="407.836" y1="47.659" x2="413.836" y2="47.659" stroke="#000000" />
-<line x1="407.836" y1="25.571" x2="413.836" y2="25.571" stroke="#000000" />
+<line x1="155.136" y1="60.027" x2="155.136" y2="39.707" fill="none" stroke="#000000" />
+<line x1="152.136" y1="60.027" x2="158.136" y2="60.027" fill="none" stroke="#000000" />
+<line x1="152.136" y1="39.707" x2="158.136" y2="39.707" fill="none" stroke="#000000" />
+<line x1="282.986" y1="105.085" x2="282.986" y2="82.998" fill="none" stroke="#000000" />
+<line x1="279.986" y1="105.085" x2="285.986" y2="105.085" fill="none" stroke="#000000" />
+<line x1="279.986" y1="82.998" x2="285.986" y2="82.998" fill="none" stroke="#000000" />
+<line x1="410.836" y1="47.659" x2="410.836" y2="25.571" fill="none" stroke="#000000" />
+<line x1="407.836" y1="47.659" x2="413.836" y2="47.659" fill="none" stroke="#000000" />
+<line x1="407.836" y1="25.571" x2="413.836" y2="25.571" fill="none" stroke="#000000" />
 </g>
 </g>
 <g class="charton-mark charton-mark-1 charton-mark-bar" data-layer="1" data-mark="bar">
-<path d="M 76.827 337 L 76.827 155.886 L 99.201 155.886 L 99.201 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="E" />
-<path d="M 99.201 337 L 99.201 102.876 L 121.575 102.876 L 121.575 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="F" />
-<path d="M 121.575 337 L 121.575 94.042 L 143.949 94.042 L 143.949 337 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="G" />
-<path d="M 143.949 337 L 143.949 49.867 L 166.322 49.867 L 166.322 337 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="a" data-series="H" />
-<path d="M 204.678 337 L 204.678 151.468 L 227.051 151.468 L 227.051 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="E" />
-<path d="M 227.051 337 L 227.051 111.711 L 249.425 111.711 L 249.425 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="F" />
-<path d="M 249.425 337 L 249.425 85.207 L 271.799 85.207 L 271.799 337 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="G" />
-<path d="M 271.799 337 L 271.799 94.042 L 294.172 94.042 L 294.172 337 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="b" data-series="H" />
-<path d="M 332.527 337 L 332.527 147.051 L 354.901 147.051 L 354.901 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="E" />
-<path d="M 354.901 337 L 354.901 94.042 L 377.275 94.042 L 377.275 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="F" />
-<path d="M 377.275 337 L 377.275 111.711 L 399.649 111.711 L 399.649 337 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="G" />
-<path d="M 399.649 337 L 399.649 36.615 L 422.022 36.615 L 422.022 337 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="c" data-series="H" />
+<rect x="76.827" y="155.886" width="22.374" height="181.114" fill="#1f77b4" stroke="#000000" data-value="a" data-series="E" />
+<rect x="99.201" y="102.876" width="22.374" height="234.124" fill="#ff7f0e" stroke="#000000" data-value="a" data-series="F" />
+<rect x="121.575" y="94.042" width="22.374" height="242.958" fill="#2ca02c" stroke="#000000" data-value="a" data-series="G" />
+<rect x="143.949" y="49.867" width="22.374" height="287.133" fill="#d62728" stroke="#000000" data-value="a" data-series="H" />
+<rect x="204.678" y="151.468" width="22.374" height="185.532" fill="#1f77b4" stroke="#000000" data-value="b" data-series="E" />
+<rect x="227.051" y="111.711" width="22.374" height="225.289" fill="#ff7f0e" stroke="#000000" data-value="b" data-series="F" />
+<rect x="249.425" y="85.207" width="22.374" height="251.793" fill="#2ca02c" stroke="#000000" data-value="b" data-series="G" />
+<rect x="271.799" y="94.042" width="22.374" height="242.958" fill="#d62728" stroke="#000000" data-value="b" data-series="H" />
+<rect x="332.527" y="147.051" width="22.374" height="189.949" fill="#1f77b4" stroke="#000000" data-value="c" data-series="E" />
+<rect x="354.901" y="94.042" width="22.374" height="242.958" fill="#ff7f0e" stroke="#000000" data-value="c" data-series="F" />
+<rect x="377.275" y="111.711" width="22.374" height="225.289" fill="#2ca02c" stroke="#000000" data-value="c" data-series="G" />
+<rect x="399.649" y="36.615" width="22.374" height="300.385" fill="#d62728" stroke="#000000" data-value="c" data-series="H" />
 </g>
 </g>
 <g class="charton-axis charton-axis-x" data-axis="x">
@@ -113,7 +113,7 @@
 <text x="24" y="173.5" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 173.5)">value_min</text>
 </g>
 </g>
-<g class="charton-legend" data-series="group" clip-path="url(#charton-3d21f763-clip-1)">
+<g class="charton-legend" data-series="group" clip-path="url(#charton-8245dc02-clip-1)">
 <g class="charton-legend-title">
 <text x="456.2" y="16" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">group</text>
 </g>

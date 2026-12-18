@@ -1,29 +1,31 @@
 <svg width="1000" height="400" viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-6ebf4189-clip-0"><rect x="72.95" y="8" width="847.05" height="329" /></clipPath>
+<defs><clipPath id="charton-ee93aa26-clip-0"><rect x="72.95" y="8" width="847.05" height="329" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="1000" height="400" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-6ebf4189-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-ee93aa26-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-point" data-layer="0" data-mark="point">
 <g class="charton-series">
-<polygon points="72.95,3.798 79.683,15.46 66.217,15.46" fill="#818284" />
-<polygon points="117.532,23.265 124.265,34.927 110.798,34.927" fill="#818284" />
-<polygon points="162.113,33.963 168.847,45.625 155.38,45.625" fill="#818284" />
-<polygon points="206.695,42.03 213.428,53.693 199.961,53.693" fill="#818284" />
-<polygon points="251.276,48.344 258.01,60.006 244.543,60.006" fill="#818284" />
-<polygon points="295.858,53.43 302.591,65.092 289.125,65.092" fill="#818284" />
-<polygon points="385.021,53.254 391.754,64.917 378.288,64.917" fill="#818284" />
-<polygon points="474.184,56.06 480.918,67.723 467.451,67.723" fill="#818284" />
-<polygon points="563.347,60.62 570.081,72.283 556.614,72.283" fill="#818284" />
-<polygon points="652.51,61.848 659.244,73.51 645.777,73.51" fill="#818284" />
-<polygon points="741.674,60.269 748.407,71.932 734.94,71.932" fill="#818284" />
-<polygon points="830.837,52.202 837.57,63.865 824.104,63.865" fill="#818284" />
+<g fill="#818284">
+<polygon points="72.95,3.798 79.683,15.46 66.217,15.46" />
+<polygon points="117.532,23.265 124.265,34.927 110.798,34.927" />
+<polygon points="162.113,33.963 168.847,45.625 155.38,45.625" />
+<polygon points="206.695,42.03 213.428,53.693 199.961,53.693" />
+<polygon points="251.276,48.344 258.01,60.006 244.543,60.006" />
+<polygon points="295.858,53.43 302.591,65.092 289.125,65.092" />
+<polygon points="385.021,53.254 391.754,64.917 378.288,64.917" />
+<polygon points="474.184,56.06 480.918,67.723 467.451,67.723" />
+<polygon points="563.347,60.62 570.081,72.283 556.614,72.283" />
+<polygon points="652.51,61.848 659.244,73.51 645.777,73.51" />
+<polygon points="741.674,60.269 748.407,71.932 734.94,71.932" />
+<polygon points="830.837,52.202 837.57,63.865 824.104,63.865" />
+</g>
 </g>
 </g>
 <g class="charton-mark charton-mark-1 charton-mark-line" data-layer="1" data-mark="line">
 <g class="charton-series">
-<path d="M 72.95 11.573 L 920 11.573" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6,6" />
+<path d="M 72.95 11.573 L 920 11.573" fill="none" stroke="#000000" stroke-dasharray="6,6" stroke-linejoin="round" stroke-linecap="round" />
 </g>
 </g>
 <g class="charton-mark charton-mark-2 charton-mark-line" data-layer="2" data-mark="line">
@@ -33,42 +35,42 @@
 </g>
 <g class="charton-mark charton-mark-3 charton-mark-errorbar" data-layer="3" data-mark="errorbar">
 <g class="charton-series">
-<line x1="72.95" y1="12.309" x2="72.95" y2="10.836" stroke="#818284" stroke-width="1.5" />
-<line x1="68.95" y1="12.309" x2="76.95" y2="12.309" stroke="#818284" stroke-width="1.5" />
-<line x1="68.95" y1="10.836" x2="76.95" y2="10.836" stroke="#818284" stroke-width="1.5" />
-<line x1="117.532" y1="32.267" x2="117.532" y2="29.812" stroke="#818284" stroke-width="1.5" />
-<line x1="113.532" y1="32.267" x2="121.532" y2="32.267" stroke="#818284" stroke-width="1.5" />
-<line x1="113.532" y1="29.812" x2="121.532" y2="29.812" stroke="#818284" stroke-width="1.5" />
-<line x1="162.113" y1="43.316" x2="162.113" y2="40.159" stroke="#818284" stroke-width="1.5" />
-<line x1="158.113" y1="43.316" x2="166.113" y2="43.316" stroke="#818284" stroke-width="1.5" />
-<line x1="158.113" y1="40.159" x2="166.113" y2="40.159" stroke="#818284" stroke-width="1.5" />
-<line x1="206.695" y1="51.559" x2="206.695" y2="48.051" stroke="#818284" stroke-width="1.5" />
-<line x1="202.695" y1="51.559" x2="210.695" y2="51.559" stroke="#818284" stroke-width="1.5" />
-<line x1="202.695" y1="48.051" x2="210.695" y2="48.051" stroke="#818284" stroke-width="1.5" />
-<line x1="251.276" y1="58.223" x2="251.276" y2="54.014" stroke="#818284" stroke-width="1.5" />
-<line x1="247.276" y1="58.223" x2="255.276" y2="58.223" stroke="#818284" stroke-width="1.5" />
-<line x1="247.276" y1="54.014" x2="255.276" y2="54.014" stroke="#818284" stroke-width="1.5" />
-<line x1="295.858" y1="64.186" x2="295.858" y2="58.223" stroke="#818284" stroke-width="1.5" />
-<line x1="291.858" y1="64.186" x2="299.858" y2="64.186" stroke="#818284" stroke-width="1.5" />
-<line x1="291.858" y1="58.223" x2="299.858" y2="58.223" stroke="#818284" stroke-width="1.5" />
-<line x1="385.021" y1="64.712" x2="385.021" y2="57.346" stroke="#818284" stroke-width="1.5" />
-<line x1="381.021" y1="64.712" x2="389.021" y2="64.712" stroke="#818284" stroke-width="1.5" />
-<line x1="381.021" y1="57.346" x2="389.021" y2="57.346" stroke="#818284" stroke-width="1.5" />
-<line x1="474.184" y1="68.044" x2="474.184" y2="59.626" stroke="#818284" stroke-width="1.5" />
-<line x1="470.184" y1="68.044" x2="478.184" y2="68.044" stroke="#818284" stroke-width="1.5" />
-<line x1="470.184" y1="59.626" x2="478.184" y2="59.626" stroke="#818284" stroke-width="1.5" />
-<line x1="563.347" y1="72.78" x2="563.347" y2="64.011" stroke="#818284" stroke-width="1.5" />
-<line x1="559.347" y1="72.78" x2="567.347" y2="72.78" stroke="#818284" stroke-width="1.5" />
-<line x1="559.347" y1="64.011" x2="567.347" y2="64.011" stroke="#818284" stroke-width="1.5" />
-<line x1="652.51" y1="73.656" x2="652.51" y2="65.589" stroke="#818284" stroke-width="1.5" />
-<line x1="648.51" y1="73.656" x2="656.51" y2="73.656" stroke="#818284" stroke-width="1.5" />
-<line x1="648.51" y1="65.589" x2="656.51" y2="65.589" stroke="#818284" stroke-width="1.5" />
-<line x1="741.674" y1="72.253" x2="741.674" y2="63.835" stroke="#818284" stroke-width="1.5" />
-<line x1="737.674" y1="72.253" x2="745.674" y2="72.253" stroke="#818284" stroke-width="1.5" />
-<line x1="737.674" y1="63.835" x2="745.674" y2="63.835" stroke="#818284" stroke-width="1.5" />
-<line x1="830.837" y1="64.712" x2="830.837" y2="55.242" stroke="#818284" stroke-width="1.5" />
-<line x1="826.837" y1="64.712" x2="834.837" y2="64.712" stroke="#818284" stroke-width="1.5" />
-<line x1="826.837" y1="55.242" x2="834.837" y2="55.242" stroke="#818284" stroke-width="1.5" />
+<line x1="72.95" y1="12.309" x2="72.95" y2="10.836" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="68.95" y1="12.309" x2="76.95" y2="12.309" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="68.95" y1="10.836" x2="76.95" y2="10.836" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="117.532" y1="32.267" x2="117.532" y2="29.812" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="113.532" y1="32.267" x2="121.532" y2="32.267" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="113.532" y1="29.812" x2="121.532" y2="29.812" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="162.113" y1="43.316" x2="162.113" y2="40.159" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="158.113" y1="43.316" x2="166.113" y2="43.316" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="158.113" y1="40.159" x2="166.113" y2="40.159" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="206.695" y1="51.559" x2="206.695" y2="48.051" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="202.695" y1="51.559" x2="210.695" y2="51.559" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="202.695" y1="48.051" x2="210.695" y2="48.051" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="251.276" y1="58.223" x2="251.276" y2="54.014" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="247.276" y1="58.223" x2="255.276" y2="58.223" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="247.276" y1="54.014" x2="255.276" y2="54.014" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="295.858" y1="64.186" x2="295.858" y2="58.223" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="291.858" y1="64.186" x2="299.858" y2="64.186" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="291.858" y1="58.223" x2="299.858" y2="58.223" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="385.021" y1="64.712" x2="385.021" y2="57.346" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="381.021" y1="64.712" x2="389.021" y2="64.712" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="381.021" y1="57.346" x2="389.021" y2="57.346" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="474.184" y1="68.044" x2="474.184" y2="59.626" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="470.184" y1="68.044" x2="478.184" y2="68.044" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="470.184" y1="59.626" x2="478.184" y2="59.626" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="563.347" y1="72.78" x2="563.347" y2="64.011" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="559.347" y1="72.78" x2="567.347" y2="72.78" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="559.347" y1="64.011" x2="567.347" y2="64.011" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="652.51" y1="73.656" x2="652.51" y2="65.589" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="648.51" y1="73.656" x2="656.51" y2="73.656" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="648.51" y1="65.589" x2="656.51" y2="65.589" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="741.674" y1="72.253" x2="741.674" y2="63.835" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="737.674" y1="72.253" x2="745.674" y2="72.253" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="737.674" y1="63.835" x2="745.674" y2="63.835" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="830.837" y1="64.712" x2="830.837" y2="55.242" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="826.837" y1="64.712" x2="834.837" y2="64.712" fill="none" stroke="#818284" stroke-width="1.5" />
+<line x1="826.837" y1="55.242" x2="834.837" y2="55.242" fill="none" stroke="#818284" stroke-width="1.5" />
 </g>
 </g>
 <g class="charton-mark charton-mark-4 charton-mark-text" data-layer="4" data-mark="text">
@@ -97,42 +99,42 @@
 </g>
 <g class="charton-mark charton-mark-7 charton-mark-errorbar" data-layer="7" data-mark="errorbar">
 <g class="charton-series">
-<line x1="72.95" y1="12.292" x2="72.95" y2="10.854" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="68.95" y1="12.292" x2="76.95" y2="12.292" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="68.95" y1="10.854" x2="76.95" y2="10.854" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="117.532" y1="51.91" x2="117.532" y2="50.857" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="113.532" y1="51.91" x2="121.532" y2="51.91" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="113.532" y1="50.857" x2="121.532" y2="50.857" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="162.113" y1="83.478" x2="162.113" y2="80.321" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="158.113" y1="83.478" x2="166.113" y2="83.478" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="158.113" y1="80.321" x2="166.113" y2="80.321" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="206.695" y1="116.449" x2="206.695" y2="113.643" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="202.695" y1="116.449" x2="210.695" y2="116.449" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="202.695" y1="113.643" x2="210.695" y2="113.643" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="251.276" y1="148.192" x2="251.276" y2="143.632" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="247.276" y1="148.192" x2="255.276" y2="148.192" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="247.276" y1="143.632" x2="255.276" y2="143.632" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="295.858" y1="179.585" x2="295.858" y2="175.375" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="291.858" y1="179.585" x2="299.858" y2="179.585" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="291.858" y1="175.375" x2="299.858" y2="175.375" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="385.021" y1="219.22" x2="385.021" y2="213.608" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="381.021" y1="219.22" x2="389.021" y2="219.22" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="381.021" y1="213.608" x2="389.021" y2="213.608" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="474.184" y1="249.209" x2="474.184" y2="241.493" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="470.184" y1="249.209" x2="478.184" y2="249.209" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="470.184" y1="241.493" x2="478.184" y2="241.493" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="563.347" y1="271.658" x2="563.347" y2="264.292" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="559.347" y1="271.658" x2="567.347" y2="271.658" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="559.347" y1="264.292" x2="567.347" y2="264.292" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="652.51" y1="287.266" x2="652.51" y2="278.498" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="648.51" y1="287.266" x2="656.51" y2="287.266" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="648.51" y1="278.498" x2="656.51" y2="278.498" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="741.674" y1="294.457" x2="741.674" y2="284.987" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="737.674" y1="294.457" x2="745.674" y2="294.457" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="737.674" y1="284.987" x2="745.674" y2="284.987" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="830.837" y1="289.722" x2="830.837" y2="280.602" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="826.837" y1="289.722" x2="834.837" y2="289.722" stroke="#5b88c3" stroke-width="1.5" />
-<line x1="826.837" y1="280.602" x2="834.837" y2="280.602" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="72.95" y1="12.292" x2="72.95" y2="10.854" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="68.95" y1="12.292" x2="76.95" y2="12.292" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="68.95" y1="10.854" x2="76.95" y2="10.854" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="117.532" y1="51.91" x2="117.532" y2="50.857" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="113.532" y1="51.91" x2="121.532" y2="51.91" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="113.532" y1="50.857" x2="121.532" y2="50.857" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="162.113" y1="83.478" x2="162.113" y2="80.321" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="158.113" y1="83.478" x2="166.113" y2="83.478" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="158.113" y1="80.321" x2="166.113" y2="80.321" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="206.695" y1="116.449" x2="206.695" y2="113.643" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="202.695" y1="116.449" x2="210.695" y2="116.449" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="202.695" y1="113.643" x2="210.695" y2="113.643" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="251.276" y1="148.192" x2="251.276" y2="143.632" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="247.276" y1="148.192" x2="255.276" y2="148.192" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="247.276" y1="143.632" x2="255.276" y2="143.632" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="295.858" y1="179.585" x2="295.858" y2="175.375" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="291.858" y1="179.585" x2="299.858" y2="179.585" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="291.858" y1="175.375" x2="299.858" y2="175.375" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="385.021" y1="219.22" x2="385.021" y2="213.608" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="381.021" y1="219.22" x2="389.021" y2="219.22" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="381.021" y1="213.608" x2="389.021" y2="213.608" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="474.184" y1="249.209" x2="474.184" y2="241.493" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="470.184" y1="249.209" x2="478.184" y2="249.209" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="470.184" y1="241.493" x2="478.184" y2="241.493" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="563.347" y1="271.658" x2="563.347" y2="264.292" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="559.347" y1="271.658" x2="567.347" y2="271.658" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="559.347" y1="264.292" x2="567.347" y2="264.292" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="652.51" y1="287.266" x2="652.51" y2="278.498" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="648.51" y1="287.266" x2="656.51" y2="287.266" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="648.51" y1="278.498" x2="656.51" y2="278.498" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="741.674" y1="294.457" x2="741.674" y2="284.987" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="737.674" y1="294.457" x2="745.674" y2="294.457" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="737.674" y1="284.987" x2="745.674" y2="284.987" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="830.837" y1="289.722" x2="830.837" y2="280.602" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="826.837" y1="289.722" x2="834.837" y2="289.722" fill="none" stroke="#5b88c3" stroke-width="1.5" />
+<line x1="826.837" y1="280.602" x2="834.837" y2="280.602" fill="none" stroke="#5b88c3" stroke-width="1.5" />
 </g>
 </g>
 <g class="charton-mark charton-mark-8 charton-mark-text" data-layer="8" data-mark="text">

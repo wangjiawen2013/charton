@@ -1,15 +1,15 @@
-<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-3efdb6fa-title">
-<title id="charton-3efdb6fa-title">Density contour</title>
-<defs><clipPath id="charton-3efdb6fa-clip-0"><rect x="57.65" y="37.6" width="370.95" height="299.4" /></clipPath>
-<clipPath id="charton-3efdb6fa-clip-1"><rect x="428.6" y="0" width="71.4" height="400" /></clipPath>
-<linearGradient id="charton-3efdb6fa-grad-0" x1="0%" y1="0%" x2="0%" y2="100%" data-field="level"><stop offset="0%" stop-color="#fde725" /><stop offset="6.667%" stop-color="#d2e21b" /><stop offset="13.333%" stop-color="#a5db36" /><stop offset="20%" stop-color="#7ad151" /><stop offset="26.667%" stop-color="#54c568" /><stop offset="33.333%" stop-color="#35b779" /><stop offset="40%" stop-color="#22a884" /><stop offset="46.667%" stop-color="#1f988b" /><stop offset="53.333%" stop-color="#23888e" /><stop offset="60%" stop-color="#2a788e" /><stop offset="66.667%" stop-color="#31688e" /><stop offset="73.333%" stop-color="#39568c" /><stop offset="80%" stop-color="#414487" /><stop offset="86.667%" stop-color="#472f7d" /><stop offset="93.333%" stop-color="#481a6c" /><stop offset="100%" stop-color="#440154" /></linearGradient></defs>
+<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-0c52d7aa-title">
+<title id="charton-0c52d7aa-title">Density contour</title>
+<defs><clipPath id="charton-0c52d7aa-clip-0"><rect x="57.65" y="37.6" width="370.95" height="299.4" /></clipPath>
+<clipPath id="charton-0c52d7aa-clip-1"><rect x="428.6" y="0" width="71.4" height="400" /></clipPath>
+<linearGradient id="charton-0c52d7aa-grad-0" x1="0%" y1="0%" x2="0%" y2="100%" data-field="level"><stop offset="0%" stop-color="#fde725" /><stop offset="6.667%" stop-color="#d2e21b" /><stop offset="13.333%" stop-color="#a5db36" /><stop offset="20%" stop-color="#7ad151" /><stop offset="26.667%" stop-color="#54c568" /><stop offset="33.333%" stop-color="#35b779" /><stop offset="40%" stop-color="#22a884" /><stop offset="46.667%" stop-color="#1f988b" /><stop offset="53.333%" stop-color="#23888e" /><stop offset="60%" stop-color="#2a788e" /><stop offset="66.667%" stop-color="#31688e" /><stop offset="73.333%" stop-color="#39568c" /><stop offset="80%" stop-color="#414487" /><stop offset="86.667%" stop-color="#472f7d" /><stop offset="93.333%" stop-color="#481a6c" /><stop offset="100%" stop-color="#440154" /></linearGradient></defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
 <g class="charton-title">
 <text x="243.125" y="20.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Density contour</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-3efdb6fa-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-0c52d7aa-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-contour" data-layer="0" data-mark="contour">
 <g class="charton-series" data-series="contour-0">
 <path d="M 117.061 317.999 L 109.134 315.279 L 102.818 312.169 L 101.022 311.236 L 93.625 306.339 L 92.909 305.778 L 87.003 300.509 L 84.797 297.852 L 82.202 294.679 L 78.788 288.848 L 76.685 283.102 L 76.649 283.018 L 75.091 277.188 L 74.511 271.358 L 74.814 265.528 L 76.01 259.698 L 76.685 257.811 L 77.824 253.867 L 80.375 248.037 L 84.123 242.207 L 84.797 241.346 L 88.375 236.377 L 92.909 231.558 L 93.836 230.547 L 99.913 224.717 L 101.022 223.722 L 106.438 218.887 L 109.134 216.505 L 113.077 213.056 L 117.247 209.099 L 119.221 207.226 L 124.295 201.396 L 125.359 199.848 L 128.094 195.566 L 130.941 189.736 L 133.304 183.906 L 133.471 183.454 L 135.194 178.075 L 137.153 172.245 L 139.453 166.415 L 141.584 162.005 L 142.163 160.585 L 145 154.755 L 148.632 148.925 L 149.696 147.478 L 152.454 143.094 L 157.077 137.264 L 157.809 136.453 L 161.767 131.434 L 165.921 127.123 L 167.235 125.604 L 173.051 119.774 L 174.033 118.882 L 179.168 113.944 L 182.146 111.41 L 185.966 108.113 L 190.258 104.738 L 193.462 102.283 L 198.371 98.741 L 201.733 96.453 L 206.483 93.305 L 210.886 90.623 L 214.596 88.351 L 221.073 84.793 L 222.708 83.864 L 230.82 79.697 L 232.45 78.963 L 238.933 75.832 L 245.996 73.132 L 247.045 72.689 L 255.158 69.789 L 263.27 67.715 L 265.426 67.302 L 271.382 65.929 L 279.495 64.636 L 287.607 63.784 L 295.72 63.21 L 303.832 62.762 L 311.945 62.281 L 320.057 61.612 L 321.251 61.472 L 328.169 60.446 L 336.282 58.863 L 344.394 56.972 L 349.795 55.642 L 352.507 54.881 L 360.619 52.914 L 368.731 51.591 L 376.844 51.209 L 384.956 52.097 L 393.069 54.69 L 394.838 55.642 L 401.181 59.822 L 402.972 61.472 L 407.582 67.302 L 409.293 70.812 L 410.325 73.132 L 411.643 78.963 L 411.739 84.793 L 410.669 90.623 L 409.293 94.192 L 408.435 96.453 L 405.068 102.283 L 401.181 107.109 L 400.353 108.113 L 394.542 113.944 L 393.069 115.234 L 388.042 119.774 L 384.956 122.37 L 381.536 125.604 L 376.844 129.937 L 375.502 131.434 L 370.298 137.264 L 368.731 139.011 L 365.768 143.094 L 361.255 148.925 L 360.619 149.72 L 357.221 154.755 L 352.558 160.585 L 352.507 160.645 L 348.022 166.415 L 344.394 170.239 L 342.539 172.245 L 336.282 177.936 L 336.122 178.075 L 328.675 183.906 L 328.169 184.267 L 320.057 189.479 L 319.601 189.736 L 311.945 193.997 L 308.578 195.566 L 303.832 197.869 L 295.72 201.171 L 295.128 201.396 L 287.607 204.569 L 280.366 207.226 L 279.495 207.596 L 271.382 211.051 L 266.489 213.056 L 263.27 214.676 L 255.158 218.869 L 255.125 218.887 L 247.836 224.717 L 247.045 225.827 L 244.385 230.547 L 243.541 236.377 L 244.099 242.207 L 245.149 248.037 L 246.13 253.867 L 246.752 259.698 L 246.864 265.528 L 246.355 271.358 L 245.091 277.188 L 242.861 283.018 L 239.318 288.848 L 238.933 289.343 L 234.921 294.679 L 230.82 298.619 L 228.748 300.509 L 222.708 304.985 L 220.609 306.339 L 214.596 309.841 L 209.587 312.169 L 206.483 313.603 L 198.371 316.626 L 193.425 317.999 L 190.258 318.987 L 182.146 320.935 L 174.033 322.24 L 165.921 323.033 L 157.809 323.391 L 149.696 323.344 L 141.584 322.881 L 133.471 321.944 L 125.359 320.411 L 117.247 318.066 L 117.061 317.999" fill="none" stroke="#440154" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
@@ -102,29 +102,29 @@
 <text x="24" y="187.3" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 187.3)">Petal length (cm)</text>
 </g>
 </g>
-<g class="charton-legend" data-series="level" clip-path="url(#charton-3efdb6fa-clip-1)">
+<g class="charton-legend" data-series="level" clip-path="url(#charton-0c52d7aa-clip-1)">
 <g class="charton-legend-title">
 <text x="443.6" y="43.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">density</text>
 </g>
 <g class="charton-colorbar">
-<rect x="443.600" y="57.800" width="15.000" height="200.000" fill="url(#charton-3efdb6fa-grad-0)" />
-<line x1="443.6" y1="251.9" x2="446.6" y2="251.9" stroke="#ffffff" />
-<line x1="455.6" y1="251.9" x2="458.6" y2="251.9" stroke="#ffffff" />
+<rect x="443.600" y="57.800" width="15.000" height="200.000" fill="url(#charton-0c52d7aa-grad-0)" />
+<line x1="443.6" y1="251.9" x2="446.6" y2="251.9" fill="none" stroke="#ffffff" />
+<line x1="455.6" y1="251.9" x2="458.6" y2="251.9" fill="none" stroke="#ffffff" />
 <text x="466.6" y="251.9" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.02</text>
-<line x1="443.6" y1="217.429" x2="446.6" y2="217.429" stroke="#ffffff" />
-<line x1="455.6" y1="217.429" x2="458.6" y2="217.429" stroke="#ffffff" />
+<line x1="443.6" y1="217.429" x2="446.6" y2="217.429" fill="none" stroke="#ffffff" />
+<line x1="455.6" y1="217.429" x2="458.6" y2="217.429" fill="none" stroke="#ffffff" />
 <text x="466.6" y="217.429" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.04</text>
-<line x1="443.6" y1="182.958" x2="446.6" y2="182.958" stroke="#ffffff" />
-<line x1="455.6" y1="182.958" x2="458.6" y2="182.958" stroke="#ffffff" />
+<line x1="443.6" y1="182.958" x2="446.6" y2="182.958" fill="none" stroke="#ffffff" />
+<line x1="455.6" y1="182.958" x2="458.6" y2="182.958" fill="none" stroke="#ffffff" />
 <text x="466.6" y="182.958" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.06</text>
-<line x1="443.6" y1="148.487" x2="446.6" y2="148.487" stroke="#ffffff" />
-<line x1="455.6" y1="148.487" x2="458.6" y2="148.487" stroke="#ffffff" />
+<line x1="443.6" y1="148.487" x2="446.6" y2="148.487" fill="none" stroke="#ffffff" />
+<line x1="455.6" y1="148.487" x2="458.6" y2="148.487" fill="none" stroke="#ffffff" />
 <text x="466.6" y="148.487" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.08</text>
-<line x1="443.6" y1="114.015" x2="446.6" y2="114.015" stroke="#ffffff" />
-<line x1="455.6" y1="114.015" x2="458.6" y2="114.015" stroke="#ffffff" />
+<line x1="443.6" y1="114.015" x2="446.6" y2="114.015" fill="none" stroke="#ffffff" />
+<line x1="455.6" y1="114.015" x2="458.6" y2="114.015" fill="none" stroke="#ffffff" />
 <text x="466.6" y="114.015" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.10</text>
-<line x1="443.6" y1="79.544" x2="446.6" y2="79.544" stroke="#ffffff" />
-<line x1="455.6" y1="79.544" x2="458.6" y2="79.544" stroke="#ffffff" />
+<line x1="443.6" y1="79.544" x2="446.6" y2="79.544" fill="none" stroke="#ffffff" />
+<line x1="455.6" y1="79.544" x2="458.6" y2="79.544" fill="none" stroke="#ffffff" />
 <text x="466.6" y="79.544" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.12</text>
 <rect x="443.6" y="57.8" width="15" height="200" fill="none" stroke="#333333" />
 </g>

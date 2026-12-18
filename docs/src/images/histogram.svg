@@ -1,7 +1,7 @@
-<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-5c89ca68-title">
-<title id="charton-5c89ca68-title">Histogram Example</title>
-<defs><clipPath id="charton-5c89ca68-clip-0"><rect x="68.7" y="37.6" width="310.1" height="299.4" /></clipPath>
-<clipPath id="charton-5c89ca68-clip-1"><rect x="378.8" y="0" width="121.2" height="400" /></clipPath>
+<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-230bae34-title">
+<title id="charton-230bae34-title">Histogram Example</title>
+<defs><clipPath id="charton-230bae34-clip-0"><rect x="68.7" y="37.6" width="310.1" height="299.4" /></clipPath>
+<clipPath id="charton-230bae34-clip-1"><rect x="378.8" y="0" width="121.2" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
@@ -9,25 +9,29 @@
 <g class="charton-title">
 <text x="223.75" y="20.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Histogram Example</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-5c89ca68-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-230bae34-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-hist" data-layer="0" data-mark="hist">
 <g class="charton-series" data-series="sepal_length">
-<rect x="83.802" y="337" width="38.259" height="0" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="124.075" y="337" width="38.259" height="0" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="164.348" y="313.238" width="38.259" height="23.762" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="204.62" y="223.471" width="38.259" height="113.529" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="244.893" y="212.91" width="38.259" height="124.09" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="285.166" y="231.392" width="38.259" height="105.608" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="325.439" y="307.958" width="38.259" height="29.042" fill="#1f77b4" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
+<g fill="#1f77b4" fill-opacity="0.5" stroke="#000000" stroke-width="0">
+<rect x="83.802" y="337" width="38.259" height="0" />
+<rect x="124.075" y="337" width="38.259" height="0" />
+<rect x="164.348" y="313.238" width="38.259" height="23.762" />
+<rect x="204.62" y="223.471" width="38.259" height="113.529" />
+<rect x="244.893" y="212.91" width="38.259" height="124.09" />
+<rect x="285.166" y="231.392" width="38.259" height="105.608" />
+<rect x="325.439" y="307.958" width="38.259" height="29.042" />
+</g>
 </g>
 <g class="charton-series" data-series="sepal_width">
-<rect x="83.802" y="273.635" width="38.259" height="63.365" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="124.075" y="51.857" width="38.259" height="285.143" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="164.348" y="289.476" width="38.259" height="47.524" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="204.62" y="337" width="38.259" height="0" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="244.893" y="337" width="38.259" height="0" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="285.166" y="337" width="38.259" height="0" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
-<rect x="325.439" y="337" width="38.259" height="0" fill="#ff7f0e" stroke="#000000" stroke-width="0" fill-opacity="0.5" />
+<g fill="#ff7f0e" fill-opacity="0.5" stroke="#000000" stroke-width="0">
+<rect x="83.802" y="273.635" width="38.259" height="63.365" />
+<rect x="124.075" y="51.857" width="38.259" height="285.143" />
+<rect x="164.348" y="289.476" width="38.259" height="47.524" />
+<rect x="204.62" y="337" width="38.259" height="0" />
+<rect x="244.893" y="337" width="38.259" height="0" />
+<rect x="285.166" y="337" width="38.259" height="0" />
+<rect x="325.439" y="337" width="38.259" height="0" />
+</g>
 </g>
 </g>
 </g>
@@ -75,7 +79,7 @@
 <text x="24" y="187.3" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 187.3)">Frequency</text>
 </g>
 </g>
-<g class="charton-legend" data-series="variable" clip-path="url(#charton-5c89ca68-clip-1)">
+<g class="charton-legend" data-series="variable" clip-path="url(#charton-230bae34-clip-1)">
 <g class="charton-legend-title">
 <text x="393.8" y="43.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">variable</text>
 </g>

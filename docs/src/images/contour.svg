@@ -1,15 +1,15 @@
-<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-0d237fe6-title">
-<title id="charton-0d237fe6-title">Contour plot</title>
-<defs><clipPath id="charton-0d237fe6-clip-0"><rect x="61.55" y="37.6" width="370.05" height="299.4" /></clipPath>
-<clipPath id="charton-0d237fe6-clip-1"><rect x="431.6" y="0" width="68.4" height="400" /></clipPath>
-<linearGradient id="charton-0d237fe6-grad-0" x1="0%" y1="0%" x2="0%" y2="100%" data-field="level"><stop offset="0%" stop-color="#fde725" /><stop offset="6.667%" stop-color="#d2e21b" /><stop offset="13.333%" stop-color="#a5db36" /><stop offset="20%" stop-color="#7ad151" /><stop offset="26.667%" stop-color="#54c568" /><stop offset="33.333%" stop-color="#35b779" /><stop offset="40%" stop-color="#22a884" /><stop offset="46.667%" stop-color="#1f988b" /><stop offset="53.333%" stop-color="#23888e" /><stop offset="60%" stop-color="#2a788e" /><stop offset="66.667%" stop-color="#31688e" /><stop offset="73.333%" stop-color="#39568c" /><stop offset="80%" stop-color="#414487" /><stop offset="86.667%" stop-color="#472f7d" /><stop offset="93.333%" stop-color="#481a6c" /><stop offset="100%" stop-color="#440154" /></linearGradient></defs>
+<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-249e3332-title">
+<title id="charton-249e3332-title">Contour plot</title>
+<defs><clipPath id="charton-249e3332-clip-0"><rect x="61.55" y="37.6" width="370.05" height="299.4" /></clipPath>
+<clipPath id="charton-249e3332-clip-1"><rect x="431.6" y="0" width="68.4" height="400" /></clipPath>
+<linearGradient id="charton-249e3332-grad-0" x1="0%" y1="0%" x2="0%" y2="100%" data-field="level"><stop offset="0%" stop-color="#fde725" /><stop offset="6.667%" stop-color="#d2e21b" /><stop offset="13.333%" stop-color="#a5db36" /><stop offset="20%" stop-color="#7ad151" /><stop offset="26.667%" stop-color="#54c568" /><stop offset="33.333%" stop-color="#35b779" /><stop offset="40%" stop-color="#22a884" /><stop offset="46.667%" stop-color="#1f988b" /><stop offset="53.333%" stop-color="#23888e" /><stop offset="60%" stop-color="#2a788e" /><stop offset="66.667%" stop-color="#31688e" /><stop offset="73.333%" stop-color="#39568c" /><stop offset="80%" stop-color="#414487" /><stop offset="86.667%" stop-color="#472f7d" /><stop offset="93.333%" stop-color="#481a6c" /><stop offset="100%" stop-color="#440154" /></linearGradient></defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
 <g class="charton-title">
 <text x="246.575" y="20.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Contour plot</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-0d237fe6-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-249e3332-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-contour" data-layer="0" data-mark="contour">
 <g class="charton-series" data-series="contour-0">
 <path d="M 301.142 323.391 L 303.914 316.586 L 305.447 314.443 L 310.042 309.782 L 313.857 307.168 L 322.267 303.564 L 325.166 302.977 L 330.677 302.105 L 339.087 302.143 L 344.07 302.977 L 347.498 303.712 L 355.908 307.435 L 359.263 309.782 L 364.318 315.025 L 365.415 316.586 L 368.154 323.391" fill="none" stroke="#440154" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
@@ -155,20 +155,20 @@
 <text x="24" y="187.3" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 187.3)">y</text>
 </g>
 </g>
-<g class="charton-legend" data-series="level" clip-path="url(#charton-0d237fe6-clip-1)">
+<g class="charton-legend" data-series="level" clip-path="url(#charton-249e3332-clip-1)">
 <g class="charton-legend-title">
 <text x="446.6" y="43.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">z</text>
 </g>
 <g class="charton-colorbar">
-<rect x="446.600" y="57.800" width="15.000" height="200.000" fill="url(#charton-0d237fe6-grad-0)" />
-<line x1="446.6" y1="219.065" x2="449.6" y2="219.065" stroke="#ffffff" />
-<line x1="458.6" y1="219.065" x2="461.6" y2="219.065" stroke="#ffffff" />
+<rect x="446.600" y="57.800" width="15.000" height="200.000" fill="url(#charton-249e3332-grad-0)" />
+<line x1="446.6" y1="219.065" x2="449.6" y2="219.065" fill="none" stroke="#ffffff" />
+<line x1="458.6" y1="219.065" x2="461.6" y2="219.065" fill="none" stroke="#ffffff" />
 <text x="469.6" y="219.065" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">-0.5</text>
-<line x1="446.6" y1="157.8" x2="449.6" y2="157.8" stroke="#ffffff" />
-<line x1="458.6" y1="157.8" x2="461.6" y2="157.8" stroke="#ffffff" />
+<line x1="446.6" y1="157.8" x2="449.6" y2="157.8" fill="none" stroke="#ffffff" />
+<line x1="458.6" y1="157.8" x2="461.6" y2="157.8" fill="none" stroke="#ffffff" />
 <text x="469.6" y="157.8" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.0</text>
-<line x1="446.6" y1="96.535" x2="449.6" y2="96.535" stroke="#ffffff" />
-<line x1="458.6" y1="96.535" x2="461.6" y2="96.535" stroke="#ffffff" />
+<line x1="446.6" y1="96.535" x2="449.6" y2="96.535" fill="none" stroke="#ffffff" />
+<line x1="458.6" y1="96.535" x2="461.6" y2="96.535" fill="none" stroke="#ffffff" />
 <text x="469.6" y="96.535" font-size="12" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" dominant-baseline="central">0.5</text>
 <rect x="446.6" y="57.8" width="15" height="200" fill="none" stroke="#333333" />
 </g>

@@ -1,7 +1,7 @@
-<svg width="760" height="480" viewBox="0 0 760 480" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-e501e417-title">
-<title id="charton-e501e417-title">Annual global private investment in artificial intelligence, by focus area</title>
-<defs><clipPath id="charton-e501e417-clip-0"><rect x="61.9" y="113.8" width="682.9" height="300.8" /></clipPath>
-<clipPath id="charton-e501e417-clip-1"><rect x="0" y="0" width="760" height="113.8" /></clipPath>
+<svg width="760" height="480" viewBox="0 0 760 480" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-99e088a6-title">
+<title id="charton-99e088a6-title">Annual global private investment in artificial intelligence, by focus area</title>
+<defs><clipPath id="charton-99e088a6-clip-0"><rect x="61.9" y="113.8" width="682.9" height="300.8" /></clipPath>
+<clipPath id="charton-99e088a6-clip-1"><rect x="0" y="0" width="760" height="113.8" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="760" height="480" fill="#ffffff" />
@@ -9,7 +9,7 @@
 <g class="charton-title">
 <text x="403.35" y="22.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Annual global private investment in artificial intelligence, by focus area</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-e501e417-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-99e088a6-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-line" data-layer="0" data-mark="line">
 <g class="charton-series" data-series="Data management, processing, cloud">
 <path d="M 96.921 385.969 L 184.472 378.276 L 272.023 367.121 L 359.574 350.946 L 447.126 327.493 L 534.677 293.486 L 622.228 244.176 L 709.779 172.677" fill="none" stroke="#17648d" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" />
@@ -93,7 +93,7 @@
 <text x="52.9" y="146.631" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$60B">$60B</text>
 </g>
 </g>
-<g class="charton-legend" data-series="Entity" clip-path="url(#charton-e501e417-clip-1)">
+<g class="charton-legend" data-series="Entity" clip-path="url(#charton-99e088a6-clip-1)">
 <g class="charton-legend-title">
 <text x="61.9" y="45.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">Focus area</text>
 </g>

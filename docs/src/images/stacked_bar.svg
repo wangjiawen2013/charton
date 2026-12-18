@@ -1,7 +1,7 @@
-<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-0a1e186e-title">
-<title id="charton-0a1e186e-title">Colored Bar Chart Example</title>
-<defs><clipPath id="charton-0a1e186e-clip-0"><rect x="68.7" y="37.6" width="349.1" height="299.4" /></clipPath>
-<clipPath id="charton-0a1e186e-clip-1"><rect x="417.8" y="0" width="82.2" height="400" /></clipPath>
+<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-199765a1-title">
+<title id="charton-199765a1-title">Colored Bar Chart Example</title>
+<defs><clipPath id="charton-199765a1-clip-0"><rect x="68.7" y="37.6" width="349.1" height="299.4" /></clipPath>
+<clipPath id="charton-199765a1-clip-1"><rect x="417.8" y="0" width="82.2" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
@@ -9,20 +9,20 @@
 <g class="charton-title">
 <text x="243.25" y="20.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Colored Bar Chart Example</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-0a1e186e-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-199765a1-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-bar" data-layer="0" data-mark="bar">
-<path d="M 97.792 337 L 97.792 169.289 L 155.975 169.289 L 155.975 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Jan" data-series="North" />
-<path d="M 97.792 169.289 L 97.792 129.004 L 155.975 129.004 L 155.975 169.289 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Jan" data-series="South" />
-<path d="M 97.792 129.004 L 97.792 98.816 L 155.975 98.816 L 155.975 129.004 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Jan" data-series="East" />
-<path d="M 97.792 98.816 L 97.792 51.857 L 155.975 51.857 L 155.975 98.816 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Jan" data-series="West" />
-<path d="M 214.158 337 L 214.158 268.814 L 272.342 268.814 L 272.342 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Feb" data-series="North" />
-<path d="M 214.158 268.814 L 214.158 188.23 L 272.342 188.23 L 272.342 268.814 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Feb" data-series="South" />
-<path d="M 214.158 188.23 L 214.158 126.242 L 272.342 126.242 L 272.342 188.23 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Feb" data-series="East" />
-<path d="M 214.158 126.242 L 214.158 51.857 L 272.342 51.857 L 272.342 126.242 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Feb" data-series="West" />
-<path d="M 330.525 337 L 330.525 282.398 L 388.708 282.398 L 388.708 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Mar" data-series="North" />
-<path d="M 330.525 282.398 L 330.525 197.462 L 388.708 197.462 L 388.708 282.398 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Mar" data-series="South" />
-<path d="M 330.525 197.462 L 330.525 130.726 L 388.708 130.726 L 388.708 197.462 Z" fill="#2ca02c" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Mar" data-series="East" />
-<path d="M 330.525 130.726 L 330.525 51.857 L 388.708 51.857 L 388.708 130.726 Z" fill="#d62728" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Mar" data-series="West" />
+<rect x="97.792" y="169.289" width="58.183" height="167.711" fill="#1f77b4" stroke="#000000" data-value="Jan" data-series="North" />
+<rect x="97.792" y="129.004" width="58.183" height="40.284" fill="#ff7f0e" stroke="#000000" data-value="Jan" data-series="South" />
+<rect x="97.792" y="98.816" width="58.183" height="30.188" fill="#2ca02c" stroke="#000000" data-value="Jan" data-series="East" />
+<rect x="97.792" y="51.857" width="58.183" height="46.959" fill="#d62728" stroke="#000000" data-value="Jan" data-series="West" />
+<rect x="214.158" y="268.814" width="58.183" height="68.186" fill="#1f77b4" stroke="#000000" data-value="Feb" data-series="North" />
+<rect x="214.158" y="188.23" width="58.183" height="80.584" fill="#ff7f0e" stroke="#000000" data-value="Feb" data-series="South" />
+<rect x="214.158" y="126.242" width="58.183" height="61.988" fill="#2ca02c" stroke="#000000" data-value="Feb" data-series="East" />
+<rect x="214.158" y="51.857" width="58.183" height="74.385" fill="#d62728" stroke="#000000" data-value="Feb" data-series="West" />
+<rect x="330.525" y="282.398" width="58.183" height="54.602" fill="#1f77b4" stroke="#000000" data-value="Mar" data-series="North" />
+<rect x="330.525" y="197.462" width="58.183" height="84.936" fill="#ff7f0e" stroke="#000000" data-value="Mar" data-series="South" />
+<rect x="330.525" y="130.726" width="58.183" height="66.736" fill="#2ca02c" stroke="#000000" data-value="Mar" data-series="East" />
+<rect x="330.525" y="51.857" width="58.183" height="78.869" fill="#d62728" stroke="#000000" data-value="Mar" data-series="West" />
 </g>
 </g>
 <g class="charton-axis charton-axis-x" data-axis="x">
@@ -67,7 +67,7 @@
 <text x="24" y="187.3" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 187.3)">revenue</text>
 </g>
 </g>
-<g class="charton-legend" data-series="region" clip-path="url(#charton-0a1e186e-clip-1)">
+<g class="charton-legend" data-series="region" clip-path="url(#charton-199765a1-clip-1)">
 <g class="charton-legend-title">
 <text x="432.8" y="43.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">region</text>
 </g>

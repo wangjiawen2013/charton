@@ -1,7 +1,7 @@
-<svg width="600" height="400" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-a8c0b900-title">
-<title id="charton-a8c0b900-title">Grouped Error Bars with Mean &amp; Std Dev</title>
-<defs><clipPath id="charton-a8c0b900-clip-0"><rect x="81.6" y="37.6" width="418.6" height="299.4" /></clipPath>
-<clipPath id="charton-a8c0b900-clip-1"><rect x="500.2" y="0" width="99.8" height="400" /></clipPath>
+<svg width="600" height="400" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-d9699930-title">
+<title id="charton-d9699930-title">Grouped Error Bars with Mean &amp; Std Dev</title>
+<defs><clipPath id="charton-d9699930-clip-0"><rect x="81.6" y="37.6" width="418.6" height="299.4" /></clipPath>
+<clipPath id="charton-d9699930-clip-1"><rect x="500.2" y="0" width="99.8" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="600" height="400" fill="#ffffff" />
@@ -9,43 +9,43 @@
 <g class="charton-title">
 <text x="290.9" y="20.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Grouped Error Bars with Mean &amp; Std Dev</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-a8c0b900-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-d9699930-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-errorbar" data-layer="0" data-mark="errorbar">
-<line x1="118.809" y1="155.199" x2="118.809" y2="121.087" stroke="#000000" />
-<line x1="115.809" y1="155.199" x2="121.809" y2="155.199" stroke="#000000" />
-<line x1="115.809" y1="121.087" x2="121.809" y2="121.087" stroke="#000000" />
-<line x1="151.367" y1="184.57" x2="151.367" y2="158.074" stroke="#000000" />
-<line x1="148.367" y1="184.57" x2="154.367" y2="184.57" stroke="#000000" />
-<line x1="148.367" y1="158.074" x2="154.367" y2="158.074" stroke="#000000" />
-<line x1="183.924" y1="186.371" x2="183.924" y2="139.438" stroke="#000000" />
-<line x1="180.924" y1="186.371" x2="186.924" y2="186.371" stroke="#000000" />
-<line x1="180.924" y1="139.438" x2="186.924" y2="139.438" stroke="#000000" />
-<line x1="258.342" y1="161.093" x2="258.342" y2="125.473" stroke="#000000" />
-<line x1="255.342" y1="161.093" x2="261.342" y2="161.093" stroke="#000000" />
-<line x1="255.342" y1="125.473" x2="261.342" y2="125.473" stroke="#000000" />
-<line x1="290.9" y1="177.566" x2="290.9" y2="149.501" stroke="#000000" />
-<line x1="287.9" y1="177.566" x2="293.9" y2="177.566" stroke="#000000" />
-<line x1="287.9" y1="149.501" x2="293.9" y2="149.501" stroke="#000000" />
-<line x1="397.876" y1="82.659" x2="397.876" y2="51.857" stroke="#000000" />
-<line x1="394.876" y1="82.659" x2="400.876" y2="82.659" stroke="#000000" />
-<line x1="394.876" y1="51.857" x2="400.876" y2="51.857" stroke="#000000" />
-<line x1="430.433" y1="120.7" x2="430.433" y2="93.004" stroke="#000000" />
-<line x1="427.433" y1="120.7" x2="433.433" y2="120.7" stroke="#000000" />
-<line x1="427.433" y1="93.004" x2="433.433" y2="93.004" stroke="#000000" />
-<line x1="462.991" y1="128.021" x2="462.991" y2="94.757" stroke="#000000" />
-<line x1="459.991" y1="128.021" x2="465.991" y2="128.021" stroke="#000000" />
-<line x1="459.991" y1="94.757" x2="465.991" y2="94.757" stroke="#000000" />
+<line x1="118.809" y1="155.199" x2="118.809" y2="121.087" fill="none" stroke="#000000" />
+<line x1="115.809" y1="155.199" x2="121.809" y2="155.199" fill="none" stroke="#000000" />
+<line x1="115.809" y1="121.087" x2="121.809" y2="121.087" fill="none" stroke="#000000" />
+<line x1="151.367" y1="184.57" x2="151.367" y2="158.074" fill="none" stroke="#000000" />
+<line x1="148.367" y1="184.57" x2="154.367" y2="184.57" fill="none" stroke="#000000" />
+<line x1="148.367" y1="158.074" x2="154.367" y2="158.074" fill="none" stroke="#000000" />
+<line x1="183.924" y1="186.371" x2="183.924" y2="139.438" fill="none" stroke="#000000" />
+<line x1="180.924" y1="186.371" x2="186.924" y2="186.371" fill="none" stroke="#000000" />
+<line x1="180.924" y1="139.438" x2="186.924" y2="139.438" fill="none" stroke="#000000" />
+<line x1="258.342" y1="161.093" x2="258.342" y2="125.473" fill="none" stroke="#000000" />
+<line x1="255.342" y1="161.093" x2="261.342" y2="161.093" fill="none" stroke="#000000" />
+<line x1="255.342" y1="125.473" x2="261.342" y2="125.473" fill="none" stroke="#000000" />
+<line x1="290.9" y1="177.566" x2="290.9" y2="149.501" fill="none" stroke="#000000" />
+<line x1="287.9" y1="177.566" x2="293.9" y2="177.566" fill="none" stroke="#000000" />
+<line x1="287.9" y1="149.501" x2="293.9" y2="149.501" fill="none" stroke="#000000" />
+<line x1="397.876" y1="82.659" x2="397.876" y2="51.857" fill="none" stroke="#000000" />
+<line x1="394.876" y1="82.659" x2="400.876" y2="82.659" fill="none" stroke="#000000" />
+<line x1="394.876" y1="51.857" x2="400.876" y2="51.857" fill="none" stroke="#000000" />
+<line x1="430.433" y1="120.7" x2="430.433" y2="93.004" fill="none" stroke="#000000" />
+<line x1="427.433" y1="120.7" x2="433.433" y2="120.7" fill="none" stroke="#000000" />
+<line x1="427.433" y1="93.004" x2="433.433" y2="93.004" fill="none" stroke="#000000" />
+<line x1="462.991" y1="128.021" x2="462.991" y2="94.757" fill="none" stroke="#000000" />
+<line x1="459.991" y1="128.021" x2="465.991" y2="128.021" fill="none" stroke="#000000" />
+<line x1="459.991" y1="94.757" x2="465.991" y2="94.757" fill="none" stroke="#000000" />
 </g>
 <g class="charton-mark charton-mark-1 charton-mark-bar" data-layer="1" data-mark="bar">
-<path d="M 102.53 337 L 102.53 138.143 L 135.088 138.143 L 135.088 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Adelie" data-series="MALE" />
-<path d="M 135.088 337 L 135.088 171.322 L 167.646 171.322 L 167.646 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Adelie" data-series="FEMALE" />
-<path d="M 167.646 337 L 167.646 162.904 L 200.203 162.904 L 200.203 337 Z" fill="#808080" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Adelie" data-series="NA" />
-<path d="M 242.063 337 L 242.063 143.283 L 274.621 143.283 L 274.621 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Chinstrap" data-series="MALE" />
-<path d="M 274.621 337 L 274.621 163.534 L 307.179 163.534 L 307.179 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Chinstrap" data-series="FEMALE" />
-<path d="M 307.179 337 L 307.179 337 L 339.737 337 L 339.737 337 Z" fill="#808080" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Chinstrap" data-series="NA" />
-<path d="M 381.597 337 L 381.597 67.258 L 414.154 67.258 L 414.154 337 Z" fill="#1f77b4" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Gentoo" data-series="MALE" />
-<path d="M 414.154 337 L 414.154 106.852 L 446.712 106.852 L 446.712 337 Z" fill="#ff7f0e" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Gentoo" data-series="FEMALE" />
-<path d="M 446.712 337 L 446.712 111.389 L 479.27 111.389 L 479.27 337 Z" fill="#808080" fill-rule="evenodd" stroke="#000000" stroke-linejoin="round" stroke-linecap="round" data-value="Gentoo" data-series="NA" />
+<rect x="102.53" y="138.143" width="32.558" height="198.857" fill="#1f77b4" stroke="#000000" data-value="Adelie" data-series="MALE" />
+<rect x="135.088" y="171.322" width="32.558" height="165.678" fill="#ff7f0e" stroke="#000000" data-value="Adelie" data-series="FEMALE" />
+<rect x="167.646" y="162.904" width="32.558" height="174.096" fill="#808080" stroke="#000000" data-value="Adelie" data-series="NA" />
+<rect x="242.063" y="143.283" width="32.558" height="193.717" fill="#1f77b4" stroke="#000000" data-value="Chinstrap" data-series="MALE" />
+<rect x="274.621" y="163.534" width="32.558" height="173.466" fill="#ff7f0e" stroke="#000000" data-value="Chinstrap" data-series="FEMALE" />
+<rect x="307.179" y="337" width="32.558" height="0" fill="#808080" stroke="#000000" data-value="Chinstrap" data-series="NA" />
+<rect x="381.597" y="67.258" width="32.558" height="269.742" fill="#1f77b4" stroke="#000000" data-value="Gentoo" data-series="MALE" />
+<rect x="414.154" y="106.852" width="32.558" height="230.148" fill="#ff7f0e" stroke="#000000" data-value="Gentoo" data-series="FEMALE" />
+<rect x="446.712" y="111.389" width="32.558" height="225.611" fill="#808080" stroke="#000000" data-value="Gentoo" data-series="NA" />
 </g>
 </g>
 <g class="charton-axis charton-axis-x" data-axis="x">
@@ -92,7 +92,7 @@
 <text x="26.5" y="187.3" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 26.5 187.3)">Body Mass (g)</text>
 </g>
 </g>
-<g class="charton-legend" data-series="Sex" clip-path="url(#charton-a8c0b900-clip-1)">
+<g class="charton-legend" data-series="Sex" clip-path="url(#charton-d9699930-clip-1)">
 <g class="charton-legend-title">
 <text x="515.2" y="43.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">Sex</text>
 </g>

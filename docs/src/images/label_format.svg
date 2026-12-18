@@ -1,11 +1,11 @@
 <svg width="760" height="460" viewBox="0 0 760 460" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-66b79802-clip-0"><rect x="61.9" y="64.7" width="682.9" height="330.5" /></clipPath>
-<clipPath id="charton-66b79802-clip-1"><rect x="0" y="0" width="760" height="64.7" /></clipPath>
+<defs><clipPath id="charton-36680047-clip-0"><rect x="61.9" y="64.7" width="682.9" height="330.5" /></clipPath>
+<clipPath id="charton-36680047-clip-1"><rect x="0" y="0" width="760" height="64.7" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="760" height="460" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-66b79802-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-36680047-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-line" data-layer="0" data-mark="line">
 <g class="charton-series" data-series="Medical and healthcare">
 <path d="M 92.941 380.177 L 181.629 372.625 L 270.318 362.92 L 359.006 351.178 L 447.694 337.485 L 536.382 321.908 L 625.071 304.502 L 713.759 285.315" fill="none" stroke="#1f77b4" stroke-linejoin="round" stroke-linecap="round" />
@@ -73,7 +73,7 @@
 <text x="52.9" y="70.753" font-size="13" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="end" dominant-baseline="central" data-value="$80B">$80B</text>
 </g>
 </g>
-<g class="charton-legend" data-series="area" clip-path="url(#charton-66b79802-clip-1)">
+<g class="charton-legend" data-series="area" clip-path="url(#charton-36680047-clip-1)">
 <g class="charton-legend-title">
 <text x="61.9" y="17.5" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">Focus area</text>
 </g>

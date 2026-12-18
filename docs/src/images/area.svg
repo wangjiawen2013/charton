@@ -1,7 +1,7 @@
-<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-5047592b-title">
-<title id="charton-5047592b-title">Electricity Generation</title>
-<defs><clipPath id="charton-5047592b-clip-0"><rect x="72.6" y="37.6" width="335" height="299.4" /></clipPath>
-<clipPath id="charton-5047592b-clip-1"><rect x="407.6" y="0" width="92.4" height="400" /></clipPath>
+<svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton" role="img" aria-roledescription="chart" aria-labelledby="charton-cfbc2d7d-title">
+<title id="charton-cfbc2d7d-title">Electricity Generation</title>
+<defs><clipPath id="charton-cfbc2d7d-clip-0"><rect x="72.6" y="37.6" width="335" height="299.4" /></clipPath>
+<clipPath id="charton-cfbc2d7d-clip-1"><rect x="407.6" y="0" width="92.4" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
@@ -9,7 +9,7 @@
 <g class="charton-title">
 <text x="240.1" y="20.8" font-size="18" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle">Electricity Generation</text>
 </g>
-<g class="charton-plot" clip-path="url(#charton-5047592b-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-cfbc2d7d-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-area" data-layer="0" data-mark="area">
 <g class="charton-series" data-series="Coal">
 <path d="M 87.827 165.35 L 115.513 156.57 L 143.199 165.35 L 170.885 156.57 L 198.571 152.18 L 226.257 147.79 L 253.943 165.35 L 281.629 182.91 L 309.315 209.25 L 337.001 213.64 L 364.687 226.81 L 392.373 218.03 L 392.373 218.03 L 364.687 226.81 L 337.001 266.321 L 309.315 288.271 L 281.629 305.831 L 253.943 314.611 L 226.257 323.391 L 198.571 310.221 L 170.885 297.051 L 143.199 279.491 L 115.513 218.03 L 87.827 209.25 Z" fill="#1f77b4" fill-opacity="0.3" fill-rule="evenodd" />
@@ -69,7 +69,7 @@
 <text x="24" y="187.3" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 187.3)">Net Generation</text>
 </g>
 </g>
-<g class="charton-legend" data-series="source" clip-path="url(#charton-5047592b-clip-1)">
+<g class="charton-legend" data-series="source" clip-path="url(#charton-cfbc2d7d-clip-1)">
 <g class="charton-legend-title">
 <text x="422.6" y="43.6" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">source</text>
 </g>

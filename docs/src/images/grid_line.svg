@@ -1,49 +1,51 @@
 <svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-f168cd98-clip-0"><rect x="64.8" y="10" width="371" height="327" /></clipPath>
-<clipPath id="charton-f168cd98-clip-1"><rect x="435.8" y="0" width="64.2" height="400" /></clipPath>
-<clipPath id="charton-f168cd98-clip-2"><rect x="435.8" y="0" width="64.2" height="400" /></clipPath>
+<defs><clipPath id="charton-9f65c937-clip-0"><rect x="64.8" y="10" width="371" height="327" /></clipPath>
+<clipPath id="charton-9f65c937-clip-1"><rect x="435.8" y="0" width="64.2" height="400" /></clipPath>
+<clipPath id="charton-9f65c937-clip-2"><rect x="435.8" y="0" width="64.2" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
 <g class="charton-grid">
-<line x1="80.543" y1="10" x2="80.543" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="123.661" y1="10" x2="123.661" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="166.78" y1="10" x2="166.78" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="209.898" y1="10" x2="209.898" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="253.016" y1="10" x2="253.016" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="296.135" y1="10" x2="296.135" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="339.253" y1="10" x2="339.253" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="382.372" y1="10" x2="382.372" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="425.49" y1="10" x2="425.49" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="327.196" x2="435.8" y2="327.196" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="263.947" x2="435.8" y2="263.947" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="200.697" x2="435.8" y2="200.697" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="137.448" x2="435.8" y2="137.448" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="74.198" x2="435.8" y2="74.198" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="10.949" x2="435.8" y2="10.949" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="80.543" y1="10" x2="80.543" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="123.661" y1="10" x2="123.661" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="166.78" y1="10" x2="166.78" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="209.898" y1="10" x2="209.898" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="253.016" y1="10" x2="253.016" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="296.135" y1="10" x2="296.135" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="339.253" y1="10" x2="339.253" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="382.372" y1="10" x2="382.372" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="425.49" y1="10" x2="425.49" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="327.196" x2="435.8" y2="327.196" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="263.947" x2="435.8" y2="263.947" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="200.697" x2="435.8" y2="200.697" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="137.448" x2="435.8" y2="137.448" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="74.198" x2="435.8" y2="74.198" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="10.949" x2="435.8" y2="10.949" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
 <g class="charton-frame">
-<line x1="64.8" y1="10" x2="435.8" y2="10" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="435.8" y1="10" x2="435.8" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="435.8" y1="337" x2="64.8" y2="337" stroke="#bdbdbd" stroke-opacity="0.5" />
-<line x1="64.8" y1="337" x2="64.8" y2="10" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="10" x2="435.8" y2="10" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="435.8" y1="10" x2="435.8" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="435.8" y1="337" x2="64.8" y2="337" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
+<line x1="64.8" y1="337" x2="64.8" y2="10" fill="none" stroke="#bdbdbd" stroke-opacity="0.5" />
 </g>
 </g>
-<g class="charton-plot" clip-path="url(#charton-f168cd98-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-9f65c937-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-point" data-layer="0" data-mark="point">
 <g class="charton-series" data-series="4">
-<circle cx="177.128" cy="188.047" r="5.157" fill="#1f77b4" />
-<circle cx="199.118" cy="188.047" r="5.157" fill="#1f77b4" />
-<circle cx="151.257" cy="165.278" r="5.694" fill="#1f77b4" />
-<circle cx="226.283" cy="145.038" r="6.17" fill="#1f77b4" />
-<circle cx="222.834" cy="165.278" r="5.694" fill="#1f77b4" />
-<circle cx="247.842" cy="210.817" r="4.621" fill="#1f77b4" />
-<circle cx="247.842" cy="228.527" r="4.204" fill="#1f77b4" />
-<circle cx="140.908" cy="43.838" r="8.553" fill="#1f77b4" />
-<circle cx="90.46" cy="69.138" r="7.957" fill="#1f77b4" />
-<circle cx="109.432" cy="24.864" r="9" fill="#1f77b4" />
-<circle cx="118.056" cy="108.353" r="7.034" fill="#1f77b4" />
-<circle cx="190.926" cy="182.987" r="5.277" fill="#1f77b4" />
+<g fill="#1f77b4">
+<circle cx="177.128" cy="188.047" r="5.157" />
+<circle cx="199.118" cy="188.047" r="5.157" />
+<circle cx="151.257" cy="165.278" r="5.694" />
+<circle cx="226.283" cy="145.038" r="6.17" />
+<circle cx="222.834" cy="165.278" r="5.694" />
+<circle cx="247.842" cy="210.817" r="4.621" />
+<circle cx="247.842" cy="228.527" r="4.204" />
+<circle cx="140.908" cy="43.838" r="8.553" />
+<circle cx="90.46" cy="69.138" r="7.957" />
+<circle cx="109.432" cy="24.864" r="9" />
+<circle cx="118.056" cy="108.353" r="7.034" />
+<circle cx="190.926" cy="182.987" r="5.277" />
+</g>
 </g>
 <g class="charton-series" data-series="3">
 <rect x="223.763" y="178.311" width="9.353" height="9.353" fill="#ff7f0e" />
@@ -63,11 +65,13 @@
 <rect x="278.673" y="206.722" width="8.191" height="8.191" fill="#ff7f0e" />
 </g>
 <g class="charton-series" data-series="5">
-<polygon points="135.734,114.462 144.685,129.966 126.783,129.966" fill="#2ca02c" />
-<polygon points="81.664,56.764 92.38,75.325 70.948,75.325" fill="#2ca02c" />
-<polygon points="224.558,248.216 229.418,256.633 219.699,256.633" fill="#2ca02c" />
-<polygon points="190.063,197.075 196.487,208.201 183.64,208.201" fill="#2ca02c" />
-<polygon points="259.053,258.706 263.592,266.567 254.514,266.567" fill="#2ca02c" />
+<g fill="#2ca02c">
+<polygon points="135.734,114.462 144.685,129.966 126.783,129.966" />
+<polygon points="81.664,56.764 92.38,75.325 70.948,75.325" />
+<polygon points="224.558,248.216 229.418,256.633 219.699,256.633" />
+<polygon points="190.063,197.075 196.487,208.201 183.64,208.201" />
+<polygon points="259.053,258.706 263.592,266.567 254.514,266.567" />
+</g>
 </g>
 </g>
 </g>
@@ -125,7 +129,7 @@
 <text x="24" y="173.5" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 173.5)">mpg</text>
 </g>
 </g>
-<g class="charton-legend" data-series="gear" clip-path="url(#charton-f168cd98-clip-1)">
+<g class="charton-legend" data-series="gear" clip-path="url(#charton-9f65c937-clip-1)">
 <g class="charton-legend-title">
 <text x="450.8" y="16" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">gear</text>
 </g>
@@ -154,7 +158,7 @@
 </g>
 </g>
 </g>
-<g class="charton-legend" data-series="mpg" clip-path="url(#charton-f168cd98-clip-2)">
+<g class="charton-legend" data-series="mpg" clip-path="url(#charton-9f65c937-clip-2)">
 <g class="charton-legend-title">
 <text x="450.8" y="131.2" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">mpg</text>
 </g>

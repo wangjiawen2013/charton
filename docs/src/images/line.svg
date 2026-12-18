@@ -1,11 +1,11 @@
 <svg width="500" height="400" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg" class="charton">
-<defs><clipPath id="charton-62c13b2e-clip-0"><rect x="64.748" y="10" width="346.452" height="327" /></clipPath>
-<clipPath id="charton-62c13b2e-clip-1"><rect x="411.2" y="0" width="88.8" height="400" /></clipPath>
+<defs><clipPath id="charton-81672ad6-clip-0"><rect x="64.748" y="10" width="346.452" height="327" /></clipPath>
+<clipPath id="charton-81672ad6-clip-1"><rect x="411.2" y="0" width="88.8" height="400" /></clipPath>
 </defs>
 <g class="charton-background">
 <rect x="0" y="0" width="500" height="400" fill="#ffffff" />
 </g>
-<g class="charton-plot" clip-path="url(#charton-62c13b2e-clip-0)">
+<g class="charton-plot" clip-path="url(#charton-81672ad6-clip-0)">
 <g class="charton-mark charton-mark-0 charton-mark-line" data-layer="0" data-mark="line">
 <g class="charton-series" data-series="Sine">
 <path d="M 238.336 322.136 L 268.536 311.886 L 298.516 301.635 L 325.819 291.384 L 349.613 281.133 L 368.952 270.882 L 383.064 260.632 L 391.386 250.381 L 393.587 240.13 L 389.578 229.879 L 379.52 219.629 L 363.814 209.378 L 343.086 199.127 L 318.162 188.876 L 290.035 178.625 L 259.828 168.375 L 228.744 158.124 L 198.023 147.873 L 168.889 137.622 L 142.504 127.371 L 119.92 117.121 L 102.036 106.87 L 89.567 96.619 L 83.009 86.368 L 82.624 76.118 L 88.426 65.867 L 100.186 55.616 L 117.433 45.365 L 140.111 35.114 L 163.301 24.864" fill="none" stroke="#1f77b4" stroke-linejoin="round" stroke-linecap="round" />
@@ -63,7 +63,7 @@
 <text x="24" y="173.5" font-size="15" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" text-anchor="middle" font-weight="bold" dominant-baseline="middle" transform="rotate(-90 24 173.5)">x</text>
 </g>
 </g>
-<g class="charton-legend" data-series="category" clip-path="url(#charton-62c13b2e-clip-1)">
+<g class="charton-legend" data-series="category" clip-path="url(#charton-81672ad6-clip-1)">
 <g class="charton-legend-title">
 <text x="426.2" y="16" font-size="13.2" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', Ubuntu, Cantarell, 'Noto Sans', sans-serif" fill="#333333" font-weight="bold" dominant-baseline="central">category</text>
 </g>
