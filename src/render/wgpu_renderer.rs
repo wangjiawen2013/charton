@@ -1,4 +1,4 @@
-#![cfg(all(feature = "wgpu", feature = "png"))]
+#![cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
 
 use crate::core::composite::LayeredChart;
 use crate::core::conversion::IntoLayered;

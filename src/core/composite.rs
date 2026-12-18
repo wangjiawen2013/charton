@@ -1815,11 +1815,11 @@ impl LayeredChart {
                 // Prefer the GPU path when this build has it: it renders the
                 // same geometry faster. Without wgpu the CPU rasteriser is the
                 // only bitmap backend, and a build with neither says so.
-                #[cfg(all(feature = "wgpu", feature = "png"))]
+                #[cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
                 {
                     pollster::block_on(self.save_wgpu_png(path))
                 }
-                #[cfg(all(feature = "png", not(feature = "wgpu")))]
+                #[cfg(all(feature = "png", any(not(feature = "wgpu"), target_arch = "wasm32")))]
                 {
                     let png_data = self.to_png()?;
                     std::fs::write(path, png_data).map_err(ChartonError::Io)
@@ -1905,7 +1905,7 @@ impl LayeredChart {
     }
 
     /// Desktop/Headless: Render via WGPU and save to PNG with tiny-skia text compositing.
-    #[cfg(all(feature = "wgpu", feature = "png"))]
+    #[cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
     pub async fn save_wgpu_png<P: AsRef<std::path::Path>>(
         &self,
         path: P,

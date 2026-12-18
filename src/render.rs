@@ -102,13 +102,14 @@ pub(crate) mod run_emitter;
 pub mod svg;
 pub(crate) mod text_renderer;
 pub(crate) mod tick_renderer;
+#[cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
 pub mod wgpu_renderer;
 
 // Re-export the GPU and raster backends for callers outside the crate.
 #[cfg(feature = "wgpu")]
 pub use backend::wgpu::WgpuBackend;
 
-#[cfg(all(feature = "wgpu", feature = "png"))]
+#[cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
 pub use wgpu_renderer::WgpuRenderer;
 
 #[cfg(feature = "png")]
