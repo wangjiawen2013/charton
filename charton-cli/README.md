@@ -9,8 +9,7 @@ SVG, PNG or PDF.
 Prebuilt binaries are published for Linux x64, Windows x64 and Apple Silicon:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf \
-  https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wangjiawen2013/charton/releases/latest/download/charton-cli-installer.sh | sh
 ```
 
 ```powershell
@@ -44,6 +43,16 @@ charton point assets/data.csv -x a -y b --raw --png | gzip > chart.png.gz
 ```
 
 The examples use files from `assets/`. Run them from `charton-cli/`.
+
+## Nushell
+
+A Nushell pipeline is a table, and `charton` reads one table shape from stdin,
+so the only step is `to json`:
+
+```nu
+ls | select name size | to json | charton bar - -x name -y size
+open assets/data.csv | to json | charton line - -x date -y value -o revenue.svg
+```
 
 ## Marks
 
@@ -105,13 +114,10 @@ record, inline or from `@file`, and can be repeated.
 charton line assets/data.csv -x t -y v --layer point
 
 # Dumbbell: a rule with a dot at each end
-charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip \
-  --layer '{"mark":"point","y":"y2011"}' \
-  --layer '{"mark":"point","y":"y2021"}'
+charton rule assets/dumbbell.csv -x country -y y2011 --y2 y2021 --flip --layer '{"mark":"point","y":"y2011"}' --layer '{"mark":"point","y":"y2021"}'
 
 # Candlestick: a low-high rule under an open-close bar
-charton rule assets/ohlc.csv -x date -y low --y2 high -c direction \
-  --layer '{"mark":"bar","y":"open","y2":"close"}'
+charton rule assets/ohlc.csv -x date -y low --y2 high -c direction --layer '{"mark":"bar","y":"open","y2":"close"}'
 ```
 
 A layer record uses document field names: `mark`, `encoding` (or channel
@@ -136,8 +142,7 @@ quotes or numeric-looking text.
 list of records or `@file`; repeat the flag to chain transforms in order.
 
 ```sh
-charton area assets/data.csv -x value -y density \
-  --transform '{"op":"density","field":"score","as":["value","density"]}'
+charton area assets/data.csv -x value -y density --transform '{"op":"density","field":"score","as":["value","density"]}'
 ```
 
 Available transforms:
@@ -160,12 +165,10 @@ use an `op` field (`{"op": "density", ...}`).
 
 ```sh
 # ECDF using a cume_dist window
-charton line assets/data.csv -x score -y ecdf -c group --interpolation step \
-  --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
+charton line assets/data.csv -x score -y ecdf -c group --interpolation step --transform '{"window":[{"op":"cume_dist","field":"score","as":"ecdf"}],"groupby":["group"]}'
 
 # Fold two columns into key/value pairs
-charton point assets/dumbbell.csv -x country -y value -c year \
-  --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
+charton point assets/dumbbell.csv -x country -y value -c year --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
 ```
 
 ## Recipes
@@ -175,8 +178,7 @@ the columns each one needs.
 
 ```sh
 charton recipe list
-charton recipe candlestick assets/ohlc.csv \
-  --date date --low low --high high --open open --close close --color direction
+charton recipe candlestick assets/ohlc.csv --date date --low low --high high --open open --close close --color direction
 charton recipe ridgeline assets/data.csv --value score --category category
 charton recipe violin-box assets/data.csv --value score --category category
 ```
@@ -255,7 +257,7 @@ stdout. Inline renderers:
 sets the colour theme; `auto` follows the destination and `COLORFGBG`. The
 command-line theme wins over a document's `theme`.
 
-## MCP server
+## The MCP server
 
 `charton mcp` runs a stdio MCP server. `--root DIR` limits file access to that
 directory; `--allow-write` enables `export_spec`.

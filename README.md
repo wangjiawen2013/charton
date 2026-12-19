@@ -122,7 +122,7 @@ charton point points.csv --x x --y y                 # draw it in the terminal
 
 The same binary inside a Nushell pipeline, where `to json` is the one step that
 turns a table into what `charton` reads — more in
-[Nushell in the docs](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell).
+[Nushell in the CLI README](charton-cli/README.md#nushell).
 
 ```nu
 open points.csv | to json | charton point - -x x -y y -o scatter.svg  # save an image
@@ -162,10 +162,12 @@ backend is opt-in. That SVG is semantic — role classes and ids on every elemen
 re-rendering, and screen readers get its title and description. See
 [Semantic Output](https://wangjiawen2013.github.io/charton/export/semantic_output.html).
 
-```toml
-[dependencies]
-charton = "0.9"
+```sh
+cargo add charton
 ```
+
+To enable optional features at the same time, pass them to `cargo add`, for
+example `cargo add charton --features png,pdf`.
 
 | Feature | Adds |
 |:--|:--|
