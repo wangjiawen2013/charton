@@ -118,7 +118,7 @@ charton point points.csv --x x --y y                 # 在终端里显示
 ### Nushell
 
 同一个二进制直接接在 Nushell 管道里，`to json` 是把表变成 `charton` 能读的数据的
-那一步——详见 [Nushell 文档](https://wangjiawen2013.github.io/charton/getting_started/cli.html#nushell)。
+那一步——详见 [CLI README 的 Nushell 一节](charton-cli/README.md#nushell)。
 
 ```nu
 open points.csv | to json | charton point - -x x -y y -o scatter.svg  # 保存图片
@@ -156,10 +156,12 @@ Claude Code 等客户端使用相同的 `mcpServers` 结构。
 屏幕阅读器读到的也是图表的标题与描述。详见
 [语义化输出](https://wangjiawen2013.github.io/charton/export/semantic_output.html)。
 
-```toml
-[dependencies]
-charton = "0.9"
+```sh
+cargo add charton
 ```
+
+需要同时开启可选功能时，把它们传给 `cargo add`，例如
+`cargo add charton --features png,pdf`。
 
 | Feature | 增加的能力 |
 |:--|:--|
