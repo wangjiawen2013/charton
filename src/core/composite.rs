@@ -1812,14 +1812,7 @@ impl LayeredChart {
             path.as_ref(),
             || self.to_svg(),
             |path| {
-                // Prefer the GPU path when this build has it: it renders the
-                // same geometry faster. Without wgpu the CPU rasteriser is the
-                // only bitmap backend, and a build with neither says so.
-                #[cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
-                {
-                    pollster::block_on(self.save_wgpu_png(path))
-                }
-                #[cfg(all(feature = "png", any(not(feature = "wgpu"), target_arch = "wasm32")))]
+                #[cfg(feature = "png")]
                 {
                     let png_data = self.to_png()?;
                     std::fs::write(path, png_data).map_err(ChartonError::Io)
@@ -1902,36 +1895,6 @@ impl LayeredChart {
         // Re-use external backend to avoid resource reallocation overhead in interactive loops
         let mut chart = self.clone();
         chart.render_gpu_frame(backend, target_view)
-    }
-
-    /// Desktop/Headless: Render via WGPU and save to PNG with tiny-skia text compositing.
-    #[cfg(all(feature = "wgpu", feature = "png", not(target_arch = "wasm32")))]
-    pub async fn save_wgpu_png<P: AsRef<std::path::Path>>(
-        &self,
-        path: P,
-    ) -> Result<(), ChartonError> {
-        let plan = self.raster_plan();
-        let mut chart = self.clone();
-
-        // Reuse a per-thread device, pipeline set, frame recorder, target
-        // texture and readback buffer across saves.
-        let pixels = crate::render::wgpu_renderer::with_save_frame(|frame| {
-            frame.render_chart(&mut chart, self.width, self.height, plan.density)
-        })?;
-
-        let pixmap = tiny_skia::Pixmap::from_vec(
-            pixels,
-            tiny_skia::IntSize::from_wh(plan.width, plan.height)
-                .ok_or_else(|| ChartonError::Render("Invalid dimensions for Pixmap".to_string()))?,
-        )
-        .ok_or_else(|| ChartonError::Render("Failed to create Pixmap from GPU data".to_string()))?;
-
-        let png_bytes = pixmap
-            .encode_png()
-            .map_err(|e| ChartonError::Render(format!("PNG encoding failed: {}", e)))?;
-        std::fs::write(path, png_bytes).map_err(ChartonError::Io)?;
-
-        Ok(())
     }
 
     /// WASM/Web: Render to HTML Canvas using WGPU via cached virtual surface + native Canvas2D text compositing.

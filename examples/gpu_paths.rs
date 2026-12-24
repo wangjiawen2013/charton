@@ -1,16 +1,15 @@
-//! The three ways pixels come out of the GPU backend.
+//! The two ways pixels come out of the GPU backend.
 //!
 //! ```sh
 //! cargo run --features png,wgpu --example gpu_paths
 //! ```
 //!
 //! 1. [`WgpuRenderer`] — charton owns the device, you get RGBA back.
-//! 2. `.save("name.png")` — the same pipeline, with text composited, written out.
-//! 3. `render_to_surface` — the zero-copy path: the host owns the texture and
+//! 2. `render_to_surface` — the zero-copy path: the host owns the texture and
 //!    draws the text charton hands back.
 //!
-//! (1) and (3) write a 24-bit BMP, which needs no encoder; (2) writes a PNG.
-//! Everything lands in `target/example-output/`.
+//! Both paths write a 24-bit BMP, which needs no encoder. Everything lands in
+//! `target/example-output/`.
 
 #[cfg(all(feature = "wgpu", feature = "png"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -55,11 +54,7 @@ mod gpu {
         write_bmp(&out.join("1_renderer.bmp"), WIDTH, HEIGHT, &rgba)?;
         println!("1. WgpuRenderer::render  -> 1_renderer.bmp");
 
-        // 2. The same pipeline through the file extension.
-        chart.save(out.join("2_save.png"))?;
-        println!("2. chart.save(*.png)     -> 2_save.png");
-
-        // 3. The host's texture: charton issues the draw calls into a view it
+        // 2. The host's texture: charton issues the draw calls into a view it
         //    did not create, and returns the text it could not draw.
         let instance = wgpu::Instance::default();
         let adapter =
@@ -97,9 +92,9 @@ mod gpu {
         ));
         let deferred = pollster::block_on(chart.render_to_surface(&mut backend, &view))?;
         let rgba = read_texture(&device, &queue, &texture, WIDTH, HEIGHT);
-        write_bmp(&out.join("3_surface.bmp"), WIDTH, HEIGHT, &rgba)?;
+        write_bmp(&out.join("2_surface.bmp"), WIDTH, HEIGHT, &rgba)?;
         println!(
-            "3. render_to_surface     -> 3_surface.bmp ({} text runs left to the host; \
+            "2. render_to_surface     -> 2_surface.bmp ({} text runs left to the host; \
              a zero-copy frame has geometry only)",
             deferred.len()
         );

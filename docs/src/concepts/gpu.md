@@ -6,7 +6,7 @@ use. It takes a declarative chart and returns premultiplied RGBA pixels.
 ## When to use it
 
 `WgpuRenderer` is self-contained: data in, pixels out. It fits CLI tools,
-server rendering, static PNG exports and GUI frameworks that want an image
+server rendering, background workers and GUI frameworks that want an image
 buffer instead of sharing Charton's GPU types.
 
 > **Do not use it for every frame of a 60 FPS loop.** `render` waits for a
@@ -28,11 +28,10 @@ buffer instead of sharing Charton's GPU types.
 ## Resource reuse
 
 A wgpu device and its pipelines are much more expensive to create than a frame
-is to draw. Charton creates one process-wide context for the paths where it owns
-the device (`WgpuRenderer` and `Chart::save`) and reuses it. `GpuShared` holds
-the shader, layouts and pipelines; a `GpuFrame` keeps the frame backend, target
-texture and readback buffer for one viewport. Changing the viewport rebuilds
-only the size-dependent parts.
+is to draw. Charton creates one process-wide context for `WgpuRenderer` and
+reuses it. `GpuShared` holds the shader, layouts and pipelines; a `GpuFrame`
+keeps the frame backend, target texture and readback buffer for one viewport.
+Changing the viewport rebuilds only the size-dependent parts.
 
 `WgpuBackend::new` still creates its own pipeline set because it is meant for a
 host that supplies the `wgpu::Device` and `wgpu::Queue`. Create it once and keep
@@ -46,10 +45,10 @@ for completion and strips the padding into a contiguous RGBA vector.
 
 Text is deferred because matching platform text rendering on the GPU is
 fragile and would force host applications into a fixed font pipeline. The
-geometry pass collects `TextConfig` entries into a ledger. On desktop the PNG
-export path moves the read-back pixels into a tiny-skia `Pixmap` and composites
-the ledger in place; in the browser `render_to_canvas` draws the same ledger
-with Canvas 2D.
+geometry pass collects `TextConfig` entries into a ledger. On desktop
+`WgpuRenderer` moves the read-back pixels into a tiny-skia `Pixmap` and
+composites the ledger in place; in the browser `render_to_canvas` draws the same
+ledger with Canvas 2D.
 
 ## Architectural boundary
 

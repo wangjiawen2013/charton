@@ -16,8 +16,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with_x_label("X Values")
         .with_y_label("Y Values");
 
-    // Save to SVG file
-    chart.save("target/example-output/rule_gpu.png")?;
+    // Save to PNG file
+    chart.save("target/example-output/rule.png")?;
 
     Ok(())
 }

@@ -410,7 +410,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// higher-density *asset*.
     ///
     /// # Scope
-    /// - Affects raster outputs (PNG via CPU or GPU).
+    /// - Affects raster outputs (PNG).
     /// - Has **no effect on vector outputs** (SVG, PDF), which are
     ///   resolution-independent.
     /// - Every raster buffer is rendered at exactly this density.

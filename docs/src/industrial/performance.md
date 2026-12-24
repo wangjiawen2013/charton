@@ -68,6 +68,7 @@ about one primitive per row while a polyline costs one for the whole series.
 1. Is the table being rebuilt every frame? Reuse the `Dataset` and update columns.
 2. Is a per-row object or a JSON round-trip in the ingestion path? Feed a
    `Dataset`, Polars or Arrow directly.
-3. Is the backend the cost? SVG writes every element; `png`/`wgpu` batch instead.
+3. Is the backend the cost? SVG writes every element; the raster and GPU
+   backends batch instead.
 4. Is a statistical mark rescaling every panel? Facet panels re-run the statistic
    on their own rows, so the cost scales with the number of panels.

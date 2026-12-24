@@ -23,8 +23,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .with_title("Car Performance")
         .with_grid(true)
-        .save("target/example-output/scatter_gpu.png")?;
+        .save("target/example-output/scatter.png")?;
 
-    println!("Success! Scatter plot saved as 'scatter_gpu.png' using wgpu.");
+    println!("Success! Scatter plot saved as 'scatter.png'.");
     Ok(())
 }
