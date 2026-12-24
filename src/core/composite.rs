@@ -94,6 +94,27 @@ pub(crate) struct LegendMaterial {
     pub(crate) theme: Theme,
 }
 
+/// A recorded GPU-oriented frame and the viewport it was laid out for.
+#[cfg_attr(not(feature = "wgpu"), allow(dead_code))]
+struct CachedFrame {
+    width: u32,
+    height: u32,
+    scene: crate::render::scene::RecordedScene,
+}
+
+/// Lifecycle of the retained frame cache.
+///
+/// A chart that is only drawn once (for example a fresh chart built per frame
+/// by an animation) never pays for recording: the first draw is direct and only
+/// the second draw on the same chart starts recording. A retained chart then
+/// replays its recording from the third frame onward.
+#[cfg_attr(not(feature = "wgpu"), allow(dead_code))]
+enum FrameCache {
+    Unseen,
+    Seen,
+    Ready(CachedFrame),
+}
+
 /// A finished chart: one or more layers, the page settings, and any choices the
 /// caller made to override the defaults.
 #[derive(Clone)]
@@ -118,6 +139,8 @@ pub struct LayeredChart {
     pub(crate) description: Option<String>,
     /// The collection of plot layers (points, lines, bars, etc.).
     pub(crate) layers: Vec<Arc<dyn Layer>>,
+    /// Recorded frame shared by clones of this chart, invalidated on mutation.
+    frame_cache: Arc<std::sync::Mutex<FrameCache>>,
     /// The logical coordinate system (e.g., Cartesian, Polar).
     pub(crate) coord_system: CoordSystem,
 
@@ -232,6 +255,7 @@ impl LayeredChart {
             description: None,
 
             layers: Vec::new(),
+            frame_cache: Arc::new(std::sync::Mutex::new(FrameCache::Unseen)),
             coord_system: CoordSystem::default(),
 
             show_grid: None,
@@ -283,6 +307,13 @@ impl LayeredChart {
             scale_factor: 1.0,
 
             facet: None,
+        }
+    }
+
+    /// Drops the recorded GPU frame so the next draw rebuilds it.
+    pub(crate) fn invalidate_frame_cache(&mut self) {
+        if let Ok(mut cache) = self.frame_cache.lock() {
+            *cache = FrameCache::Unseen;
         }
     }
 
@@ -669,6 +700,7 @@ impl LayeredChart {
         // Check if the layer has data before adding it
         if layer.data.height() > 0 {
             self.layers.push(Arc::new(layer));
+            self.invalidate_frame_cache();
         }
         // If layer is empty, silently ignore it
         self
@@ -968,6 +1000,7 @@ impl LayeredChart {
     /// Everything else — scales, theme, marks — is untouched.
     pub(crate) fn for_cell(&self, width: u32, height: u32, show_legend: bool) -> Self {
         let mut sized = self.clone();
+        sized.frame_cache = Arc::new(std::sync::Mutex::new(FrameCache::Unseen));
         sized.width = width.max(1);
         sized.height = height.max(1);
         sized.theme = sized
@@ -1851,26 +1884,85 @@ impl LayeredChart {
         backend: &mut crate::render::backend::wgpu::WgpuBackend,
         target_view: &wgpu::TextureView,
     ) -> Result<Vec<TextConfig>, ChartonError> {
-        // Reset backend state for a clean frame pass
+        // Reset backend state for a clean frame pass.
         backend.reset();
         backend.collected_texts.clear();
 
-        // Base layer: Draw solid white background. Coordinates are logical; the
-        // WGPU shader applies `scale_factor` itself, so passing the logical size
-        // here covers the whole physical target without double-scaling.
-        backend.draw_rect(RectConfig {
-            x: 0.0,
-            y: 0.0,
-            width: self.width as Precision,
-            height: self.height as Precision,
-            fill: self.theme.background_color,
-            stroke: SingleColor::literal("none"),
-            stroke_width: 0.0,
-            opacity: 1.0,
-        });
+        // Decide how to draw this frame:
+        //  * Ready at this viewport -> replay the recorded scene;
+        //  * Unseen -> draw directly and mark Seen (no recording cost for
+        //    one-shot charts);
+        //  * Seen -> record while drawing, then keep the recording for later.
+        enum Action {
+            Replay,
+            Direct,
+            Record,
+        }
+        let action = {
+            let mut guard = self
+                .frame_cache
+                .lock()
+                .map_err(|_| ChartonError::Render("frame cache poisoned".to_string()))?;
+            match &*guard {
+                FrameCache::Ready(cached)
+                    if cached.width == self.width && cached.height == self.height =>
+                {
+                    cached.scene.replay(backend)?;
+                    Action::Replay
+                }
+                FrameCache::Ready(_) => {
+                    *guard = FrameCache::Seen;
+                    Action::Direct
+                }
+                FrameCache::Unseen => {
+                    *guard = FrameCache::Seen;
+                    Action::Direct
+                }
+                FrameCache::Seen => Action::Record,
+            }
+        };
 
-        // Render all chart geometry (text marks are intercepted and deferred to backend.collected_texts)
-        self.render(backend)?;
+        match action {
+            Action::Replay => {}
+            Action::Direct => {
+                backend.draw_rect(RectConfig {
+                    x: 0.0,
+                    y: 0.0,
+                    width: self.width as Precision,
+                    height: self.height as Precision,
+                    fill: self.theme.background_color,
+                    stroke: SingleColor::literal("none"),
+                    stroke_width: 0.0,
+                    opacity: 1.0,
+                });
+                self.render(backend)?;
+            }
+            Action::Record => {
+                let mut recorder = crate::render::scene::SceneRecorder::new();
+                recorder.draw_rect(RectConfig {
+                    x: 0.0,
+                    y: 0.0,
+                    width: self.width as Precision,
+                    height: self.height as Precision,
+                    fill: self.theme.background_color,
+                    stroke: SingleColor::literal("none"),
+                    stroke_width: 0.0,
+                    opacity: 1.0,
+                });
+                self.render(&mut recorder)?;
+                let scene = recorder.finish();
+                scene.replay(backend)?;
+                let mut guard = self
+                    .frame_cache
+                    .lock()
+                    .map_err(|_| ChartonError::Render("frame cache poisoned".to_string()))?;
+                *guard = FrameCache::Ready(CachedFrame {
+                    width: self.width,
+                    height: self.height,
+                    scene,
+                });
+            }
+        }
 
         // Create or maintain a container.
         // In highly interactive loops, you would pass this frame_ledger from the outer app context.

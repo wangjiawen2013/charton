@@ -83,6 +83,7 @@ pub(crate) mod box_renderer;
 /// through a primitive renderer.
 pub(crate) mod composite_renderer;
 pub(crate) mod errorbar_renderer;
+pub(crate) mod geometry;
 pub(crate) mod hist_renderer;
 pub(crate) mod legend_renderer;
 pub(crate) mod line_renderer;
@@ -98,6 +99,7 @@ pub(crate) mod rect_renderer;
 pub(crate) mod rule_renderer;
 /// Collecting repeated shapes into `ShapeRun`s, in drawing order.
 pub(crate) mod run_emitter;
+pub(crate) mod scene;
 /// SVG document assembly: root element, accessibility metadata and `<defs>`.
 pub mod svg;
 pub(crate) mod text_renderer;
