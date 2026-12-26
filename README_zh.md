@@ -127,24 +127,23 @@ open points.csv | to json | charton point - -x x -y y                 # 在终�
 
 ### MCP 服务
 
-同一个二进制兼作 MCP 服务：Agent 先看数据、再映射列，两次调用就能出图，并把
-SVG/PNG/PDF 存到 CLI 能写的任意路径。任何支持 stdio 的 MCP 客户端都能接入——
-命令 `charton`，参数 `["mcp", "--cwd", "/home/you/project"]`：
+同一个二进制也可作为 MCP 服务：把客户端指向 charton，Agent 就得到九个工具来查看数据、
+发现能力、校验和出图——工具与协议说明见
+[CLI README](charton-cli/README.md#mcp-server)。
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--cwd", "/home/you/project"]
+      "args": ["mcp"]
     }
   }
 }
 ```
 
-`charton mcp init` 可以为 Pi 和 Claude Code 写入该条目，也能为其它客户端打印
-（`--client generic` 或 `charton mcp --print-config`）。路径与 CLI 相同，靠输入/输出限额、stderr 审计日志和不执行代码保证可控。完整说明见
-[Agents (MCP)](https://github.com/wangjiawen2013/charton/blob/main/docs/src/getting_started/mcp.md)。
+Pi 会从项目的 `.pi/mcp.json`（或全局的 `~/.pi/agent/mcp.json`）读取这个条目；
+Claude Code 等客户端使用相同的 `mcpServers` 结构。
 
 ## Rust 库详解
 

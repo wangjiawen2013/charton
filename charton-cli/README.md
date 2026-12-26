@@ -281,68 +281,28 @@ command-line theme wins over a document's `theme`.
 
 ## MCP server
 
-`charton mcp` runs a stdio MCP server (one JSON-RPC message per line, tools only)
-that lets an agent describe a table, map its columns and render a chart — saving
-SVG, PNG or PDF — without writing code.
+`charton mcp` is a stdio MCP server for AI agents. Add it in your MCP client as
+a stdio server with command `charton` and arguments `mcp`, or let charton write
+the entry for you:
 
-Add it to any MCP client as a stdio server: use `charton` as the command with
-`["mcp", "--cwd", "<project dir>"]` as the arguments. Most clients take an
-`mcpServers` entry like this one:
+- `charton mcp init` (default `--client pi`): writes the entry into Pi's`.pi/mcp.json`.
+- `charton mcp init --client claude`: writes Claude Code's `.mcp.json`.
+
+Other clients may have their own config format; an entry such as the one below
+can be adapted to what that client expects:
 
 ```json
-{
-  "mcpServers": {
-    "charton": {
-      "command": "charton",
-      "args": ["mcp", "--cwd", "/home/you/project"]
-    }
-  }
-}
+{ "mcpServers": { "charton": { "command": "charton", "args": ["mcp"] } } }
 ```
 
-`--cwd` is the base for relative paths; absolute paths and `~/...` work too.
+Then just ask in plain language, for example:
 
-`charton mcp init` can write that entry for a few common clients — Pi
-(`.pi/mcp.json`; `--scope user`: `~/.pi/agent/mcp.json`) and Claude Code
-(`.mcp.json`; `--scope user`: `~/.claude.json`) — merging with any existing
-servers and keys. For any other client, `charton mcp init --client generic` or
-`charton mcp --print-config` prints the entry to paste (or translate into that
-client's own shape).
+> Draw a line chart of monthly revenue from `D:/data/sales.csv`, colour by region, and save it to `D:/reports/revenue.png`.
 
-### Use it
+The agent describes the table, picks the columns, renders the chart and saves
+the file — no code written.
 
-1. `describe_data { "data": "D:/data/sales.csv" }` returns the columns, their
-   types, a sample, and recommended x / y / color / facet columns.
-2. `render_chart { "data": "D:/data/sales.csv", "mark": "line", "x": "month",
-   "y": "revenue", "color": "region", "output": "D:/reports/revenue.png" }`
-   compiles the same document the CLI would, writes the file (the extension
-   picks `.svg` / `.png` / `.pdf`, parents are created, an existing file is
-   replaced and reported as `saved.overwritten`), and returns a PNG preview, the
-   normalised document and a `saved` report.
-
-`render_chart` takes the CLI flag names without `--` (`x`, `y`, `y2`, `color`,
-`title`, `transform`, `facet-wrap`, `coord`, …) as JSON values. For a named chart
-use `list_recipes` and pass `recipe` plus its column flags; for full control
-use `get_schema` → `validate_spec` → `render_spec`.
-
-The nine tools are `describe_data`, `list_recipes`, `list_marks`,
-`list_transforms`, `list_themes`, `get_schema`, `validate_spec`, `render_chart`
-and `render_spec`.
-
-See [Agents (MCP)](https://github.com/wangjiawen2013/charton/blob/main/docs/src/getting_started/mcp.md)
-for the full details: paths, limits, annotations, `outputSchema`, error layers,
-schema tiers, protocol and CLI `--json` parity.
-
-## Exit codes
-
-| Code | Meaning |
-|---|---|
-| 0 | Success |
-| 1 | Internal error |
-| 2 | Command-line error |
-| 3 | Data read or parse error |
-| 4 | Invalid chart document |
-| 5 | Render or write error |
+Full reference: [Agents (MCP)](https://github.com/wangjiawen2013/charton/blob/main/docs/src/getting_started/mcp.md).
 
 ## License
 
