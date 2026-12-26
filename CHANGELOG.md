@@ -4,6 +4,53 @@ All notable changes to the `charton` library are documented here. The project
 follows [Semantic Versioning](https://semver.org/). Releases before 0.7.0
 predate this file.
 
+## [Unreleased]
+
+### Added
+
+- **New MCP tools and CLI discovery commands.** The server exposes nine tools:
+  `describe_data`, `list_recipes`, `list_marks`, `list_transforms`,
+  `list_themes`, `get_schema`, `validate_spec`, `render_chart` and `render_spec`.
+  `render_chart` is the short path (data + `mark` or `recipe` + CLI-named
+  column flags + optional `output`, returning a PNG preview, the normalised
+  spec and a `saved` report); `list_recipes` and `get_schema` carry renderable
+  examples for every recipe, mark and transform, and `get_schema` gained
+  `tier: "core" | "full"` (default `core`, under 20 KiB) plus `mark` focus.
+  The CLI gained `charton describe DATA [--json]`, `charton recipe list
+  [--json]`, `charton schema [--tier core|full] [--mark NAME]`,
+  `charton mcp init` / `--print-config`, and a uniform
+  `--json` failure envelope (`{ "ok": false, "errors": [...] }`, including clap
+  errors) with `code / at / message / hint / expected` diagnostics.
+- **MCP protocol metadata.** Tools carry `title`, annotations (`readOnlyHint`,
+  `destructiveHint`, `idempotentHint`, `openWorldHint`) and an `outputSchema`
+  covering both the success and failure shapes; results carry
+  `structuredContent` on both paths.
+- **`charton::spec::schema_core()` and `charton::spec::mark_note()`.** Read-only
+  schema and catalogue helpers: the compact schema view is derived from
+  `schema()` in the main crate, and the per-mark validator notes live beside
+  `mark_requirements`.
+
+### Changed
+
+- **`charton mcp` paths and limits.** `--root` / `--allow-write` are gone;
+  `--cwd DIR` is the base for relative paths and absolute paths plus `~/...`
+  work anywhere. Input/output limits (data 64 MiB, document 4 MiB, inline 10k
+  rows, 1M data points, canvas 1–8192, output 64 MiB, 8 MiB JSON-RPC line),
+  stderr JSON audit lines, remote-URL refusal and no code execution bound the
+  server. `render_chart` / `render_spec` write atomically, creating parents and
+  reporting `overwritten`.
+- **CLI and MCP share one engine in `charton-cli`'s library.** Table/document
+  loading, flag parsing and compilation, presentation/validation/lowering and
+  the failure type (`diag::Failure`) live in the library; the binary keeps
+  argument parsing and terminal delivery. Duplicate helpers are merged and the
+  unused `schemars` dependency is removed.
+
+### Removed
+
+- **Old MCP tools and flags.** `profile_data` and `export_spec` are replaced by
+  `describe_data` and `output` on the render tools; `charton mcp --root` and
+  `--allow-write` are replaced by `--cwd`.
+
 ## [0.10.0] - 2026-12-18
 
 The performance release: SVG, PDF and PNG backends share more work per mark and

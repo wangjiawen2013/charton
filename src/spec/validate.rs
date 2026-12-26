@@ -30,7 +30,7 @@ mod messages;
 mod structure;
 mod transforms;
 
-pub use channels::{MarkRequirements, mark_requirements};
+pub use channels::{MarkRequirements, mark_note, mark_requirements};
 pub use data::validate_with_data;
 
 use channels::check_channels;

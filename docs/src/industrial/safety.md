@@ -79,4 +79,5 @@ what makes `-o -` pipe cleanly and what keeps `validate --json` parseable.
 - `tests/spec_lower.rs` renders a document and the equivalent typed-API chart and
   requires identical bytes, so the two error/lowering paths cannot drift.
 - The CLI and MCP integration tests drive the real binary: exit codes, stdout vs
-  stderr, and the sandbox refusals.
+  stderr, input/output limit refusals, missing-file candidates and the stderr
+  audit lines.

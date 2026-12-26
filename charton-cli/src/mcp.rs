@@ -1,7 +1,6 @@
 //! MCP stdio server for agents.
 //!
-//! `charton mcp [--root DIR] [--allow-write]` serves chart tools over
-//! stdin/stdout.
+//! `charton mcp [--cwd DIR]` serves chart tools over stdin/stdout.
 
 mod protocol;
 mod server;

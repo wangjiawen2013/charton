@@ -131,24 +131,26 @@ open points.csv | to json | charton point - -x x -y y                 # draw it 
 
 ### MCP server
 
-The same binary as an MCP server: point your client at a directory and the agent
-gets eight tools to profile, write, validate and render — tool and protocol
-reference in the [CLI README](charton-cli/README.md#the-mcp-server).
+The same binary is an MCP server: an agent describes a table, maps its columns
+and renders a chart in two calls, saving SVG/PNG/PDF anywhere the CLI can write.
+Add it to any MCP client that runs stdio servers — command `charton`, arguments
+`["mcp", "--cwd", "/home/you/project"]`:
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--root", "/home/you/data"]
+      "args": ["mcp", "--cwd", "/home/you/project"]
     }
   }
 }
 ```
 
-Pi reads this entry from `.pi/mcp.json` in the project (or
-`~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
-same `mcpServers` shape.
+`charton mcp init` writes this entry for Pi and Claude Code and prints it for any
+other client (`--client generic`, or `charton mcp --print-config`). Input/output
+limits, stderr audit lines and no code execution keep the server bounded. Full details:
+[Agents (MCP)](https://github.com/wangjiawen2013/charton/blob/main/docs/src/getting_started/mcp.md).
 
 ## The Rust library
 

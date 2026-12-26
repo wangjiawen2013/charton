@@ -1,13 +1,14 @@
-//! MCP stdio loop.
-//!
-//! Reads one JSON-RPC message per line, dispatches it and writes one response.
-//! Standard output carries protocol messages only; diagnostics go to stderr.
+//! MCP stdio loop: one JSON-RPC message per line on stdin/stdout, diagnostics
+//! on stderr, lines longer than [`limits::MAX_MESSAGE_BYTES`] refused.
+
 use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::errors::CliError;
-use crate::sandbox::Sandbox;
+use charton_cli::limits;
+
+use charton_cli::diag::Failure;
 
 use super::protocol::{self, Message};
 use super::tools::{self, Call, Content, Outcome};
@@ -17,36 +18,99 @@ use super::tools::{self, Call, Content, Outcome};
 /// # Errors
 ///
 /// Fails when stdin cannot be read or stdout cannot be written.
-pub fn serve(sandbox: Sandbox) -> Result<(), CliError> {
+pub fn serve(base: PathBuf) -> Result<(), Failure> {
     let stdin = std::io::stdin();
+    let mut reader = std::io::BufReader::new(stdin.lock());
     let mut stdout = std::io::stdout().lock();
     let mut state = State::default();
 
-    for line in stdin.lock().lines() {
-        let line = line.map_err(|error| CliError::data(format!("cannot read stdin: {error}")))?;
-        if line.trim().is_empty() {
+    loop {
+        let message = match read_line(&mut reader)? {
+            Line::Eof => break,
+            Line::TooLong => {
+                let response = protocol::failure(
+                    Value::Null,
+                    protocol::INVALID_REQUEST,
+                    format!(
+                        "message exceeds the {} byte limit",
+                        limits::MAX_MESSAGE_BYTES
+                    ),
+                );
+                write_message(&mut stdout, &response)?;
+                continue;
+            }
+            Line::Text(text) => text,
+        };
+        if message.trim().is_empty() {
             continue;
         }
-
-        if let Some(response) = handle(&line, &sandbox, &mut state) {
+        if let Some(response) = handle(&message, &base, &mut state) {
             write_message(&mut stdout, &response)?;
         }
-
         if state.closed {
             break;
         }
     }
-
     Ok(())
 }
 
+/// Session state: a `shutdown` request ends the loop after its response.
 #[derive(Default)]
 struct State {
-    /// Set by a `shutdown` request, honoured before the transport closes.
     closed: bool,
 }
 
-fn handle(line: &str, sandbox: &Sandbox, state: &mut State) -> Option<Value> {
+enum Line {
+    Eof,
+    Text(String),
+    TooLong,
+}
+
+fn read_line(reader: &mut impl BufRead) -> Result<Line, Failure> {
+    let mut line: Vec<u8> = Vec::new();
+    let mut overflow = false;
+    let mut any = false;
+    loop {
+        let available = reader
+            .fill_buf()
+            .map_err(|error| Failure::data(format!("cannot read stdin: {error}")))?;
+        if available.is_empty() {
+            break;
+        }
+        any = true;
+        if let Some(position) = available.iter().position(|byte| *byte == b'\n') {
+            if !overflow {
+                if line.len() + position > limits::MAX_MESSAGE_BYTES {
+                    overflow = true;
+                } else {
+                    line.extend_from_slice(&available[..position]);
+                }
+            }
+            reader.consume(position + 1);
+            break;
+        }
+        let length = available.len();
+        if !overflow {
+            if line.len() + length > limits::MAX_MESSAGE_BYTES {
+                overflow = true;
+            } else {
+                line.extend_from_slice(available);
+            }
+        }
+        reader.consume(length);
+    }
+    if !any && !overflow && line.is_empty() {
+        return Ok(Line::Eof);
+    }
+    if overflow {
+        return Ok(Line::TooLong);
+    }
+    let text = String::from_utf8(line)
+        .map_err(|error| Failure::data(format!("stdin is not UTF-8: {error}")))?;
+    Ok(Line::Text(text))
+}
+
+fn handle(line: &str, base: &Path, state: &mut State) -> Option<Value> {
     let message: Message = match serde_json::from_str(line) {
         Ok(message) => message,
         Err(error) => {
@@ -78,7 +142,7 @@ fn handle(line: &str, sandbox: &Sandbox, state: &mut State) -> Option<Value> {
         "initialize" => Ok(initialize_result(&params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tool_list() })),
-        "tools/call" => call_tool(&params, sandbox),
+        "tools/call" => call_tool(&params, base),
         "shutdown" => {
             state.closed = true;
             Ok(json!({}))
@@ -102,10 +166,15 @@ fn initialize_result(params: &Value) -> Value {
         "protocolVersion": protocol::negotiate(requested),
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "charton", "version": env!("CARGO_PKG_VERSION") },
-        "instructions": "Charton renders charts from a subset of Vega-Lite v5. \
-                         Read get_schema before writing a spec, profile_data before \
-                         naming columns, validate_spec before rendering, and render_spec \
-                         to get the image. Everything is checked; nothing is guessed.",
+        "instructions": "Charton turns a table into a chart. \
+            Shortest path: describe_data on the table, then render_chart with \
+            data + mark (or recipe) + the column names, plus output when a file is wanted. \
+            render_chart renders, optionally saves (the extension picks svg/png/pdf) and \
+            returns a PNG preview. \
+            For full control (transforms, layers, facets) use get_schema → write a document → \
+            validate_spec → render_spec. \
+            Call list_recipes / list_marks / list_transforms / list_themes to discover what exists. \
+            Everything is checked; nothing is guessed.",
     })
 }
 
@@ -113,18 +182,28 @@ fn tool_list() -> Vec<Value> {
     tools::all()
         .iter()
         .map(|tool| {
-            json!({
+            let mut entry = json!({
                 "name": tool.name,
+                "title": tool.title,
                 "description": tool.description,
                 "inputSchema": (tool.schema)(),
-            })
+                "annotations": {
+                    "readOnlyHint": tool.annotations.read_only,
+                    "destructiveHint": tool.annotations.destructive,
+                    "idempotentHint": tool.annotations.idempotent,
+                    "openWorldHint": tool.annotations.open_world,
+                },
+            });
+            if let Some(keys) = tool.output_keys {
+                entry["outputSchema"] = tools::output_schema(Some(keys));
+            }
+            entry
         })
         .collect()
 }
 
-/// Run one tool. `Err` is a protocol-level mistake; a tool's own failure comes
-/// back inside the result, where the model can read it.
-fn call_tool(params: &Value, sandbox: &Sandbox) -> Result<Value, (i32, String)> {
+/// Run one tool. `Err` is a JSON-RPC error; a tool failure is in its result.
+fn call_tool(params: &Value, base: &Path) -> Result<Value, (i32, String)> {
     let name = params
         .get("name")
         .and_then(Value::as_str)
@@ -149,7 +228,8 @@ fn call_tool(params: &Value, sandbox: &Sandbox) -> Result<Value, (i32, String)> 
 
     Ok(outcome_to_value((tool.call)(Call {
         arguments: &arguments,
-        sandbox,
+        base,
+        tool: tool.name,
     })))
 }
 
@@ -165,13 +245,17 @@ fn outcome_to_value(outcome: Outcome) -> Value {
         })
         .collect();
 
-    json!({ "content": content, "isError": outcome.is_error })
+    let mut result = json!({ "content": content, "isError": outcome.is_error });
+    if let Some(structured) = outcome.structured {
+        result["structuredContent"] = structured;
+    }
+    result
 }
 
-fn write_message(out: &mut impl Write, message: &Value) -> Result<(), CliError> {
+fn write_message(out: &mut impl Write, message: &Value) -> Result<(), Failure> {
     serde_json::to_writer(&mut *out, message)
-        .map_err(|error| CliError::render(format!("cannot write a response: {error}")))?;
+        .map_err(|error| Failure::render(format!("cannot write a response: {error}")))?;
     out.write_all(b"\n")
         .and_then(|()| out.flush())
-        .map_err(|error| CliError::render(format!("cannot write a response: {error}")))
+        .map_err(|error| Failure::render(format!("cannot write a response: {error}")))
 }

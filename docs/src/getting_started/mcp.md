@@ -1,120 +1,148 @@
 # Agents (MCP)
 
 `charton mcp` serves a local [Model Context Protocol](https://modelcontextprotocol.io)
-server over stdio. An agent can profile a table, write a chart document, check it, fix what
-the check says, and render — without running generated code and without reaching
-outside one directory.
+server over stdio. Say "plot `D:/data/sales.csv` as monthly revenue by region and
+save it to `D:/reports/revenue.png`" and the model can describe the table, draw
+it and save the file without writing code.
 
-The **complete reference** — every tool, its arguments and result, the raw
-JSON-RPC exchange, and the limits — is the
-[CLI README](https://github.com/wangjiawen2013/charton/blob/main/charton-cli/README.md#the-mcp-server).
-This chapter is the design behind it.
+## Set it up once
 
-```bash
-charton mcp --root ./data               # read-only
-charton mcp --root ./data --allow-write # export_spec may write inside it
-```
-
-`--root` is the one region of the file system the server may touch. Every path a
-tool is handed — a CSV to profile, a spec to render, a file to export — is
-resolved against it.
-
-Add it to a client the way any stdio server is added:
+Any client that can run a stdio MCP server works: the command is `charton`, the
+arguments are `["mcp", "--cwd", "<project dir>"]`. Most clients use an
+`mcpServers` entry like this one (for a client with its own config shape, use
+the same command and arguments):
 
 ```json
 {
   "mcpServers": {
     "charton": {
-      "command": "charton",
-      "args": ["mcp", "--root", "/home/you/data"]
+      "command": "/usr/local/bin/charton",
+      "args": ["mcp", "--cwd", "/home/you/project"]
     }
   }
 }
 ```
 
-In Pi this goes in `.pi/mcp.json` for one project or
-`~/.pi/agent/mcp.json` for every project. `pi mcp add -l charton -- charton mcp
---root ./data` writes the project file for you (drop `-l` for the user file).
-Claude Code and other MCP clients use the same `mcpServers` entry — only the
-file name changes.
+`charton mcp init` can write that entry for some clients and prints it for the
+rest:
 
-## The loop
-
-```text
-get_schema ──► profile_data ──► write a document ──► validate_spec ──► fix what it says
-                                                      │
-                                                      ▼
-                                                 render_spec ──► an image
-                                                      │
-                                                      ▼
-                                                 export_spec ──► a file
+```sh
+charton mcp init                     # Pi: .pi/mcp.json for this project
+charton mcp init --client claude     # Claude Code: .mcp.json
+charton mcp init --scope user        # ~/.pi/agent/mcp.json or ~/.claude.json
+charton mcp init --client generic    # prints the mcpServers entry (any client)
+charton mcp --print-config           # prints without writing
 ```
 
-Every step returns something the next step can use. Validation never says merely
-"invalid": each problem carries a stable code, a JSON Pointer into the document,
-a sentence, and usually a hint.
+`init` merges one `mcpServers.charton` entry into the existing file, keeping
+other servers and keys, and records the project directory as `--cwd`. In Pi, the
+project entry is read after project trust is granted. Running `init` again is
+idempotent; a config file that is not valid JSON is reported and left untouched.
 
-## Why tools, not generated code
+## The shortest path
 
-The agent never runs code. It sends a document, and the server validates and
-builds it through the same path the CLI uses. That is what makes the loop
-auditable:
+```text
+describe_data ──► render_chart ──► image + saved file + spec
+```
 
-- the document is data, inspectable before and after;
-- the validator is the contract, not the model's self-assessment;
-- the renderer is the library, so the same document cannot mean two things.
+1. `describe_data { "data": "D:/data/sales.csv" }` returns the columns, their
+   types, missing counts, distinct counts, ranges or sample values, the first
+   rows, and recommended columns for x, y, color and facet.
+2. `render_chart { "data": "D:/data/sales.csv", "mark": "line",
+   "x": "month", "y": "revenue", "color": "region",
+   "output": "D:/reports/revenue.png" }` compiles the same document the CLI
+   would (`charton line …`), writes the file (creating `D:/reports`), returns a
+   PNG preview, the normalised document, and a `saved` report.
 
-## The eight tools
+Complex charts either use a recipe (`list_recipes` → `render_chart` with
+`recipe` and its column flags) or drop to a full document:
+`get_schema` → write → `validate_spec` → `render_spec`. The returned `spec`
+records an absolute `data.url`, so it replays from any directory.
+
+## The nine tools
 
 | Tool | In one line |
 |---|---|
-| `get_schema` | The document format's JSON Schema. Read it before writing a document. |
-| `profile_data` | Columns, types, missing counts, ranges or distinct values, a sample. |
-| `list_marks` | Every mark, its namespace, support, and required/refused channels. |
-| `list_transforms` | Every transform, its namespace, and the keys it requires and accepts. |
-| `list_themes` | The themes `theme` accepts. |
-| `validate_spec` | Every diagnostic, with a code and a pointer. |
-| `render_spec` | SVG as text, or PNG as an image; problems replace the chart. |
-| `export_spec` | Write the validated document; needs `--allow-write`. |
+| `describe_data` | Columns, types, missing, distinct, range/values, sample, recommendations |
+| `list_recipes` | Named chart templates, required columns, renderable example |
+| `list_marks` | Every mark's channel rules, parameters and example |
+| `list_transforms` | Every transform and its keys |
+| `list_themes` | Built-in themes |
+| `get_schema` | Document JSON Schema; `tier` = `core` (default) / `full`; `mark` focuses one |
+| `validate_spec` | Every problem with `code`, `at`, `message`, `hint`, `expected` |
+| `render_chart` | Data + mark or recipe + column flags (+ `output`) |
+| `render_spec` | Full document → image |
 
-`spec` is either the document itself or a path inside the root directory. In the
-server, every path — including a spec's own `data.url` — is resolved against
-`--root`, not against the document file.
+`render_chart` takes the CLI flag names without `--` (`x`, `y`, `color`,
+`title`, `bins`, `transform`, …) as JSON values. `output` is optional; its
+extension decides `.svg`, `.png` or `.pdf`, missing parent directories are
+created, and an existing file is replaced (`saved.overwritten` says which).
+`preview` (default `true`) returns a PNG image content block; `preview: false`
+returns only text. Presentation arguments (`width`, `height`, `scale`,
+`font_scale`, `theme`) have the same defaults and precedence as the CLI.
 
-`render_spec` also accepts the host presentation knobs the CLI exposes —
-`width`, `height`, `scale`, `font_scale`, `theme` — with the same
-defaults (800x600, font scale 1.5, `auto` theme). They are deliberately not
-document fields: the document owns the grammar, and the entry point owns the
-canvas and the light/dark preset.
+## Paths, limits, audit
 
-## Two error layers
+The server reads and writes the same paths the CLI can: absolute paths
+anywhere, `~/...` expanded to the home directory, relative paths against
+`--cwd`. A document's `data.url` resolves against the document file's
+directory when `spec` is a path, and against `--cwd` when `spec` is an object. A
+missing file names the closest files in the same directory; an unknown column
+names the columns that exist.
 
-- **Tool failures are in band.** The result has `isError: true` and a readable
-  text block. A bad document, a missing file and a refused write are all this kind,
-  so the model can read what happened and try again.
-- **JSON-RPC errors are protocol mistakes.** An unknown method or tool, a
-  malformed message, or arguments that do not deserialize return a JSON-RPC
-  `error` (`-32601` / `-32602`). These are for the client, not the model.
+Limits keep untrusted input bounded without restricting paths:
 
-## The sandbox
+| Resource | Limit |
+|---|---|
+| Data file | 64 MiB |
+| Document / inline JSON | 4 MiB (8 MiB per JSON-RPC message) |
+| Inline table rows | 10,000 |
+| Data points | 1,000,000 |
+| Canvas side | 1–8192 pixels |
+| Output file | 64 MiB |
 
-These are not configurable in spirit: they are the reason a server is safe to run
-at all.
+Remote URLs are refused, documents are data and never code, and rendered SVG
+carries no external links. The JSON-RPC line is length-checked before parsing.
+Every read and write appends one JSON line to stderr
+(`{"event":"mcp.io","tool":…,"op":"read|write","path":…,"bytes":…,"ok":…}`);
+stdout carries protocol messages only.
 
-- **One root.** Every path is joined to `--root` and canonicalised before the
-  check; `../` and symlinks cannot climb out.
-- **Read-only by default.** `export_spec` refuses unless the server was started
-  with `--allow-write`, and never creates directories.
-- **Limits.** 64 MiB per input file, 32 MiB per output.
-- **No code, no network.** No expressions, no closures, no file access from the
-  document, no sockets.
+## Error layers
+
+- **Tool failures are in band.** The result has `isError: true`, a readable text
+  block, and `structuredContent: { "ok": false, "errors": [ … ] }`. Each
+  diagnostic keeps the shared shape: `code`, `at` (JSON Pointer), `message`,
+  `hint`, `expected`. Spec problems reuse the validator's stable `E_*` codes;
+  entry-point failures use `E_USAGE`, `E_IO`, `E_DATA`, `E_LIMIT`, `E_RENDER`.
+- **JSON-RPC errors are protocol mistakes.** Unknown method (`-32601`), unknown
+  tool or arguments that are not an object (`-32602`), malformed JSON
+  (`-32700`), an oversized line or bad envelope (`-32600`).
+
+## Schema tiers
+
+`get_schema` defaults to `tier: "core"`: a trimmed view of the published schema
+— the spine (`data`, `mark`, `encoding`, `transform`, `charton`, `theme`,
+`title`) plus mark options and open objects where the full schema goes deeper,
+under 20 KiB compact. `tier: "full"` is the complete schema with every field and
+description. Passing `mark` attaches that mark's channel rules, parameters
+(names, kinds, closed value lists) and a renderable example. The same object is
+available from `charton schema`.
 
 ## Protocol
 
-One JSON object per line, both directions. Stdout is the transport: nothing else
-is ever written there, and logs go to stderr. The server supports revisions
+One JSON object per line, both directions. The server supports revisions
 `2024-11-05`, `2025-03-26` and `2025-06-18`, advertises only the `tools`
-capability, and serves requests even before `notifications/initialized`.
+capability, and serves requests even before `notifications/initialized`. Tool
+listings carry titles, annotations (`readOnlyHint`, `destructiveHint`,
+`idempotentHint`, `openWorldHint`) and `outputSchema`; results carry
+`structuredContent` matching it on both success and failure. It deliberately
+has no `resources`, no `prompts` and no sampling.
 
-It deliberately has no `resources`, no `prompts` and no sampling. The eight tools
-are the whole API; the CLI or a direct library call is the escape hatch.
+## CLI parity
+
+Every CLI command accepts `--json`: failures print the same
+`{ "ok": false, "errors": [...] }` envelope on stdout (clap errors included) and
+keep exit codes 0–5. `describe`, `recipe list`, `schema` and `validate` also
+print `{ "ok": true, ... }` on success; image commands keep their normal output.
+Entry-point diagnostics use `E_USAGE`, `E_IO`, `E_DATA`, `E_LIMIT` and
+`E_RENDER`; spec diagnostics keep the main crate's `E_*` codes.

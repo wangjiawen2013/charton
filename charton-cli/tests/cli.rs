@@ -154,13 +154,158 @@ fn schema_prints_a_json_document() {
     let output = run(&scratch, &["schema"]);
 
     assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
-    let schema: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("valid JSON");
+    let payload: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("valid JSON");
+    assert_eq!(payload["tier"], "full");
+    let schema = &payload["schema"];
     assert!(
         schema["$id"]
             .as_str()
             .is_some_and(|id| id.contains("charton-v0.schema.json")),
         "the schema must carry Charton's own URL"
     );
+    assert!(
+        payload["examples"]
+            .as_array()
+            .is_some_and(|e| !e.is_empty())
+    );
+}
+
+#[test]
+fn schema_core_is_smaller_and_mark_focuses() {
+    let scratch = Scratch::new("schema-core");
+    let full = run(&scratch, &["schema"]);
+    let core = run(&scratch, &["schema", "--tier", "core"]);
+    assert_eq!(code(&core), 0, "stderr: {}", stderr(&core));
+    let core_payload: serde_json::Value = serde_json::from_str(&stdout(&core)).expect("valid JSON");
+    assert_eq!(core_payload["tier"], "core");
+    assert!(
+        stdout(&core).len() < stdout(&full).len(),
+        "core must be smaller than full"
+    );
+
+    let focused = run(&scratch, &["schema", "--tier", "core", "--mark", "line"]);
+    assert_eq!(code(&focused), 0, "stderr: {}", stderr(&focused));
+    let focused_payload: serde_json::Value =
+        serde_json::from_str(&stdout(&focused)).expect("valid JSON");
+    assert_eq!(focused_payload["mark"]["name"], "line");
+    assert_eq!(
+        focused_payload["mark"]["required"],
+        serde_json::json!(["x", "y"])
+    );
+
+    let unknown = run(&scratch, &["schema", "--mark", "nope", "--json"]);
+    assert_eq!(code(&unknown), 2);
+    let envelope: serde_json::Value =
+        serde_json::from_str(&stdout(&unknown)).expect("JSON envelope");
+    assert_eq!(envelope["ok"], false);
+    assert!(envelope["errors"][0]["expected"].is_array());
+}
+
+#[test]
+fn describe_profiles_a_table_and_recommends_columns() {
+    let scratch = Scratch::new("describe");
+    let path = scratch.write("sales.csv", SALES);
+    let output = run(
+        &scratch,
+        &["describe", path.to_str().expect("path"), "--json"],
+    );
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let payload: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("JSON");
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["rows"], 3);
+    assert!(
+        payload["sample"]
+            .as_array()
+            .is_some_and(|rows| rows.len() == 3)
+    );
+    let recommendations = &payload["recommendations"];
+    assert!(
+        recommendations["x"]
+            .as_array()
+            .is_some_and(|names| names.iter().any(|name| name == "month")),
+        "{recommendations}"
+    );
+    assert!(
+        recommendations["y"]
+            .as_array()
+            .is_some_and(|names| names.iter().any(|name| name == "revenue")),
+        "{recommendations}"
+    );
+
+    // A missing file names candidates in the same directory.
+    let missing = run(&scratch, &["describe", "missing-sales.csv", "--json"]);
+    assert_eq!(code(&missing), 3);
+    let envelope: serde_json::Value = serde_json::from_str(&stdout(&missing)).expect("JSON");
+    assert_eq!(envelope["ok"], false);
+    assert_eq!(envelope["errors"][0]["code"], "E_IO");
+}
+
+#[test]
+fn recipe_list_json_carries_examples() {
+    let scratch = Scratch::new("recipe-json");
+    let output = run(&scratch, &["recipe", "list", "--json"]);
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let payload: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("JSON");
+    assert_eq!(payload["ok"], true);
+    let recipes = payload["recipes"].as_array().expect("recipes");
+    assert_eq!(recipes.len(), 10);
+    let candlestick = recipes
+        .iter()
+        .find(|recipe| recipe["name"] == "candlestick")
+        .expect("candlestick");
+    assert!(candlestick["example"]["data"]["values"].is_array());
+}
+
+#[test]
+fn mcp_init_writes_and_merges_the_config() {
+    let scratch = Scratch::new("mcp-init");
+    let output = run(&scratch, &["mcp", "init", "--json"]);
+    assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+    let payload: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("JSON");
+    assert_eq!(payload["ok"], true);
+    let target = scratch.path.join(".pi").join("mcp.json");
+    let config: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&target).expect("config")).expect("JSON");
+    let entry = &config["mcpServers"]["charton"];
+    assert!(entry["command"].as_str().is_some_and(|c| !c.is_empty()));
+    let args = entry["args"].as_array().expect("args");
+    assert_eq!(args[0], "mcp");
+    assert_eq!(args[1], "--cwd");
+
+    // Merging keeps another server and re-running is idempotent.
+    let mut existing = config.clone();
+    existing["mcpServers"]["other"] = serde_json::json!({"command": "other"});
+    existing["theme"] = serde_json::json!("dark");
+    std::fs::write(
+        &target,
+        serde_json::to_string_pretty(&existing).expect("json"),
+    )
+    .expect("write");
+    let again = run(&scratch, &["mcp", "init", "--json"]);
+    assert_eq!(code(&again), 0, "stderr: {}", stderr(&again));
+    let merged: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&target).expect("config")).expect("JSON");
+    assert_eq!(merged["mcpServers"]["other"]["command"], "other");
+    assert_eq!(merged["theme"], "dark");
+    assert_eq!(
+        merged["mcpServers"]["charton"],
+        config["mcpServers"]["charton"]
+    );
+
+    let printed = run(&scratch, &["mcp", "--print-config", "--client", "generic"]);
+    assert_eq!(code(&printed), 0, "stderr: {}", stderr(&printed));
+    let snippet: serde_json::Value = serde_json::from_str(&stdout(&printed)).expect("JSON");
+    assert_eq!(snippet["mcpServers"]["charton"]["args"][0], "mcp");
+}
+
+#[test]
+fn json_failure_envelope_covers_clap_errors() {
+    let scratch = Scratch::new("json-clap");
+    let output = run(&scratch, &["line", "--no-such-flag", "--json"]);
+    assert_eq!(code(&output), 2);
+    let envelope: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("JSON");
+    assert_eq!(envelope["ok"], false);
+    assert_eq!(envelope["errors"][0]["code"], "E_USAGE");
 }
 
 // ---------------------------------------------------------------------------

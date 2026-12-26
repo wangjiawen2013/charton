@@ -171,13 +171,27 @@ charton line assets/data.csv -x score -y ecdf -c group --interpolation step --tr
 charton point assets/dumbbell.csv -x country -y value -c year --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
 ```
 
+## Describe a table
+
+`charton describe` profiles a table before you chart it: row count, every
+column's type, missing count, distinct count, range or sample values, the first
+rows and recommended columns for x / y / color / facet. `--json` prints the same
+object the MCP `describe_data` tool returns.
+
+```sh
+charton describe assets/sales.csv
+charton describe assets/sales.csv --json
+```
+
 ## Recipes
 
 Recipes are named chart templates. `charton recipe list` prints all recipes and
-the columns each one needs.
+the columns each one needs; `--json` includes a complete renderable example for
+each recipe.
 
 ```sh
 charton recipe list
+charton recipe list --json
 charton recipe candlestick assets/ohlc.csv --date date --low low --high high --open open --close close --color direction
 charton recipe ridgeline assets/data.csv --value score --category category
 charton recipe violin-box assets/data.csv --value score --category category
@@ -197,15 +211,23 @@ charton render chart.json -o chart.svg
 ```
 
 `render` reads a document and draws it. `validate` checks a document, optionally
-against a data file. `schema` prints the JSON Schema.
+against a data file. `schema` prints the JSON Schema envelope
+`{ "tier", "schema", "mark"?, "examples" }`:
 
 ```sh
 charton render chart.json -o report.pdf
 charton render chart.json                     # inline in a terminal
 charton validate chart.json --data assets/sales.csv
 charton validate chart.json --json
-charton schema > charton.schema.json
+charton schema > charton.schema.json          # full, every field
+charton schema --tier core --mark line        # compact view focused on one mark
+charton schema --tier core --mark line -o line.schema.json
 ```
+
+`--tier core` is a trimmed view of the same schema: the spine a chart needs
+(`data`, `mark`, `encoding`, `transform`, `charton`, `theme`, `title`) without
+prose below the top level, sized for an agent's context (under 20 KiB compact).
+`--tier full` carries every field and description.
 
 A document emitted from stdin records `"url": "-"` so it can be replayed through
 a pipe:
@@ -257,25 +279,59 @@ stdout. Inline renderers:
 sets the colour theme; `auto` follows the destination and `COLORFGBG`. The
 command-line theme wins over a document's `theme`.
 
-## The MCP server
+## MCP server
 
-`charton mcp` runs a stdio MCP server. `--root DIR` limits file access to that
-directory; `--allow-write` enables `export_spec`.
+`charton mcp` runs a stdio MCP server (one JSON-RPC message per line, tools only)
+that lets an agent describe a table, map its columns and render a chart — saving
+SVG, PNG or PDF — without writing code.
+
+Add it to any MCP client as a stdio server: use `charton` as the command with
+`["mcp", "--cwd", "<project dir>"]` as the arguments. Most clients take an
+`mcpServers` entry like this one:
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--root", "/path/to/data"]
+      "args": ["mcp", "--cwd", "/home/you/project"]
     }
   }
 }
 ```
 
-The server exposes eight tools: `get_schema`, `profile_data`, `list_marks`,
-`list_transforms`, `list_themes`, `validate_spec`, `render_spec`,
-`export_spec`.
+`--cwd` is the base for relative paths; absolute paths and `~/...` work too.
+
+`charton mcp init` can write that entry for a few common clients — Pi
+(`.pi/mcp.json`; `--scope user`: `~/.pi/agent/mcp.json`) and Claude Code
+(`.mcp.json`; `--scope user`: `~/.claude.json`) — merging with any existing
+servers and keys. For any other client, `charton mcp init --client generic` or
+`charton mcp --print-config` prints the entry to paste (or translate into that
+client's own shape).
+
+### Use it
+
+1. `describe_data { "data": "D:/data/sales.csv" }` returns the columns, their
+   types, a sample, and recommended x / y / color / facet columns.
+2. `render_chart { "data": "D:/data/sales.csv", "mark": "line", "x": "month",
+   "y": "revenue", "color": "region", "output": "D:/reports/revenue.png" }`
+   compiles the same document the CLI would, writes the file (the extension
+   picks `.svg` / `.png` / `.pdf`, parents are created, an existing file is
+   replaced and reported as `saved.overwritten`), and returns a PNG preview, the
+   normalised document and a `saved` report.
+
+`render_chart` takes the CLI flag names without `--` (`x`, `y`, `y2`, `color`,
+`title`, `transform`, `facet-wrap`, `coord`, …) as JSON values. For a named chart
+use `list_recipes` and pass `recipe` plus its column flags; for full control
+use `get_schema` → `validate_spec` → `render_spec`.
+
+The nine tools are `describe_data`, `list_recipes`, `list_marks`,
+`list_transforms`, `list_themes`, `get_schema`, `validate_spec`, `render_chart`
+and `render_spec`.
+
+See [Agents (MCP)](https://github.com/wangjiawen2013/charton/blob/main/docs/src/getting_started/mcp.md)
+for the full details: paths, limits, annotations, `outputSchema`, error layers,
+schema tiers, protocol and CLI `--json` parity.
 
 ## Exit codes
 

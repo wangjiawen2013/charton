@@ -47,7 +47,7 @@ Two invariants hold at all times, and both are tested:
 | Spec | Core | State |
 |---|---|---|
 | `values` | `spec::inline_dataset` | Lossless, with limits: 10 000 rows, 200 000 cells. Column types are inferred per column: all numbers → continuous, all booleans → categorical, anything else → text. A single text cell makes the whole column text — the only choice that never drops a value. **Date strings are not sniffed**; they stay categorical. |
-| `url` | resolved by the entry point | Lossless. The core never reads a file: the CLI and the MCP server apply their own sandbox. A `.geojson` path (or a `.json` FeatureCollection) is loaded into `_lon`, `_lat`, `_path_id` and `_ring_id` for a `polygon` mark under `charton.coord: geo`. |
+| `url` | resolved by the entry point | Lossless. The core never reads a file: each entry point resolves the path and loads the rows (the CLI against the spec file's directory, the MCP server against `--cwd` or the spec file's directory). A `.geojson` path (or a `.json` FeatureCollection) is loaded into `_lon`, `_lat`, `_path_id` and `_ring_id` for a `polygon` mark under `charton.coord: geo`. |
 | a URL with a scheme (`https://…`) | — | **Error** (`E_DATA_SOURCE`). |
 | both `url` and `values`, or neither | — | **Error** (`E_DATA_SOURCE`). |
 

@@ -45,6 +45,7 @@ mod data;
 mod error;
 mod lower;
 mod schema;
+mod schema_core;
 mod transforms;
 mod types;
 mod validate;
@@ -53,7 +54,7 @@ pub use color::CssColor;
 pub use data::{InlineTable, inline_dataset, inline_dataset_of};
 pub use error::{ErrorReport, SpecError, codes};
 pub use lower::{SUPPORTED_EXTENSION_MARKS, lower};
-pub use schema::{schema, schema_json};
+pub use schema::{schema, schema_core, schema_json};
 pub use types::{
     AggregateEntry, AggregateFieldSpec, AggregateSpec, AxisDef, BandEntry, BandScaleSpec,
     BandSideSpec, BinEntry, BinParams, BinSpec, ChannelExt, ChartonExt, ChartonOp, ColorMapSpec,
@@ -67,6 +68,6 @@ pub use types::{
     Transform, TransformInfo, WindowEntry, WindowFieldSpec, WindowOpSpec,
 };
 pub use validate::{
-    MAX_INLINE_CELLS, MAX_INLINE_ROWS, MarkRequirements, check, from_json, from_value,
+    MAX_INLINE_CELLS, MAX_INLINE_ROWS, MarkRequirements, check, from_json, from_value, mark_note,
     mark_requirements, validate, validate_with_data,
 };

@@ -37,6 +37,13 @@ pub fn schema() -> Value {
     value
 }
 
+/// The compact view of the schema: the top-level spine, trimmed objects open,
+/// references inlined, no prose below the top level. Derived from [`schema`].
+#[must_use]
+pub fn schema_core() -> Value {
+    super::schema_core::build()
+}
+
 /// The schema as pretty JSON with a trailing newline — the exact bytes of the
 /// file in `schema/`.
 #[must_use]
