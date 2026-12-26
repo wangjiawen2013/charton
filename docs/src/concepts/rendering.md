@@ -77,7 +77,7 @@ Each primitive has its own pipeline:
   with inverted coverage, then one cover quad for the ordinary even-odd fill.
 
 Text is deferred. `LayeredChart::render_gpu_frame` collects `TextConfig` entries
-while drawing geometry. `save_wgpu_png` composites them with tiny-skia after the
+while drawing geometry. `WgpuRenderer` composites them with tiny-skia after the
 readback, `render_to_canvas` draws them with Canvas 2D, and an embedding host
 receives the same ledger from `render_to_surface`. Font handling is described in
 [Fonts & Text Rendering](fonts.md).

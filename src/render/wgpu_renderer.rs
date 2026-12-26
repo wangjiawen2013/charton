@@ -6,11 +6,9 @@ use crate::core::layer::{RenderBackend, TextConfig};
 use crate::error::ChartonError;
 use crate::render::backend::raster::{RasterBackend, RasterPlan};
 use crate::render::backend::wgpu::{GpuShared, WgpuBackend};
-use std::cell::RefCell;
 use std::sync::{Arc, OnceLock, mpsc};
 
-/// The process-wide GPU device and shared pipeline set used by the paths where
-/// Charton owns the device (`WgpuRenderer` and `Chart::save`).
+/// The process-wide GPU device and shared pipeline set kept by [`WgpuRenderer`].
 ///
 /// Creating a wgpu device is far more expensive than drawing a frame, and
 /// pipelines are immutable once built, so both are created once and reused.
@@ -206,8 +204,8 @@ struct Target {
 /// One long-lived GPU drawing context: shared device/pipelines plus the frame
 /// recorder, target texture and readback buffer for one viewport.
 ///
-/// Both the standalone renderer and the PNG export path use this, so they
-/// share the same caching and text-compositing behaviour.
+/// The renderer keeps one across calls, so repeated frames reuse its buffers,
+/// target and readback staging memory.
 pub(crate) struct GpuFrame {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -315,25 +313,6 @@ impl GpuFrame {
     }
 }
 
-thread_local! {
-    /// Per-thread export frame, so repeated `save` calls reuse their GPU
-    /// resources without contending with other threads.
-    static SAVE_FRAME: RefCell<Option<GpuFrame>> = const { RefCell::new(None) };
-}
-
-/// Runs `f` with this thread's reusable PNG-export frame.
-pub(crate) fn with_save_frame<R>(
-    f: impl FnOnce(&mut GpuFrame) -> Result<R, ChartonError>,
-) -> Result<R, ChartonError> {
-    SAVE_FRAME.with(|cell| {
-        let mut slot = cell.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(GpuFrame::new()?);
-        }
-        f(slot.as_mut().expect("save frame initialised above"))
-    })
-}
-
 /// Draws a chart into pixels with the GPU and returns them as premultiplied
 /// RGBA bytes.
 ///
@@ -367,7 +346,7 @@ impl WgpuRenderer {
     ///
     /// `scale_factor` is used for DPI scaling; the returned image is
     /// `round(width * scale_factor) × round(height * scale_factor)` pixels,
-    /// the same dimensions `to_png` and `save` produce for the same chart.
+    /// the same dimensions `to_png` produces for the same chart.
     pub fn render<C>(
         &mut self,
         chart: &C,

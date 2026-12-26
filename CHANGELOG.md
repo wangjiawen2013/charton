@@ -200,11 +200,11 @@ half.
 - **`charton::wgpu`, and one example that walks every GPU path.**
   `render_to_surface` takes a `wgpu::TextureView`, so a host application has to
   name the same `wgpu` version; it is re-exported, and `examples/gpu_paths.rs`
-  uses it to run all three ways pixels come out (`WgpuRenderer::render`,
-  `.save("*.png")`, and the zero-copy `render_to_surface`) into files you can
-  look at. The `wgpu` backend had not compiled since the colour rewrite — three
-  `SingleColor::literal` calls sat where a `String` was wanted — and nothing
-  noticed, which is what CI's new compile step is for.
+  uses it to run the two ways pixels come out (`WgpuRenderer::render` and the
+  zero-copy `render_to_surface`) into files you can look at. The `wgpu` backend
+  had not compiled since the colour rewrite — three `SingleColor::literal` calls
+  sat where a `String` was wanted — and nothing noticed, which is what CI's new
+  compile step is for.
 
 - **`Chart::with_threads(n)` is the runtime threading control.** `0` uses every
   available core, `n` uses at most `n`, and an unset chart stays on one worker.
@@ -1136,9 +1136,9 @@ Apple Silicon, next to the library on crates.io.
 - **Raster output is now WYSIWYG: `with_size(w, h)` produces a `w × h`
   image.** `scale_factor` now defaults to `1.0` instead of `2.0`, so the size
   you configure is the size you get. Sharpness is no longer the caller's
-  problem: `to_png()` and the wgpu PNG export render internally at 2x and
-  box-downsample, skipping the extra pass for very large images or when the
-  requested density is already >= 2x.
+  problem: `to_png()` renders internally at 2x and box-downsamples, skipping
+  the extra pass for very large images or when the requested density is already
+  >= 2x.
 - **`with_scale_factor` is now purely a pixel-density knob** for explicitly
   requesting a higher-density asset (Retina, print, terminal image fitting). It
   no longer affects the default output size or anti-aliasing. Its purpose and

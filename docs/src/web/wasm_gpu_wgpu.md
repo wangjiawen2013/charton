@@ -69,7 +69,7 @@ panic = "abort"
 In this module, we expose an asynchronous `render_chart_gpu` function.
 
 The Rust module gets the canvas from the DOM, renders geometry with WGPU and
-returns the text ledger to JavaScript for Canvas 2D compositing.
+composites the deferred text ledger through the browser's Canvas 2D renderer.
 
 Replace the contents of `src/lib.rs` with the following implementation:
 

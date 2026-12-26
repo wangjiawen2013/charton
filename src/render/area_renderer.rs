@@ -205,8 +205,9 @@ impl MarkRenderer for Chart<MarkArea> {
             for (fill_pts, stroke_pts) in segments {
                 // Fill the area below the line.
                 // One closed path. `draw_path` with `PathTopology::Complex`
-                // routes to the WGPU stencil-then-cover pipeline; SVG/PNG render
-                // it as a standard closed vector path with anti-aliasing.
+                // reaches the shared fill-geometry stage: a monotone ring is
+                // triangulated without overlap (the GPU's preferred path), while
+                // SVG/PNG fill the same closed outline directly.
                 backend.draw_path(PathConfig {
                     fill: group_color,
                     stroke: SingleColor::none(),

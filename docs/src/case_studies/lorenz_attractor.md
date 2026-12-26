@@ -98,7 +98,7 @@ impl LiveChartApp {
             .map_err(|e| e.to_string())?
             .configure_point(|p| p.with_size(1.0).with_opacity(0.4))
             .encode((
-                // Lock domain to avoid full scan, adaptively fit based on standard Lorenz range
+                // Let the scales fit the standard Lorenz range with the configured theme
                 alt::x("x"),
                 alt::y("y"),
                 alt::color("intensity"),
@@ -122,6 +122,12 @@ impl LiveChartApp {
         Ok(())
     }
 }
+```
+
+Build the package with the same module name as the crate:
+
+```bash
+wasm-pack build --release --target web --out-dir pkg
 ```
 
 ## JavaScript: Chaos Math & 3D Projection
@@ -353,7 +359,7 @@ Replace `index.html` with this:
     </div>
 
     <script type="module">
-        import init, { LiveChartApp } from './pkg/wave.js';
+        import init, { LiveChartApp } from './pkg/lorenz.js';
 
         async function run() {
             await init();

@@ -21,6 +21,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// an existing [LayeredChart]).
     fn and<L: Into<LayeredChart>>(self, other: L) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         let mut other_lc: LayeredChart = other.into();
 
         // 1. Merge layers
@@ -53,6 +54,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         F: Into<crate::facets::FacetSpec>,
     {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.facet = Some(spec.into());
         lc
     }
@@ -67,6 +69,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         F: FnOnce(crate::facets::FacetSpec) -> crate::facets::FacetSpec,
     {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         if let Some(spec) = lc.facet.take() {
             lc.facet = Some(f(spec));
         }
@@ -86,6 +89,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// which deliberately multiplies the output pixel density.
     fn with_size(self, width: u32, height: u32) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.width = width;
         lc.height = height;
         lc
@@ -104,6 +108,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// ```
     fn with_width(self, size: impl Into<crate::composition::TrackSize>) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.width_spec = Some(size.into());
         lc
     }
@@ -113,6 +118,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// See [`with_width`](Self::with_width); a standalone chart is unaffected.
     fn with_height(self, size: impl Into<crate::composition::TrackSize>) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.height_spec = Some(size.into());
         lc
     }
@@ -140,6 +146,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// ```
     fn with_show_x_axis(self, show: bool) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.show_x_axis = Some(show);
         lc
     }
@@ -148,6 +155,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// [`with_show_x_axis`](Self::with_show_x_axis) for the flip caveat.
     fn with_show_y_axis(self, show: bool) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.show_y_axis = Some(show);
         lc
     }
@@ -172,6 +180,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// ```
     fn with_show_legend(self, show: bool) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.theme = lc.theme.with_show_legend(show);
         lc
     }
@@ -180,24 +189,28 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
 
     fn with_top_margin(self, margin: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.top_margin = Some(margin);
         lc
     }
 
     fn with_right_margin(self, margin: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.right_margin = Some(margin);
         lc
     }
 
     fn with_bottom_margin(self, margin: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.bottom_margin = Some(margin);
         lc
     }
 
     fn with_left_margin(self, margin: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.left_margin = Some(margin);
         lc
     }
@@ -205,6 +218,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Configures the chart margins [top, right, bottom, left].
     fn with_margins(self, top: f64, right: f64, bottom: f64, left: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.top_margin = Some(top);
         lc.right_margin = Some(right);
         lc.bottom_margin = Some(bottom);
@@ -214,6 +228,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
 
     fn with_grid(self, show: bool) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.show_grid = Some(show);
         lc
     }
@@ -222,6 +237,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
 
     fn with_theme(self, theme: Theme) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.theme = theme;
         lc
     }
@@ -232,6 +248,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
         F: FnOnce(Theme) -> Theme,
     {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.theme = f(lc.theme);
         lc
     }
@@ -242,6 +259,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// on, becomes the document's accessible name (`<title>`).
     fn with_title<S: Into<String>>(self, title: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.title = Some(title.into());
         lc
     }
@@ -255,6 +273,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// 2023, then drops in 2024".
     fn with_description<S: Into<String>>(self, description: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.description = Some(description.into());
         lc
     }
@@ -264,6 +283,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Set the global X-axis domain, overriding automatic data range calculation.
     fn with_x_domain(self, min: f64, max: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.x_domain = Some(ScaleDomain::Continuous(min, max));
         lc
     }
@@ -271,18 +291,21 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Set the X-axis expansion (padding).
     fn with_x_expand(self, expand: Expansion) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.x_expand = Some(expand);
         lc
     }
 
     fn with_x_label<S: Into<String>>(self, label: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.x_label = Some(label.into());
         lc
     }
 
     fn with_x_ticks<T: IntoExplicitTicks>(self, ticks: T) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.x_ticks = Some(ticks.into_explicit_ticks());
         lc
     }
@@ -290,6 +313,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Set the global Y-axis domain.
     fn with_y_domain(self, min: f64, max: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.y_domain = Some(ScaleDomain::Continuous(min, max));
         lc
     }
@@ -297,18 +321,21 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Set the Y-axis expansion (padding).
     fn with_y_expand(self, expand: Expansion) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.y_expand = Some(expand);
         lc
     }
 
     fn with_y_label<S: Into<String>>(self, label: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.y_label = Some(label.into());
         lc
     }
 
     fn with_y_ticks<T: IntoExplicitTicks>(self, ticks: T) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.y_ticks = Some(ticks.into_explicit_ticks());
         lc
     }
@@ -316,18 +343,21 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Sets the title of the color legend.
     fn with_color_label<S: Into<String>>(self, label: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.color_label = Some(label.into());
         lc
     }
 
     fn with_shape_label<S: Into<String>>(self, label: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.shape_label = Some(label.into());
         lc
     }
 
     fn with_size_label<S: Into<String>>(self, label: S) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.size_label = Some(label.into());
         lc
     }
@@ -337,6 +367,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Formats the X-axis tick labels (e.g. currency, compact notation, precision).
     fn with_x_label_format(self, format: LabelFormat) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.x_format = Some(format);
         lc
     }
@@ -344,6 +375,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Formats the Y-axis tick labels (e.g. currency, compact notation, precision).
     fn with_y_label_format(self, format: LabelFormat) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.y_format = Some(format);
         lc
     }
@@ -351,6 +383,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Formats every legend entry and colour-bar label.
     fn with_legend_label_format(self, format: LabelFormat) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.legend_format = Some(format);
         lc
     }
@@ -360,6 +393,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Swaps the X and Y axes (common for horizontal charts).
     fn coord_flip(self) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.flipped = true;
         lc
     }
@@ -367,6 +401,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Sets the coordinate system for the chart (e.g., Cartesian, Polar).
     fn with_coord(self, coord: CoordSystem) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.coord_system = coord;
         lc
     }
@@ -376,6 +411,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Sets the starting angle for polar coordinates (in radians).
     fn with_start_angle(self, angle: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.polar_start_angle = Some(angle);
         lc
     }
@@ -383,6 +419,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Sets the total angular span for polar coordinates (in radians).
     fn with_end_angle(self, angle: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.polar_end_angle = Some(angle);
         lc
     }
@@ -390,6 +427,7 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// Sets the inner radius ratio (0.0 to 1.0) for donut charts.
     fn with_inner_radius(self, radius: f64) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.polar_inner_radius = Some(radius);
         lc
     }
@@ -410,12 +448,13 @@ pub trait IntoLayered: Into<LayeredChart> + Clone {
     /// higher-density *asset*.
     ///
     /// # Scope
-    /// - Affects raster outputs (PNG via CPU or GPU).
+    /// - Affects raster outputs (PNG).
     /// - Has **no effect on vector outputs** (SVG, PDF), which are
     ///   resolution-independent.
     /// - Every raster buffer is rendered at exactly this density.
     fn with_scale_factor(self, factor: f32) -> LayeredChart {
         let mut lc: LayeredChart = self.into();
+        lc.invalidate_frame_cache();
         lc.scale_factor = factor;
         lc
     }

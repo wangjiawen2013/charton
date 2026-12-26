@@ -150,6 +150,7 @@ pub struct CircleConfig {
     pub opacity: Precision,
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct RectConfig {
     pub x: Precision,
     pub y: Precision,
@@ -189,6 +190,7 @@ pub struct RectRun<'a> {
     pub elements: Option<&'a [Option<Element<'a>>]>,
 }
 
+#[derive(Clone, Debug)]
 pub struct LineConfig {
     pub x1: Precision,
     pub y1: Precision,
@@ -288,6 +290,7 @@ impl PathConfig {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct TextConfig {
     pub x: Precision,
     pub y: Precision,
@@ -309,6 +312,7 @@ pub struct TextConfig {
 /// becomes a gradient *definition* in formats that have one (SVG `<linearGradient>`,
 /// PDF shading); the rectangle merely references it. `field` names the data
 /// field the ramp stands for, so the definition can be told apart in the output.
+#[derive(Clone, Debug)]
 pub struct GradientRectConfig {
     pub x: Precision,
     pub y: Precision,
