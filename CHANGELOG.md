@@ -4,7 +4,7 @@ All notable changes to the `charton` library are documented here. The project
 follows [Semantic Versioning](https://semver.org/). Releases before 0.7.0
 predate this file.
 
-## [Unreleased]
+## [0.10.1] - 2026-12-26
 
 ### Added
 
@@ -1518,6 +1518,7 @@ No API changes. This release bumps the version to stay in lockstep with
   legend ink instead of a hard-coded `#333333`, which was nearly invisible on
   dark backgrounds.
 
+[0.10.1]: https://github.com/wangjiawen2013/charton/releases/tag/v0.10.1
 [0.10.0]: https://github.com/wangjiawen2013/charton/releases/tag/v0.10.0
 [0.9.3]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.3
 [0.9.2]: https://github.com/wangjiawen2013/charton/releases/tag/v0.9.2
