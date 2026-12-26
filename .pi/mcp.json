@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "charton": {
+      "args": [
+        "mcp",
+        "--cwd",
+        "D:\\charton"
+      ],
+      "command": "C:\\Users\\wangj\\.cargo\\bin\\charton.exe"
+    }
+  }
+}
