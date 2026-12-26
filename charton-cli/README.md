@@ -171,13 +171,27 @@ charton line assets/data.csv -x score -y ecdf -c group --interpolation step --tr
 charton point assets/dumbbell.csv -x country -y value -c year --transform '{"fold":["y2011","y2021"],"as":["year","value"]}'
 ```
 
+## Describe a table
+
+`charton describe` profiles a table before you chart it: row count, every
+column's type, missing count, distinct count, range or sample values, the first
+rows and recommended columns for x / y / color / facet. `--json` prints the same
+object the MCP `describe_data` tool returns.
+
+```sh
+charton describe assets/sales.csv
+charton describe assets/sales.csv --json
+```
+
 ## Recipes
 
 Recipes are named chart templates. `charton recipe list` prints all recipes and
-the columns each one needs.
+the columns each one needs; `--json` includes a complete renderable example for
+each recipe.
 
 ```sh
 charton recipe list
+charton recipe list --json
 charton recipe candlestick assets/ohlc.csv --date date --low low --high high --open open --close close --color direction
 charton recipe ridgeline assets/data.csv --value score --category category
 charton recipe violin-box assets/data.csv --value score --category category
@@ -197,15 +211,23 @@ charton render chart.json -o chart.svg
 ```
 
 `render` reads a document and draws it. `validate` checks a document, optionally
-against a data file. `schema` prints the JSON Schema.
+against a data file. `schema` prints the JSON Schema envelope
+`{ "tier", "schema", "mark"?, "examples" }`:
 
 ```sh
 charton render chart.json -o report.pdf
 charton render chart.json                     # inline in a terminal
 charton validate chart.json --data assets/sales.csv
 charton validate chart.json --json
-charton schema > charton.schema.json
+charton schema > charton.schema.json          # full, every field
+charton schema --tier core --mark line        # compact view focused on one mark
+charton schema --tier core --mark line -o line.schema.json
 ```
+
+`--tier core` is a trimmed view of the same schema: the spine a chart needs
+(`data`, `mark`, `encoding`, `transform`, `charton`, `theme`, `title`) without
+prose below the top level, sized for an agent's context (under 20 KiB compact).
+`--tier full` carries every field and description.
 
 A document emitted from stdin records `"url": "-"` so it can be replayed through
 a pipe:
@@ -257,36 +279,30 @@ stdout. Inline renderers:
 sets the colour theme; `auto` follows the destination and `COLORFGBG`. The
 command-line theme wins over a document's `theme`.
 
-## The MCP server
+## MCP server
 
-`charton mcp` runs a stdio MCP server. `--root DIR` limits file access to that
-directory; `--allow-write` enables `export_spec`.
+`charton mcp` is a stdio MCP server for AI agents. Add it in your MCP client as
+a stdio server with command `charton` and arguments `mcp`, or let charton write
+the entry for you:
+
+- `charton mcp init` (default `--client pi`): writes the entry into Pi's`.pi/mcp.json`.
+- `charton mcp init --client claude`: writes Claude Code's `.mcp.json`.
+
+Other clients may have their own config format; an entry such as the one below
+can be adapted to what that client expects:
 
 ```json
-{
-  "mcpServers": {
-    "charton": {
-      "command": "charton",
-      "args": ["mcp", "--root", "/path/to/data"]
-    }
-  }
-}
+{ "mcpServers": { "charton": { "command": "charton", "args": ["mcp"] } } }
 ```
 
-The server exposes eight tools: `get_schema`, `profile_data`, `list_marks`,
-`list_transforms`, `list_themes`, `validate_spec`, `render_spec`,
-`export_spec`.
+Then just ask in plain language, for example:
 
-## Exit codes
+> Draw a line chart of monthly revenue from `D:/data/sales.csv`, colour by region, and save it to `D:/reports/revenue.png`.
 
-| Code | Meaning |
-|---|---|
-| 0 | Success |
-| 1 | Internal error |
-| 2 | Command-line error |
-| 3 | Data read or parse error |
-| 4 | Invalid chart document |
-| 5 | Render or write error |
+The agent describes the table, picks the columns, renders the chart and saves
+the file — no code written.
+
+Full reference: [Agents (MCP)](https://github.com/wangjiawen2013/charton/blob/main/docs/src/getting_started/mcp.md).
 
 ## License
 

@@ -127,16 +127,16 @@ open points.csv | to json | charton point - -x x -y y                 # 在终�
 
 ### MCP 服务
 
-同一个二进制兼作 MCP 服务：把客户端指向一个目录，Agent 就得到八个工具来剖析数据、
-撰写文档、校验并渲染——工具与协议细节见
-[CLI README](charton-cli/README.md#the-mcp-server)。
+同一个二进制也可作为 MCP 服务：把客户端指向 charton，Agent 就得到九个工具来查看数据、
+发现能力、校验和出图——工具与协议说明见
+[CLI README](charton-cli/README.md#mcp-server)。
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--root", "/home/you/data"]
+      "args": ["mcp"]
     }
   }
 }

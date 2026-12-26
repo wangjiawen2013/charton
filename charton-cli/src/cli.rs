@@ -1,8 +1,8 @@
 //! Command-line definition and argument parsing.
 //!
 //! Mark subcommands are generated from [`charton_cli::vocabulary`], so each
-//! command lists only the flags its mark supports. `recipe`, `render`,
-//! `validate`, `schema` and `mcp` are declared explicitly.
+//! command lists only the flags its mark supports. `describe`, `recipe`,
+//! `render`, `validate`, `schema` and `mcp` are declared explicitly.
 //!
 //! `--inline` takes an optional renderer name. Only a known renderer name is
 //! consumed as its value; any other next argument stays a positional input.
@@ -10,10 +10,11 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use charton::spec::{ExpandSpec, ExtensionMark, FormatSpec, MarkType, Transform};
+use charton::spec::{ExpandSpec, FormatSpec, Transform};
 use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
+use charton_cli::compile::{FlagValue as Value, Flags};
 use charton_cli::vocabulary::{self, Flag, Kind};
 
 /// The mark names, in the order help lists them: Vega-Lite's, then Charton's.
@@ -22,11 +23,7 @@ use charton_cli::vocabulary::{self, Flag, Kind};
 /// `MarkType` or `ExtensionMark` has it.
 #[must_use]
 pub fn mark_names() -> Vec<&'static str> {
-    MarkType::ALL
-        .iter()
-        .map(|mark| mark.as_str())
-        .chain(ExtensionMark::ALL.iter().map(|mark| mark.as_str()))
-        .collect()
+    charton_cli::catalog::mark_names()
 }
 
 /// What the command line asked for.
@@ -36,7 +33,9 @@ pub enum Invocation {
     /// Draw a named chart from a table.
     Recipe(Box<RecipeArgs>),
     /// Print the recipe catalogue.
-    RecipeList,
+    RecipeList { json: bool },
+    /// Describe a table: columns, types, sample and recommendations.
+    Describe(DescribeArgs),
     /// Draw a chart from a JSON document.
     Render(RenderArgs),
     /// Check a document, and optionally its data.
@@ -45,6 +44,8 @@ pub enum Invocation {
     Schema(SchemaArgs),
     /// Serve the Model Context Protocol tools over stdio.
     Mcp(McpArgs),
+    /// Write or print an MCP server configuration entry.
+    McpInit(McpInitArgs),
 }
 
 // The command tree
@@ -57,11 +58,12 @@ pub fn root_command() -> Command {
         .about("Render charts from CSV, TSV, JSON or stdin — no Rust toolchain needed")
         .long_about(
             "Charton speaks a subset of Vega-Lite v5. `charton <mark>` is the short \
-             path from a table to a chart; `charton recipe <name>` draws a named \
-             chart from the columns it needs; `render` takes a chart document; \
-             `validate` checks a document and explains what is wrong; `schema` \
-             prints the JSON Schema for editors and agents; `mcp` serves the same \
-             operations to an agent over stdio.\n\n\
+             path from a table to a chart; `charton describe <table>` profiles the \
+             columns first; `charton recipe <name>` draws a named chart from the \
+             columns it needs; `render` takes a chart document; `validate` checks a \
+             document and explains what is wrong; `schema` prints the JSON Schema for \
+             editors and agents; `mcp` serves the same operations to an agent over \
+             stdio.\n\n\
              The mark is the subcommand, and every flag either names a document \
              field or describes where the image goes. A chart nobody named is a \
              composition: `--layer` stacks a mark, `--transform` rewrites the \
@@ -90,6 +92,29 @@ pub fn root_command() -> Command {
                 .args(delivery_args()),
         )
         .subcommand(
+            Command::new("describe")
+                .about("Describe a table: columns, types, sample and recommendations")
+                .arg(
+                    Arg::new("data")
+                        .value_name("DATA")
+                        .required(true)
+                        .help("CSV, TSV, JSON or GeoJSON file ('-' reads stdin)"),
+                )
+                .arg(
+                    Arg::new("sample-rows")
+                        .long("sample-rows")
+                        .value_name("N")
+                        .value_parser(clap::value_parser!(usize))
+                        .help("How many sample rows to include (default 5, max 50)"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the profile as JSON on stdout"),
+                ),
+        )
+        .subcommand(
             Command::new("validate")
                 .about("Check a spec, and optionally its data")
                 .arg(
@@ -115,6 +140,19 @@ pub fn root_command() -> Command {
             Command::new("schema")
                 .about("Print the JSON Schema for this build")
                 .arg(
+                    Arg::new("tier")
+                        .long("tier")
+                        .value_name("TIER")
+                        .value_parser(PossibleValuesParser::new(["core", "full"]))
+                        .help("Which view to print: `full` (default) or `core`"),
+                )
+                .arg(
+                    Arg::new("mark")
+                        .long("mark")
+                        .value_name("MARK")
+                        .help("Focus the output on one mark: its rules, parameters and example"),
+                )
+                .arg(
                     Arg::new("output")
                         .short('o')
                         .long("output")
@@ -126,23 +164,79 @@ pub fn root_command() -> Command {
                         .long("force")
                         .action(ArgAction::SetTrue)
                         .help("Overwrite the output file if it exists"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print failures as JSON on stdout"),
                 ),
         )
         .subcommand(
             Command::new("mcp")
                 .about("Serve the Model Context Protocol tools over stdio")
                 .arg(
-                    Arg::new("root")
-                        .long("root")
+                    Arg::new("cwd")
+                        .long("cwd")
                         .value_name("DIR")
                         .default_value(".")
-                        .help("Root the tools are confined to"),
+                        .help("Base directory relative paths resolve against"),
                 )
                 .arg(
-                    Arg::new("allow-write")
-                        .long("allow-write")
+                    Arg::new("print-config")
+                        .long("print-config")
                         .action(ArgAction::SetTrue)
-                        .help("Allow `export_spec` to write files inside the root"),
+                        .help("Print the mcpServers entry instead of serving"),
+                )
+                .arg(
+                    Arg::new("client")
+                        .long("client")
+                        .value_name("CLIENT")
+                        .value_parser(PossibleValuesParser::new(["pi", "claude", "generic"]))
+                        .default_value("pi")
+                        .help("Which client's config format to print or write"),
+                )
+                .arg(
+                    Arg::new("scope")
+                        .long("scope")
+                        .value_name("SCOPE")
+                        .value_parser(PossibleValuesParser::new(["project", "user"]))
+                        .default_value("project")
+                        .help("Project or user level configuration"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the result as JSON on stdout"),
+                )
+                .subcommand(
+                    Command::new("init")
+                        .about("Write the mcpServers entry into the client's config file")
+                        .arg(
+                            Arg::new("client")
+                                .long("client")
+                                .value_name("CLIENT")
+                                .value_parser(PossibleValuesParser::new([
+                                    "pi", "claude", "generic",
+                                ]))
+                                .default_value("pi")
+                                .help("Which client's config format to write"),
+                        )
+                        .arg(
+                            Arg::new("scope")
+                                .long("scope")
+                                .value_name("SCOPE")
+                                .value_parser(PossibleValuesParser::new(["project", "user"]))
+                                .default_value("project")
+                                .help("Project or user level configuration"),
+                        )
+                        .arg(
+                            Arg::new("json")
+                                .long("json")
+                                .action(ArgAction::SetTrue)
+                                .help("Print the result as JSON on stdout"),
+                        ),
                 ),
         )
 }
@@ -186,7 +280,16 @@ fn recipe_command() -> Command {
         .about("Draw a named chart: a document template with the columns it needs")
         .subcommand_required(true)
         .arg_required_else_help(true)
-        .subcommand(Command::new("list").about("List the recipes, and the columns each one takes"));
+        .subcommand(
+            Command::new("list")
+                .about("List the recipes, and the columns each one takes")
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the catalogue as JSON on stdout"),
+                ),
+        );
 
     for recipe in charton_cli::recipes::RECIPES {
         let mut sub = Command::new(recipe.name)
@@ -224,6 +327,12 @@ fn delivery_args() -> Vec<Arg> {
         .filter(|flag| flag.document.is_empty() && flag.name != "emit-spec")
         .map(flag_arg)
         .collect();
+    args.push(
+        Arg::new("json")
+            .long("json")
+            .action(ArgAction::SetTrue)
+            .help("Report failures as JSON on stdout"),
+    );
     args.shrink_to_fit();
     args
 }
@@ -307,31 +416,31 @@ fn flag_arg(flag: &'static Flag) -> Arg {
             .value_name("FRACTION|LOW,HIGH")
             .allow_hyphen_values(true)
             .value_parser(clap::builder::ValueParser::new(|value: &str| {
-                parse_expand(value)
+                charton_cli::compile::parse_expand(value)
             })),
         Kind::Json => match flag.name {
             "transform" => arg
                 .value_name("JSON|@FILE")
                 .action(ArgAction::Append)
                 .value_parser(clap::builder::ValueParser::new(|value: &str| {
-                    parse_transform(value)
+                    charton_cli::compile::parse_transform(value)
                 })),
             _ => arg
                 .value_name("JSON|@FILE")
                 .action(ArgAction::Append)
                 .value_parser(clap::builder::ValueParser::new(|value: &str| {
-                    parse_layer(value)
+                    charton_cli::compile::parse_layer(value)
                 })),
         },
         Kind::Numbers => arg
             .value_name("N,N,..")
             .value_parser(clap::builder::ValueParser::new(|value: &str| {
-                parse_numbers(value)
+                charton_cli::compile::parse_numbers(value)
             })),
         Kind::Format => arg
             .value_name("FORMAT")
             .value_parser(clap::builder::ValueParser::new(|value: &str| {
-                parse_format(value)
+                charton_cli::compile::parse_format(value)
             })),
     }
 }
@@ -378,7 +487,9 @@ where
             ));
         };
         if recipe == "list" {
-            return Ok(Invocation::RecipeList);
+            return Ok(Invocation::RecipeList {
+                json: sub.get_flag("json"),
+            });
         }
         return Ok(Invocation::Recipe(Box::new(RecipeArgs::from_matches(
             recipe, sub,
@@ -396,6 +507,11 @@ where
             spec: PathBuf::from(string(sub, "spec")),
             delivery: DeliveryArgs::from_matches(sub),
         })),
+        "describe" => Ok(Invocation::Describe(DescribeArgs {
+            data: PathBuf::from(string(sub, "data")),
+            sample_rows: sub.get_one::<usize>("sample-rows").copied(),
+            json: sub.get_flag("json"),
+        })),
         "validate" => Ok(Invocation::Validate(ValidateArgs {
             spec: PathBuf::from(string(sub, "spec")),
             data: sub.get_one::<String>("data").map(PathBuf::from),
@@ -404,11 +520,35 @@ where
         "schema" => Ok(Invocation::Schema(SchemaArgs {
             output: sub.get_one::<String>("output").map(PathBuf::from),
             force: sub.get_flag("force"),
+            tier: sub.get_one::<String>("tier").cloned(),
+            mark: sub.get_one::<String>("mark").cloned(),
+            json: sub.get_flag("json"),
         })),
-        "mcp" => Ok(Invocation::Mcp(McpArgs {
-            root: PathBuf::from(string(sub, "root")),
-            allow_write: sub.get_flag("allow-write"),
-        })),
+        "mcp" => {
+            if let Some(("init", init)) = sub.subcommand() {
+                return Ok(Invocation::McpInit(McpInitArgs {
+                    client: string(init, "client"),
+                    scope: string(init, "scope"),
+                    cwd: PathBuf::from("."),
+                    print_only: false,
+                    json: init.get_flag("json"),
+                }));
+            }
+            let cwd = PathBuf::from(string(sub, "cwd"));
+            let client = string(sub, "client");
+            let scope = string(sub, "scope");
+            let json = sub.get_flag("json");
+            if sub.get_flag("print-config") {
+                return Ok(Invocation::McpInit(McpInitArgs {
+                    client,
+                    scope,
+                    cwd,
+                    print_only: true,
+                    json,
+                }));
+            }
+            Ok(Invocation::Mcp(McpArgs { cwd }))
+        }
         other => Err(clap::Error::raw(
             clap::error::ErrorKind::InvalidSubcommand,
             format!("unknown command `{other}`"),
@@ -480,32 +620,18 @@ fn string(matches: &ArgMatches, name: &str) -> String {
 
 // Values
 
-/// One parsed flag value.
-#[derive(Debug, Clone)]
-pub enum Value {
-    Text(String),
-    Number(f64),
-    Int(u64),
-    Expand(ExpandSpec),
-    Switch(bool),
-    Transforms(Vec<Transform>),
-    Layers(Vec<serde_json::Value>),
-    Numbers(Vec<f64>),
-    Format(FormatSpec),
-}
-
 /// A mark invocation: the mark, its rows, its flags, and where the image goes.
 pub struct MarkArgs {
     mark: &'static str,
     input: Option<PathBuf>,
     emit_spec: Option<PathBuf>,
     delivery: DeliveryArgs,
-    values: BTreeMap<&'static str, Value>,
+    flags: Flags,
 }
 
 impl MarkArgs {
     fn from_matches(mark: &'static str, matches: &ArgMatches) -> Result<Self, clap::Error> {
-        let mut values: BTreeMap<&'static str, Value> = BTreeMap::new();
+        let mut flags = Flags::new();
 
         for flag in vocabulary::flags_for(mark) {
             if flag.document.is_empty() {
@@ -549,7 +675,7 @@ impl MarkArgs {
                     None => continue,
                 },
             };
-            values.insert(flag.name, stored);
+            flags.insert(flag.name, stored);
         }
 
         Ok(Self {
@@ -557,7 +683,7 @@ impl MarkArgs {
             input: matches.get_one::<String>("input").map(PathBuf::from),
             emit_spec: matches.get_one::<String>("emit-spec").map(PathBuf::from),
             delivery: DeliveryArgs::from_matches(matches),
-            values,
+            flags,
         })
     }
 
@@ -585,94 +711,10 @@ impl MarkArgs {
         &self.delivery
     }
 
-    /// A column or text flag.
+    /// The flag table this invocation compiled to.
     #[must_use]
-    pub fn text(&self, name: &str) -> Option<&str> {
-        match self.values.get(name) {
-            Some(Value::Text(text)) => Some(text),
-            _ => None,
-        }
-    }
-
-    /// A number flag.
-    #[must_use]
-    pub fn number(&self, name: &str) -> Option<f64> {
-        match self.values.get(name) {
-            Some(Value::Number(number)) => Some(*number),
-            _ => None,
-        }
-    }
-
-    /// A whole-number flag.
-    #[must_use]
-    pub fn int(&self, name: &str) -> Option<u64> {
-        match self.values.get(name) {
-            Some(Value::Int(number)) => Some(*number),
-            _ => None,
-        }
-    }
-
-    /// A boolean the flag writes, or `None` when the flag was not given.
-    ///
-    /// A `--no-…` row writes `false` when it is present; the table says which,
-    /// so the name never has to be interpreted.
-    #[must_use]
-    pub fn switch(&self, name: &str) -> Option<bool> {
-        let present = matches!(self.values.get(name), Some(Value::Switch(true)));
-        if !present {
-            return None;
-        }
-        Some(vocabulary::find(name).is_none_or(|flag| flag.writes))
-    }
-
-    /// The transform chain, in the order the flags were given.
-    #[must_use]
-    pub fn transforms(&self) -> &[Transform] {
-        match self.values.get("transform") {
-            Some(Value::Transforms(items)) => items,
-            _ => &[],
-        }
-    }
-
-    /// The extra layers, in the order the flags were given.
-    #[must_use]
-    pub fn layers(&self) -> &[serde_json::Value] {
-        match self.values.get("layer") {
-            Some(Value::Layers(items)) => items,
-            _ => &[],
-        }
-    }
-
-    /// An axis padding flag: a fraction, or a low/high pair in data units.
-    #[must_use]
-    pub fn expand(&self, name: &str) -> Option<ExpandSpec> {
-        match self.values.get(name) {
-            Some(Value::Expand(expand)) => Some(*expand),
-            _ => None,
-        }
-    }
-
-    /// A numeric list flag, like `--x-ticks 0,2,4`.
-    #[must_use]
-    pub fn numbers(&self, name: &str) -> Option<&[f64]> {
-        match self.values.get(name) {
-            Some(Value::Numbers(numbers)) => Some(numbers),
-            _ => None,
-        }
-    }
-
-    /// A tick label format.
-    #[must_use]
-    pub fn format(&self, name: &str) -> Option<&FormatSpec> {
-        match self.values.get(name) {
-            Some(Value::Format(format)) => Some(format),
-            _ => None,
-        }
-    }
-
-    /// Every flag that was given, for the generic document writer.
-    pub fn present(&self) -> impl Iterator<Item = (&'static str, &Value)> {
-        self.values.iter().map(|(name, value)| (*name, value))
+    pub fn flags(&self) -> &Flags {
+        &self.flags
     }
 }
 
@@ -814,143 +856,42 @@ pub struct SchemaArgs {
     pub output: Option<PathBuf>,
     /// Overwrite the output file.
     pub force: bool,
+    /// `core` or `full`.
+    pub tier: Option<String>,
+    /// Focus the output on one mark.
+    pub mark: Option<String>,
+    /// Report failures as JSON.
+    pub json: bool,
+}
+
+/// `charton describe`
+pub struct DescribeArgs {
+    /// The table to describe.
+    pub data: PathBuf,
+    /// How many sample rows to include.
+    pub sample_rows: Option<usize>,
+    /// Print the profile as JSON.
+    pub json: bool,
 }
 
 /// `charton mcp`
 pub struct McpArgs {
-    /// The root the tools are confined to.
-    pub root: PathBuf,
-    /// Whether `export_spec` may write.
-    pub allow_write: bool,
+    /// Base directory relative paths resolve against.
+    pub cwd: PathBuf,
 }
 
-// Value parsers
-
-/// Read `@file` or return the text itself.
-fn whole_text(value: &str) -> Result<String, String> {
-    match value.strip_prefix('@') {
-        Some(path) => {
-            let text = std::fs::read_to_string(path)
-                .map_err(|error| format!("cannot read `{path}`: {error}"))?;
-            Ok(crate::input::strip_bom(text))
-        }
-        None => Ok(crate::input::strip_bom(value.to_owned())),
-    }
-}
-
-/// Parse a record: strict JSON first, then the same record with bare keys and
-/// values.
-fn parse_record(text: &str) -> Result<serde_json::Value, String> {
-    match serde_json::from_str(text) {
-        Ok(value) => Ok(value),
-        Err(strict) => crate::relaxed_json::parse(text).map_err(|_| strict.to_string()),
-    }
-}
-
-/// A transform flag: one record, or an array of them.
-///
-/// The array spelling is what a document holds, so a pipeline copied out of a
-/// document replays without being split by hand.
-fn parse_transform(value: &str) -> Result<Vec<Transform>, String> {
-    let text = whole_text(value)?;
-    let parsed = parse_record(&text).map_err(|error| {
-        format!(
-            "{error}\nA transform is a record with an `op` ({}) or a Vega-Lite key (window).",
-            "density, density-2d, contour, band, quantile-box"
-        )
-    })?;
-    let entries = match parsed {
-        serde_json::Value::Array(entries) => entries,
-        other => vec![other],
-    };
-    entries
-        .into_iter()
-        .map(|entry| {
-            serde_json::from_value(entry).map_err(|error| {
-                format!(
-                    "{error}\nA transform is a record with an `op` ({}) or a Vega-Lite key (window).",
-                    "density, density-2d, contour, band, quantile-box"
-                )
-            })
-        })
-        .collect()
-}
-
-/// A layer flag: a mark name, or a record inline or from `@file`.
-fn parse_layer(value: &str) -> Result<serde_json::Value, String> {
-    let from_file = value.starts_with('@');
-    let text = whole_text(value)?;
-    let parsed = match parse_record(&text) {
-        Ok(parsed) => parsed,
-        Err(error) => {
-            // A bare word is a mark name. A record — inline or from a file —
-            // must parse as a record.
-            let trimmed = text.trim_start();
-            if from_file || trimmed.starts_with('{') || trimmed.starts_with('[') {
-                return Err(format!(
-                    "{error}\nA layer is a mark name or a JSON record. \
-                     For a record with punctuation, write it to a UTF-8 file \
-                     and use `--layer \"@layer.json\"`."
-                ));
-            }
-            return Ok(serde_json::json!({ "mark": value }));
-        }
-    };
-    match parsed {
-        serde_json::Value::String(mark) => Ok(serde_json::json!({ "mark": mark })),
-        value @ serde_json::Value::Object(_) => Ok(value),
-        _ => Err("a layer is a mark name or a record".to_owned()),
-    }
-}
-
-fn parse_numbers(value: &str) -> Result<Vec<f64>, String> {
-    if let Ok(list) = serde_json::from_str::<Vec<f64>>(value) {
-        return Ok(list);
-    }
-    value
-        .split(',')
-        .map(|part| {
-            part.trim()
-                .parse::<f64>()
-                .map_err(|_| format!("`{}` is not a number", part.trim()))
-        })
-        .collect()
-}
-
-/// Axis padding: one number is a fraction of the range; two are data units.
-fn parse_expand(value: &str) -> Result<ExpandSpec, String> {
-    let numbers = parse_numbers(value)?;
-    match numbers.as_slice() {
-        [fraction] => Ok(ExpandSpec::Fraction(*fraction)),
-        [low, high] => Ok(ExpandSpec::Span([*low, *high])),
-        _ => Err(format!("`{value}` is not a fraction or a LOW,HIGH pair")),
-    }
-}
-
-/// A tick label format: a preset name, or a record of the fields.
-fn parse_format(value: &str) -> Result<FormatSpec, String> {
-    let text = value.trim();
-    if let Ok(format) = serde_json::from_str::<FormatSpec>(text) {
-        return Ok(format);
-    }
-    match text.to_ascii_lowercase().as_str() {
-        "compact" => Ok(FormatSpec {
-            compact: Some(true),
-            ..FormatSpec::default()
-        }),
-        "percent" => Ok(FormatSpec {
-            suffix: Some("%".to_owned()),
-            ..FormatSpec::default()
-        }),
-        "thousands" => Ok(FormatSpec {
-            thousands: Some(",".to_owned()),
-            ..FormatSpec::default()
-        }),
-        _ => Err(format!(
-            "`{text}` is not a format; write `compact`, `percent`, `thousands`, or a \
-             record like {{\"prefix\":\"$\",\"precision\":2}}"
-        )),
-    }
+/// `charton mcp init` and `charton mcp --print-config`
+pub struct McpInitArgs {
+    /// `pi`, `claude` or `generic`.
+    pub client: String,
+    /// `project` or `user`.
+    pub scope: String,
+    /// Base directory recorded in `--cwd`.
+    pub cwd: PathBuf,
+    /// Print only; do not write a file.
+    pub print_only: bool,
+    /// Print the result as JSON.
+    pub json: bool,
 }
 
 #[cfg(test)]
@@ -959,6 +900,8 @@ mod tests {
 
     #[test]
     fn the_mark_list_is_the_dialects() {
+        use charton::spec::{ExtensionMark, MarkType};
+
         let names = mark_names();
         assert_eq!(names.len(), MarkType::ALL.len() + ExtensionMark::ALL.len());
         assert!(names.contains(&"density_2d"));
@@ -1002,6 +945,7 @@ mod tests {
             let mut expected: Vec<String> = vocabulary::flags_for(&name)
                 .map(|flag| flag.name.to_owned())
                 .collect();
+            expected.push("json".to_owned());
             expected.push("help".to_owned());
             declared.sort_unstable();
             expected.sort_unstable();

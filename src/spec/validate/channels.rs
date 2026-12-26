@@ -402,6 +402,27 @@ pub fn mark_requirements(mark: SpecMark) -> MarkRequirements {
     }
 }
 
+/// A note for the channel relaxation a coordinate system or extension mark
+/// permits, or an empty string when the mark needs none.
+#[must_use]
+pub const fn mark_note(mark: SpecMark) -> &'static str {
+    use ExtensionMark as E;
+    use MarkType as V;
+
+    match mark {
+        SpecMark::Vega(V::Bar) => {
+            "With `charton.coord: polar` and no `x`, this is a pie/donut: `y` is the slice size and `color` names the slices."
+        }
+        SpecMark::Extension(E::Polygon) => {
+            "Under `charton.coord: geo`, `x`, `y` and `pathGroup` come from the GeoJSON loader; only `color` is chosen by the document."
+        }
+        SpecMark::Extension(E::Contour) => {
+            "Also needs `charton.z`: the scalar field whose iso-lines are drawn, which is not an encoding channel."
+        }
+        _ => "",
+    }
+}
+
 /// Required channels, and channels that must not be present.
 ///
 /// Derived from what the core transforms actually require, not from theory: a

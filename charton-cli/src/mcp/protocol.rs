@@ -2,8 +2,7 @@
 
 use serde_json::{Value, json};
 
-/// Our preferred revision. Newer clients may ask for another one they support;
-/// only `tools/*` is used here, which has not changed across these revisions.
+/// Our preferred revision.
 pub const PREFERRED_VERSION: &str = "2025-06-18";
 
 /// Revisions this server can serve.

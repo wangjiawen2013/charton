@@ -1,12 +1,10 @@
 //! `charton validate`: check a chart document, optionally against a data file.
-//!
-//! Human-readable output goes to stderr. `--json` prints the report to stdout.
 
 use charton::spec::{ErrorReport, from_json, validate, validate_with_data};
+use charton_cli::diag::Failure;
+use charton_cli::load;
 
 use crate::cli::ValidateArgs;
-use crate::errors::CliError;
-use crate::input;
 
 /// Run `charton validate`.
 ///
@@ -17,20 +15,20 @@ use crate::input;
 /// # Errors
 ///
 /// Fails on unreadable input (exit 3) or an invalid spec (exit 4).
-pub fn run(args: ValidateArgs) -> Result<(), CliError> {
-    let text = input::read_document(&args.spec)?;
-    let spec = from_json(&text).map_err(|errors| CliError::spec(errors, args.json))?;
+pub fn run(args: ValidateArgs) -> Result<(), Failure> {
+    let text = load::read_document(&args.spec)?;
+    let spec = from_json(&text).map_err(Failure::spec)?;
 
     let errors = match args.data.as_deref() {
         Some(path) => {
-            let loaded = input::load(Some(path))?;
+            let loaded = load::load(Some(path))?;
             validate_with_data(&spec, &loaded.dataset)
         }
         None => validate(&spec),
     };
 
     if !errors.is_empty() {
-        return Err(CliError::spec(errors, args.json));
+        return Err(Failure::spec(errors));
     }
 
     if args.json {
@@ -38,7 +36,7 @@ pub fn run(args: ValidateArgs) -> Result<(), CliError> {
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(error) => {
-                return Err(CliError::render(format!(
+                return Err(Failure::render(format!(
                     "cannot serialise the report: {error}"
                 )));
             }

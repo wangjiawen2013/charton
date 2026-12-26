@@ -11,8 +11,11 @@ charton <mark> [INPUT] ...      draw a mark from a table
 charton recipe <name> ...       draw a named chart recipe
 charton render <SPEC> ...       draw a chart document
 charton validate <SPEC> ...     validate a chart document
-charton schema                  print the JSON Schema
-charton mcp                     run the MCP stdio server
+charton describe DATA           profile a table: columns, types, sample, recommendations
+charton schema                  print the JSON Schema envelope (--tier core|full, --mark NAME)
+charton mcp                     run the MCP stdio server (--cwd DIR)
+charton mcp init                write/merge the client's mcpServers entry
+charton mcp --print-config      print the mcpServers entry without writing
 ```
 
 Mark subcommands (`point`, `line`, `bar`, `hist`, `violin`, ...) are generated

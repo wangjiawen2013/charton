@@ -1,11 +1,6 @@
-//! Read tables and chart documents from files or stdin.
-//!
-//! Supports CSV, TSV, JSON arrays, NDJSON and GeoJSON. Every tabular format is
-//! converted to `charton::spec::InlineTable` and then to a `Dataset`, using the
-//! same column typing rule.
-//!
-//! A chart document resolves `data.url` relative to the document file. `-`
-//! means stdin. Readers strip a leading UTF-8 BOM.
+//! Load tables and chart documents from files, stdin or inline JSON: CSV, TSV,
+//! JSON arrays, NDJSON and GeoJSON, converted to a `Dataset` through
+//! `charton::spec::InlineTable`.
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
@@ -14,7 +9,9 @@ use charton::prelude::geojson_to_dataset;
 use charton::spec::{Data, InlineTable, InlineValue};
 use serde::de::DeserializeSeed;
 
-use crate::errors::CliError;
+use crate::diag::{Diagnostic, Failure};
+use crate::limits;
+use crate::paths;
 
 /// The rows a command loaded, and where they came from.
 pub struct Loaded {
@@ -34,41 +31,71 @@ pub struct Loaded {
 ///
 /// Fails when there is no input (stdin is a terminal), when the file cannot be
 /// read, or when its contents are not tabular.
-pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
+pub fn load(source: Option<&Path>) -> Result<Loaded, Failure> {
+    load_with_audit(source, None)
+}
+
+/// Read a table and, when `audit` names an MCP tool, log the read on stderr.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_with_audit(source: Option<&Path>, audit: Option<&str>) -> Result<Loaded, Failure> {
     let from_stdin = source.is_none() || source.is_some_and(|path| path == Path::new("-"));
 
     let (text, label, format) = if from_stdin {
         if std::io::stdin().is_terminal() {
-            return Err(CliError::usage(
+            return Err(Failure::usage(
                 "no input: pass a CSV, JSON or GeoJSON file, or pipe data on stdin",
             ));
         }
         let mut text = String::new();
         std::io::stdin()
+            .take(limits::MAX_DATA_FILE_BYTES + 1)
             .read_to_string(&mut text)
-            .map_err(|error| CliError::data(format!("cannot read stdin: {error}")))?;
-        let text = strip_bom(text);
+            .map_err(|error| Failure::data(format!("cannot read stdin: {error}")))?;
+        if text.len() as u64 > limits::MAX_DATA_FILE_BYTES {
+            return Err(Diagnostic::limit(format!(
+                "stdin is larger than the data file limit of {} bytes",
+                limits::MAX_DATA_FILE_BYTES
+            ))
+            .into());
+        }
+        let text = paths::strip_bom(text);
         let format = sniff(&text);
         (text, "stdin".to_owned(), format)
     } else {
         let path = source.expect("checked above");
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
-        let text = strip_bom(text);
+        let size = std::fs::metadata(path).map_or(0, |metadata| metadata.len());
+        let text = match read_table_file(path) {
+            Ok(text) => text,
+            Err(failure) => {
+                if let Some(tool) = audit {
+                    paths::audit(tool, "read", path, size, false);
+                }
+                return Err(failure);
+            }
+        };
+        if let Some(tool) = audit {
+            paths::audit(tool, "read", path, text.len() as u64, true);
+        }
         let format = format_for(path, &text);
         (text, path.display().to_string(), format)
     };
 
     if text.trim().is_empty() {
-        return Err(CliError::data(format!("{label} contains no rows")));
+        return Err(Failure::data(format!("{label} contains no rows")));
     }
 
     let dataset = match format {
-        Format::GeoJson => geojson_to_dataset(&text)
-            .map_err(|error| CliError::data(format!("{label}: {error}")))?,
+        Format::GeoJson => {
+            geojson_to_dataset(&text).map_err(|error| Failure::data(format!("{label}: {error}")))?
+        }
         Format::Csv { delimiter } => dataset_of(table_from_csv(&text, &label, delimiter)?, &label)?,
         Format::Json => dataset_of(table_from_json(&text, &label)?, &label)?,
     };
+
+    limits::check_data_points(dataset.height())?;
 
     // A file records its own path; stdin records `-`, which both this loader and
     // `render` treat as stdin. An emitted spec therefore replays through a pipe.
@@ -90,107 +117,190 @@ pub fn load(source: Option<&Path>) -> Result<Loaded, CliError> {
     })
 }
 
-/// A UTF-8 BOM is an encoding marker, not content. Strip it once at the input
-/// boundary so a document, a CSV header and a GeoJSON collection all begin at
-/// their first real character.
-pub(crate) fn strip_bom(text: String) -> String {
-    match text.strip_prefix('\u{feff}') {
-        Some(rest) => rest.to_owned(),
-        None => text,
-    }
+/// Read a data file, checking its size limit first.
+fn read_table_file(path: &Path) -> Result<String, Failure> {
+    limits::check_data_file(path)?;
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        let candidates = paths::suggestions(path);
+        let hint = if candidates.is_empty() {
+            String::new()
+        } else {
+            format!("closest files: {}", candidates.join(", "))
+        };
+        Diagnostic::io(format!("cannot read {}: {error}", path.display())).hint(hint)
+    })?;
+    Ok(paths::strip_bom(text))
 }
 
-/// Read a file as UTF-8 text, for specs and for `--data`.
+/// Read a UTF-8 text file within the document limit; `audit` logs the read on
+/// stderr.
 ///
 /// # Errors
 ///
-/// Fails when the file cannot be read.
-pub fn read_text(path: &Path) -> Result<String, CliError> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| CliError::data(format!("cannot read {}: {error}", path.display())))?;
-    Ok(strip_bom(text))
+/// Fails when the file cannot be read or exceeds the document limit.
+pub fn read_text(path: &Path, audit: Option<&str>) -> Result<String, Failure> {
+    let text = match limits::read_text(path, limits::MAX_DOCUMENT_BYTES, "document") {
+        Ok(text) => {
+            if let Some(tool) = audit {
+                paths::audit(tool, "read", path, text.len() as u64, true);
+            }
+            text
+        }
+        Err(diagnostic) => {
+            if let Some(tool) = audit {
+                paths::audit(tool, "read", path, 0, false);
+            }
+            return Err(Failure::from(diagnostic));
+        }
+    };
+    Ok(text)
 }
 
 /// Read a chart document from a path, or from stdin when the path is `-`.
 ///
-/// `-` means stdin everywhere in this command line, so `render` and `validate`
-/// take a document the same way a mark command takes a table. A document read from a
-/// pipe carries its own data or names it relative to the working directory.
-///
 /// # Errors
 ///
 /// Fails when the document cannot be read, or when stdin is empty.
-pub fn read_document(path: &Path) -> Result<String, CliError> {
+pub fn read_document(path: &Path) -> Result<String, Failure> {
     if path != Path::new("-") {
-        return read_text(path);
+        return read_text(path, None);
     }
 
     let mut text = String::new();
     std::io::stdin()
+        .take(limits::MAX_DOCUMENT_BYTES as u64 + 1)
         .read_to_string(&mut text)
-        .map_err(|error| CliError::data(format!("cannot read stdin: {error}")))?;
-    if text.trim().is_empty() {
-        return Err(CliError::data("stdin contains no document"));
+        .map_err(|error| Failure::data(format!("cannot read stdin: {error}")))?;
+    if text.len() > limits::MAX_DOCUMENT_BYTES {
+        return Err(Diagnostic::limit(format!(
+            "stdin is larger than the document limit of {} bytes",
+            limits::MAX_DOCUMENT_BYTES
+        ))
+        .into());
     }
-    Ok(strip_bom(text))
+    if text.trim().is_empty() {
+        return Err(Failure::data("stdin contains no document"));
+    }
+    Ok(paths::strip_bom(text))
 }
 
-/// Resolve a document's `data.url` through one caller-supplied resolver.
-///
-/// Inline rows need no resolver. A `url` is handed to `resolve`, which returns
-/// `Some(path)` for a readable file or `None` to read stdin (`-`). The CLI
-/// resolves a path relative to the document; the MCP server resolves it inside
-/// its sandbox. Both share this function and therefore the same error for a
-/// document that names no data and the same inline-data path.
+/// Resolve a document's data: inline rows directly, `data.url` through
+/// `resolve` (`Some(path)` for a file, `None` for stdin).
 ///
 /// # Errors
 ///
 /// Fails when the spec has neither inline rows nor a path, when the resolver
 /// refuses the path, or when the file cannot be read.
-pub fn dataset_for_with<F>(spec: &charton::spec::Spec, resolve: F) -> Result<Dataset, CliError>
+pub fn dataset_for_with<F>(
+    spec: &charton::spec::Spec,
+    audit: Option<&str>,
+    resolve: F,
+) -> Result<Dataset, Failure>
 where
-    F: FnOnce(&str) -> Result<Option<PathBuf>, CliError>,
+    F: FnOnce(&str) -> Result<Option<PathBuf>, Failure>,
 {
     if let Some(data) =
-        charton::spec::inline_dataset_of(spec).map_err(|error| CliError::data(error.to_string()))?
+        charton::spec::inline_dataset_of(spec).map_err(|error| Failure::data(error.to_string()))?
     {
         return Ok(data);
     }
 
     let Some(url) = spec.data.as_ref().and_then(|data| data.url.as_deref()) else {
-        return Err(CliError::data(
+        return Err(Failure::data(
             "the spec names no data: add `url` or `values`",
         ));
     };
 
     let path = resolve(url)?;
-    load(path.as_deref()).map(|loaded| loaded.dataset)
+    load_with_audit(path.as_deref(), audit).map(|loaded| loaded.dataset)
 }
 
-/// Resolve a document's `data.url` against the document file's directory.
-///
-/// Relative paths are always resolved from the document, never from the
-/// process working directory. A spec read from stdin uses the current directory
-/// as its base. `-` means stdin.
+/// Resolve a document's `data.url` against the document's directory; a spec
+/// path of `-` uses the current directory. `-` means stdin.
 ///
 /// # Errors
 ///
 /// Fails when the spec has neither inline rows nor a path, or when the path
 /// cannot be read.
-pub fn dataset_for(spec: &charton::spec::Spec, spec_path: &Path) -> Result<Dataset, CliError> {
-    dataset_for_with(spec, |url| {
+pub fn dataset_for(spec: &charton::spec::Spec, spec_path: &Path) -> Result<Dataset, Failure> {
+    dataset_for_with(spec, None, |url| {
         if url == "-" {
             return Ok(None);
         }
+        if paths::is_remote(url) {
+            return Err(Failure::data(format!(
+                "`{url}` is a remote address; charton reads local files only"
+            )));
+        }
         let base = spec_path.parent().unwrap_or_else(|| Path::new("."));
-        let resolved = base.join(url);
+        let resolved = paths::resolve(base, url);
         if !resolved.exists() {
-            return Err(CliError::data(format!(
-                "cannot find the data named by the spec: {}",
+            let candidates = paths::suggestions(&resolved);
+            let hint = if candidates.is_empty() {
+                String::new()
+            } else {
+                format!("; closest files: {}", candidates.join(", "))
+            };
+            return Err(Failure::data(format!(
+                "cannot find the data named by the spec: {}{hint}",
                 resolved.display()
             )));
         }
         Ok(Some(resolved))
+    })
+}
+
+/// Build a table from inline JSON: an array of row objects, or
+/// `{"values": [...]}`.
+///
+/// # Errors
+///
+/// Fails when the value is not a row array, has too many rows, or cannot be
+/// typed into columns.
+pub fn dataset_from_values(value: &serde_json::Value) -> Result<Loaded, Failure> {
+    let rows = match value {
+        serde_json::Value::Array(rows) => rows.clone(),
+        serde_json::Value::Object(object) => match object.get("values") {
+            Some(serde_json::Value::Array(rows)) => rows.clone(),
+            Some(_) => return Err(Failure::data("`values` must be an array of row objects")),
+            None => {
+                return Err(Failure::data(
+                    "inline data must be an array of rows or {\"values\": [...]}",
+                ));
+            }
+        },
+        _ => {
+            return Err(Failure::data(
+                "inline data must be an array of rows or {\"values\": [...]}",
+            ));
+        }
+    };
+    limits::check_inline_rows(rows.len())?;
+    let cells: usize = rows
+        .iter()
+        .map(|row| row.as_object().map_or(0, serde_json::Map::len))
+        .sum();
+    if cells > charton::spec::MAX_INLINE_CELLS {
+        return Err(Diagnostic::limit(format!(
+            "inline data has {cells} cells; the limit is {}",
+            charton::spec::MAX_INLINE_CELLS
+        ))
+        .into());
+    }
+    let array = serde_json::Value::Array(rows.clone());
+    let table: InlineTable = serde_json::from_value(array)
+        .map_err(|error| Failure::data(format!("inline data: {error}")))?;
+    let dataset = dataset_of(table, "inline data")?;
+    let values: Vec<charton::spec::InlineRow> =
+        serde_json::from_value(serde_json::Value::Array(rows))
+            .map_err(|error| Failure::data(format!("inline data: {error}")))?;
+    Ok(Loaded {
+        dataset,
+        data: Data {
+            url: None,
+            values: Some(values),
+        },
+        geojson: false,
     })
 }
 
@@ -247,13 +357,13 @@ fn sniff(text: &str) -> Format {
 }
 
 /// A table and its dataset, refusing a table with no rows.
-fn dataset_of(table: InlineTable, label: &str) -> Result<Dataset, CliError> {
+fn dataset_of(table: InlineTable, label: &str) -> Result<Dataset, Failure> {
     if table.is_empty() {
-        return Err(CliError::data(format!("{label} contains no rows")));
+        return Err(Failure::data(format!("{label} contains no rows")));
     }
     table
         .into_dataset()
-        .map_err(|error| CliError::data(format!("{label}: {error}")))
+        .map_err(|error| Failure::data(format!("{label}: {error}")))
 }
 
 /// Read a JSON table: an array of row objects, or one object per line.
@@ -261,10 +371,10 @@ fn dataset_of(table: InlineTable, label: &str) -> Result<Dataset, CliError> {
 /// Both shapes are the same table, so the first non-space character picks the
 /// reader: `[` is an array, anything else is one object per line. A real file of
 /// one object per line is NDJSON whatever it is called.
-fn table_from_json(text: &str, label: &str) -> Result<InlineTable, CliError> {
+fn table_from_json(text: &str, label: &str) -> Result<InlineTable, Failure> {
     if text.trim_start().starts_with('[') {
         return serde_json::from_str(text)
-            .map_err(|error| CliError::data(format!("{label}: {}", at_line(&error, None))));
+            .map_err(|error| Failure::data(format!("{label}: {}", at_line(&error, None))));
     }
 
     let mut table = InlineTable::new();
@@ -278,15 +388,15 @@ fn table_from_json(text: &str, label: &str) -> Result<InlineTable, CliError> {
             // One object that spans several lines is a document, not a table:
             // say so, instead of reporting a syntax error on line 2.
             if index == 0 && is_document(text) {
-                return CliError::data(format!(
+                return Failure::data(format!(
                     "{label} is one JSON object, not a table: pass an array of rows, or \
                      render a chart document with `charton render`"
                 ));
             }
-            CliError::data(format!("{label}: {}", at_line(&error, Some(index + 1))))
+            Failure::data(format!("{label}: {}", at_line(&error, Some(index + 1))))
         })?;
         json.end().map_err(|error| {
-            CliError::data(format!("{label}: {}", at_line(&error, Some(index + 1))))
+            Failure::data(format!("{label}: {}", at_line(&error, Some(index + 1))))
         })?;
     }
     Ok(table)
@@ -318,21 +428,21 @@ fn at_line(error: &serde_json::Error, line: Option<usize>) -> String {
 /// A column is numeric only when every cell in it parses as a number; one word
 /// makes it text. Deciding per column rather than per cell is what keeps an id
 /// column of "1", "2", "n/a" readable instead of half-numeric.
-fn table_from_csv(text: &str, label: &str, delimiter: u8) -> Result<InlineTable, CliError> {
+fn table_from_csv(text: &str, label: &str, delimiter: u8) -> Result<InlineTable, Failure> {
     let mut records = records(text, delimiter)
-        .map_err(|error| CliError::data(format!("{label}: {error}")))?
+        .map_err(|error| Failure::data(format!("{label}: {error}")))?
         .into_iter();
 
     let headers = records
         .next()
-        .ok_or_else(|| CliError::data(format!("{label}: the header row is empty")))?;
+        .ok_or_else(|| Failure::data(format!("{label}: the header row is empty")))?;
 
     // One column at a time, so a column's type is decided from all its cells
     // rather than from the first one.
     let mut columns: Vec<Vec<Option<String>>> = vec![Vec::new(); headers.len()];
     for (index, record) in records.enumerate() {
         if record.len() != headers.len() {
-            return Err(CliError::data(format!(
+            return Err(Failure::data(format!(
                 "{label}: row {}: the header names {} columns, this row has {}",
                 index + 2,
                 headers.len(),

@@ -5,22 +5,17 @@
 
 mod cli;
 mod commands;
-mod errors;
-mod exit;
 mod inline;
-mod input;
 mod mcp;
 mod output;
-mod relaxed_json;
-mod sandbox;
 mod tty;
 
 use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 
+use charton_cli::diag::{Failure, FailureKind};
+
 use crate::cli::Invocation;
-use crate::errors::CliError;
-use crate::exit::Exit;
 
 fn main() -> ExitCode {
     // A panic is a bug, but it is still our bug: say so, point at the tracker,
@@ -41,39 +36,54 @@ fn main() -> ExitCode {
             "charton: write `--inline STYLE` with a space, not `{}`",
             arg.to_string_lossy()
         );
-        return Exit::Usage.code();
+        return ExitCode::from(FailureKind::Usage.exit_code());
     }
+
+    // `--json` is scanned before clap so a usage error (including clap's own)
+    // still prints the JSON failure envelope instead of prose. A token after
+    // `--` is a positional, never a flag.
+    let wants_json = std::env::args_os()
+        .skip(1)
+        .take_while(|arg| arg != "--")
+        .any(|arg| arg == "--json");
 
     let invocation = match cli::parse() {
         Ok(invocation) => invocation,
-        Err(error) => return usage(error),
+        Err(error) => return usage(error, wants_json),
     };
 
     match std::panic::catch_unwind(AssertUnwindSafe(|| run(invocation))) {
-        Ok(Ok(())) => Exit::Success.code(),
-        Ok(Err(error)) => {
-            error.print();
-            error.exit().code()
+        Ok(Ok(())) => ExitCode::SUCCESS,
+        Ok(Err(failure)) => {
+            failure.print(wants_json);
+            ExitCode::from(failure.kind.exit_code())
         }
-        Err(_) => Exit::Internal.code(),
+        Err(_) => ExitCode::from(1),
     }
 }
 
 /// Print a command-line error and leave with clap's exit code.
-fn usage(error: clap::Error) -> ExitCode {
+fn usage(error: clap::Error, wants_json: bool) -> ExitCode {
     let code = error.exit_code();
-    let _ = error.print();
-    ExitCode::from(u8::try_from(code).unwrap_or(2))
+    if wants_json {
+        let failure = Failure::usage(error.to_string().trim().to_owned());
+        failure.print(true);
+    } else {
+        let _ = error.print();
+    }
+    ExitCode::from(u8::try_from(code).unwrap_or(FailureKind::Usage.exit_code()))
 }
 
-fn run(invocation: Invocation) -> Result<(), CliError> {
+fn run(invocation: Invocation) -> Result<(), Failure> {
     match invocation {
         Invocation::Mark(args) => commands::mark::run(*args),
         Invocation::Recipe(args) => commands::recipe::run(*args),
-        Invocation::RecipeList => commands::recipe::list(),
+        Invocation::RecipeList { json } => commands::recipe::list(json),
+        Invocation::Describe(args) => commands::describe::run(args),
         Invocation::Render(args) => commands::render::run(args),
         Invocation::Validate(args) => commands::validate::run(args),
         Invocation::Schema(args) => commands::schema::run(args),
         Invocation::Mcp(args) => commands::mcp::run(args),
+        Invocation::McpInit(args) => commands::mcp::init(args),
     }
 }

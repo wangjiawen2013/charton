@@ -8,7 +8,7 @@ Charton’s architecture is designed around the principle of Separation of Conce
 |---|---|---|
 | Rust API | `Chart::build` or `chart!` | your `Dataset` |
 | `charton` CLI | flags, or a JSON document | CSV/TSV/JSON (array or NDJSON)/stdin, or the document's `data.url` |
-| `charton mcp` | a JSON document over JSON-RPC | a sandboxed `data.url` |
+| `charton mcp` | flags or a JSON document over JSON-RPC | a file path, inline rows or the document's `data.url` (resolved against `--cwd`, or the spec file's directory) |
 
 The document is a Vega-Lite v5 **subset**. Charton reads it, validates it against
 the rows, and lowers it to the same `LayeredChart` the Rust API builds. It does

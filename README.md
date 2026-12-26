@@ -131,24 +131,24 @@ open points.csv | to json | charton point - -x x -y y                 # draw it 
 
 ### MCP server
 
-The same binary as an MCP server: point your client at a directory and the agent
-gets eight tools to profile, write, validate and render — tool and protocol
-reference in the [CLI README](charton-cli/README.md#the-mcp-server).
+The same binary as an MCP server: point your client at charton and the agent
+gets nine tools to describe, discover, validate and render charts — tool and
+protocol reference in the [CLI README](charton-cli/README.md#mcp-server).
 
 ```json
 {
   "mcpServers": {
     "charton": {
       "command": "charton",
-      "args": ["mcp", "--root", "/home/you/data"]
+      "args": ["mcp"]
     }
   }
 }
 ```
 
 Pi reads this entry from `.pi/mcp.json` in the project (or
-`~/.pi/agent/mcp.json` for every project); Claude Code and other clients use the
-same `mcpServers` shape.
+`~/.pi/agent/mcp.json` for every project); Claude Code and other clients use
+the same `mcpServers` shape.
 
 ## The Rust library
 

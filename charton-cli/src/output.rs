@@ -1,38 +1,16 @@
-//! Render charts to files or stdout.
-//!
-//! `-o` chooses an image format by extension (`.svg`, `.png`, `.pdf`).
-//! `--raw` writes SVG or PNG bytes to stdout. Text outputs use [`write_text`].
+//! Chart and text output for the command line: files by extension, or stdout.
 use std::path::{Path, PathBuf};
 
 use charton::core::composite::LayeredChart;
 use charton::delivery::Format as EmitFormat;
 
-use crate::errors::CliError;
+use charton_cli::diag::Failure;
+use charton_cli::limits;
+use charton_cli::paths::{self, Format};
+use charton_cli::render;
 
 /// Default output when nothing else produces a chart.
 pub const DEFAULT_OUTPUT: &str = "chart.svg";
-
-/// An image format, decided by the extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    /// Vector, always available.
-    Svg,
-    /// Raster.
-    Png,
-    /// Vector, paginated.
-    Pdf,
-}
-
-impl Format {
-    fn from_path(path: &Path) -> Option<Self> {
-        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-            "svg" => Some(Self::Svg),
-            "png" => Some(Self::Png),
-            "pdf" => Some(Self::Pdf),
-            _ => None,
-        }
-    }
-}
 
 /// Check that `-o` names a file this build can write.
 ///
@@ -41,26 +19,21 @@ impl Format {
 /// # Errors
 ///
 /// Fails when the extension is unsupported or the file exists without `--force`.
-pub fn resolve(output: Option<&Path>, force: bool) -> Result<(PathBuf, Format), CliError> {
+pub fn resolve(output: Option<&Path>, force: bool) -> Result<(PathBuf, Format), Failure> {
     let Some(output) = output else {
         return resolve(Some(Path::new(DEFAULT_OUTPUT)), force);
     };
 
     if output == Path::new("-") {
-        return Err(CliError::usage(
+        return Err(Failure::usage(
             "-o - cannot write a chart to stdout; pass --raw (and --png if you want PNG bytes)",
         ));
     }
 
-    let format = Format::from_path(output).ok_or_else(|| {
-        CliError::usage(format!(
-            "cannot tell the format of {}; use .svg, .png or .pdf",
-            output.display()
-        ))
-    })?;
+    let format = paths::format_for(output).map_err(Failure::from)?;
 
     if output.exists() && !force {
-        return Err(CliError::usage(format!(
+        return Err(Failure::usage(format!(
             "{} already exists; pass --force to overwrite it",
             output.display()
         )));
@@ -78,11 +51,11 @@ pub fn write_chart(
     chart: &LayeredChart,
     output: Option<&Path>,
     force: bool,
-) -> Result<PathBuf, CliError> {
+) -> Result<PathBuf, Failure> {
     let (path, format) = resolve(output, force)?;
-    std::fs::write(&path, render(chart, format)?)
-        .map_err(|error| CliError::render(format!("cannot write {}: {error}", path.display())))?;
-    Ok(path)
+    let bytes = render::render_bytes(chart, format)?;
+    let written = paths::write_atomic(&path, &bytes, limits::MAX_OUTPUT_BYTES, None)?;
+    Ok(written.path)
 }
 
 /// Render the chart in `format`, for `--raw`.
@@ -90,8 +63,8 @@ pub fn write_chart(
 /// # Errors
 ///
 /// Fails when rendering fails.
-pub fn render_bytes(chart: &LayeredChart, format: EmitFormat) -> Result<Vec<u8>, CliError> {
-    render(
+pub fn render_bytes(chart: &LayeredChart, format: EmitFormat) -> Result<Vec<u8>, Failure> {
+    render::render_bytes(
         chart,
         match format {
             EmitFormat::Svg => Format::Svg,
@@ -100,28 +73,12 @@ pub fn render_bytes(chart: &LayeredChart, format: EmitFormat) -> Result<Vec<u8>,
     )
 }
 
-/// Render the chart in `format`.
-fn render(chart: &LayeredChart, format: Format) -> Result<Vec<u8>, CliError> {
-    match format {
-        Format::Svg => chart
-            .to_svg()
-            .map(String::into_bytes)
-            .map_err(|error| CliError::render(format!("cannot render the chart: {error}"))),
-        Format::Png => chart
-            .to_png()
-            .map_err(|error| CliError::render(format!("cannot render the chart: {error}"))),
-        Format::Pdf => chart
-            .to_pdf()
-            .map_err(|error| CliError::render(format!("cannot render the chart: {error}"))),
-    }
-}
-
 /// Write bytes to stdout as one buffer.
 ///
 /// # Errors
 ///
 /// Fails when the write fails, e.g. on a closed pipe.
-pub fn write_stdout(bytes: &[u8]) -> Result<(), CliError> {
+pub fn write_stdout(bytes: &[u8]) -> Result<(), Failure> {
     use std::io::Write as _;
     let mut stdout = std::io::stdout().lock();
     match stdout.write_all(bytes).and_then(|()| stdout.flush()) {
@@ -130,30 +87,27 @@ pub fn write_stdout(bytes: &[u8]) -> Result<(), CliError> {
         // produced, and treating a closed pipe as a crash makes every pipeline
         // look broken.
         Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-        Err(error) => Err(CliError::render(format!("cannot write stdout: {error}"))),
+        Err(error) => Err(Failure::render(format!("cannot write stdout: {error}"))),
     }
 }
 
 /// Write a text file, honouring `--force` and `-` for stdout.
 ///
-/// Used by `--emit-spec` and `schema`, which produce documents rather than
-/// images but follow the same overwrite rules.
-///
 /// # Errors
 ///
 /// Fails when the file exists without `--force`, or cannot be written.
-pub fn write_text(text: &str, output: Option<&Path>, force: bool) -> Result<(), CliError> {
+pub fn write_text(text: &str, output: Option<&Path>, force: bool) -> Result<(), Failure> {
     let Some(output) = output.filter(|path| *path != Path::new("-")) else {
         return write_stdout(text.as_bytes());
     };
 
     if output.exists() && !force {
-        return Err(CliError::usage(format!(
+        return Err(Failure::usage(format!(
             "{} already exists; pass --force to overwrite it",
             output.display()
         )));
     }
 
-    std::fs::write(output, text)
-        .map_err(|error| CliError::render(format!("cannot write {}: {error}", output.display())))
+    paths::write_atomic(output, text.as_bytes(), limits::MAX_OUTPUT_BYTES, None)?;
+    Ok(())
 }

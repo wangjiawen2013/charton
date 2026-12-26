@@ -1,10 +1,6 @@
-//! The MCP server, driven the way a client drives it.
-//!
-//! Every test speaks the real protocol over the real binary's stdin/stdout. That
-//! is the only way to be sure of the two things that matter here: that stdout
-//! carries protocol messages and nothing else, and that the sandbox holds.
+//! The MCP server driven over the real binary's stdin/stdout.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
@@ -31,6 +27,9 @@ impl Scratch {
 
     fn write(&self, name: &str, text: &str) -> PathBuf {
         let path = self.path.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create fixture dir");
+        }
         std::fs::write(&path, text).expect("write fixture");
         path
     }
@@ -42,8 +41,7 @@ impl Drop for Scratch {
     }
 }
 
-const SALES: &str = "month,revenue\nJan,12.5\nFeb,15\nMar,9.5\n";
-
+const SALES: &str = "month,revenue,region\nJan,12.5,east\nFeb,15,east\nMar,9.5,west\nApr,11,west\n";
 const GEOJSON: &str = r#"{"type":"FeatureCollection","features":[
  {"type":"Feature","properties":{"name":"A","value":10},
   "geometry":{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[0,0]]]}},
@@ -54,17 +52,16 @@ const GEOJSON: &str = r#"{"type":"FeatureCollection","features":[
 /// A running server, and the pipes to talk to it.
 struct Server {
     child: Child,
-    stdin: ChildStdin,
+    stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
 }
 
 impl Server {
-    fn start(scratch: &Scratch, extra: &[&str]) -> Self {
+    fn start(scratch: &Scratch) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_charton"))
             .arg("mcp")
-            .arg("--root")
+            .arg("--cwd")
             .arg(&scratch.path)
-            .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -75,7 +72,7 @@ impl Server {
         let stdout = BufReader::new(child.stdout.take().expect("stdout piped"));
         Self {
             child,
-            stdin,
+            stdin: Some(stdin),
             stdout,
         }
     }
@@ -87,9 +84,19 @@ impl Server {
     }
 
     fn send(&mut self, message: &Value) {
-        writeln!(self.stdin, "{message}")
-            .and_then(|()| self.stdin.flush())
+        let stdin = self.stdin.as_mut().expect("stdin open");
+        writeln!(stdin, "{message}")
+            .and_then(|()| stdin.flush())
             .expect("write a message");
+    }
+
+    fn send_raw(&mut self, line: &str) {
+        let stdin = self.stdin.as_mut().expect("stdin open");
+        stdin
+            .write_all(line.as_bytes())
+            .and_then(|()| stdin.write_all(b"\n"))
+            .and_then(|()| stdin.flush())
+            .expect("write a raw line");
     }
 
     fn read(&mut self) -> Value {
@@ -101,7 +108,6 @@ impl Server {
             .unwrap_or_else(|error| panic!("stdout is not JSON ({error}): {line}"))
     }
 
-    /// Send a notification, which must produce no response.
     fn notify(&mut self, message: &Value) {
         self.send(message);
     }
@@ -115,8 +121,6 @@ impl Server {
         }))
     }
 
-    /// Ask for a known-good request after `id`, which proves the server survived
-    /// whatever came before it.
     fn still_alive(&mut self, id: i64) -> Value {
         self.exchange(&json!({"jsonrpc": "2.0", "id": id, "method": "ping"}))
     }
@@ -133,6 +137,15 @@ impl Server {
             },
         }))
     }
+
+    fn stderr_text(mut self) -> String {
+        let mut stderr = self.child.stderr.take().expect("stderr piped");
+        drop(self.stdin.take());
+        let _ = self.child.wait();
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    }
 }
 
 impl Drop for Server {
@@ -142,23 +155,31 @@ impl Drop for Server {
     }
 }
 
-/// The first content block of a tool result.
-fn content_0(response: &Value) -> &Value {
-    &response["result"]["content"][0]
-}
-
 fn is_error(response: &Value) -> bool {
     response["result"]["isError"].as_bool().expect("isError")
 }
 
+fn structured(response: &Value) -> &Value {
+    &response["result"]["structuredContent"]
+}
+
+fn content_types(response: &Value) -> Vec<&str> {
+    response["result"]["content"]
+        .as_array()
+        .expect("content array")
+        .iter()
+        .map(|block| block["type"].as_str().expect("content type"))
+        .collect()
+}
+
 // ---------------------------------------------------------------------------
-// Handshake and catalogue
+// Handshake, catalogue and annotations
 // ---------------------------------------------------------------------------
 
 #[test]
-fn the_server_initialises_and_offers_its_tools() {
+fn the_server_initialises_and_offers_nine_tools() {
     let scratch = Scratch::new("init");
-    let mut server = Server::start(&scratch, &[]);
+    let mut server = Server::start(&scratch);
 
     let initialize = server.initialise();
     assert_eq!(initialize["jsonrpc"], "2.0");
@@ -167,6 +188,11 @@ fn the_server_initialises_and_offers_its_tools() {
     assert_eq!(
         initialize["result"]["capabilities"]["tools"]["listChanged"],
         false
+    );
+    assert!(
+        initialize["result"]["instructions"]
+            .as_str()
+            .is_some_and(|text| text.contains("render_chart"))
     );
 
     server.notify(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
@@ -177,121 +203,152 @@ fn the_server_initialises_and_offers_its_tools() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("name"))
         .collect();
+    assert_eq!(names, charton_cli::catalog::TOOL_NAMES);
 
-    assert_eq!(
-        names,
-        [
-            "get_schema",
-            "profile_data",
-            "list_marks",
-            "list_transforms",
-            "list_themes",
-            "validate_spec",
-            "render_spec",
-            "export_spec",
-        ]
-    );
-    // Every tool carries a schema, because a model needs one to call it.
+    let read_only = [
+        "describe_data",
+        "list_recipes",
+        "list_marks",
+        "list_transforms",
+        "list_themes",
+        "get_schema",
+        "validate_spec",
+    ];
     for tool in tools {
-        assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+        let name = tool["name"].as_str().expect("name");
+        assert_eq!(tool["inputSchema"]["type"], "object", "{name}");
+        assert!(
+            tool["title"]
+                .as_str()
+                .is_some_and(|title| !title.is_empty()),
+            "{name} has no title"
+        );
         assert!(
             tool["description"]
                 .as_str()
-                .is_some_and(|text| !text.is_empty())
+                .is_some_and(|text| !text.is_empty()),
+            "{name} has no description"
+        );
+        let annotations = &tool["annotations"];
+        assert!(annotations["openWorldHint"] == false, "{name}");
+        if read_only.contains(&name) {
+            assert_eq!(annotations["readOnlyHint"], true, "{name}");
+            assert_eq!(annotations["destructiveHint"], false, "{name}");
+        } else {
+            assert_eq!(annotations["readOnlyHint"], false, "{name}");
+            assert_eq!(annotations["destructiveHint"], true, "{name}");
+            assert_eq!(annotations["idempotentHint"], true, "{name}");
+        }
+        let output = &tool["outputSchema"];
+        assert_eq!(output["type"], "object", "{name} outputSchema");
+        assert!(
+            output["anyOf"]
+                .as_array()
+                .is_some_and(|branches| branches.len() == 2),
+            "{name} outputSchema must describe success and failure"
         );
     }
 }
 
 #[test]
-fn the_schema_tool_returns_the_dialect() {
-    let scratch = Scratch::new("schema");
-    let mut server = Server::start(&scratch, &[]);
+fn list_tools_return_catalogues_with_examples() {
+    let scratch = Scratch::new("catalogues");
+    let mut server = Server::start(&scratch);
 
-    let response = server.call(1, "get_schema", json!({}));
-    assert!(!is_error(&response));
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let schema: Value = serde_json::from_str(text).expect("the schema is JSON");
-    assert!(
-        schema["$id"]
-            .as_str()
-            .is_some_and(|id| id.contains("charton"))
-    );
-}
-
-#[test]
-fn list_marks_says_what_each_mark_needs() {
-    let scratch = Scratch::new("marks");
-    let mut server = Server::start(&scratch, &[]);
-
-    let response = server.call(1, "list_marks", json!({}));
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let payload: Value = serde_json::from_str(text).expect("JSON");
-
+    let marks = server.call(1, "list_marks", json!({}));
+    assert!(!is_error(&marks));
+    let payload = structured(&marks);
+    assert_eq!(payload["ok"], true);
     let marks = payload["marks"].as_array().expect("marks");
+    assert_eq!(marks.len(), 17);
     let line = marks
         .iter()
         .find(|mark| mark["name"] == "line")
-        .expect("line is listed");
+        .expect("line");
     assert_eq!(line["namespace"], "vega");
     assert_eq!(line["supported"], true);
     assert_eq!(line["required"], json!(["x", "y"]));
+    assert!(line["example"]["encoding"]["x"]["field"].is_string());
+    let params = line["params"].as_array().expect("params");
+    assert!(params.iter().any(|param| {
+        param["flag"] == "interpolation"
+            && param["choices"]
+                .as_array()
+                .is_some_and(|choices| choices.iter().any(|c| c == "step"))
+    }));
 
-    // Every listed mark is a mark this build draws: the catalogue is the
-    // dialect, and the dialect only names what lowering can build.
+    let recipes = server.call(2, "list_recipes", json!({}));
+    let payload = structured(&recipes);
+    let recipes = payload["recipes"].as_array().expect("recipes");
+    assert_eq!(recipes.len(), 10);
+    let candlestick = recipes
+        .iter()
+        .find(|recipe| recipe["name"] == "candlestick")
+        .expect("candlestick");
+    assert_eq!(candlestick["inputs"][0]["flag"], "date");
+    assert!(candlestick["example"]["data"]["values"].is_array());
+
+    let transforms = server.call(3, "list_transforms", json!({}));
+    assert_eq!(structured(&transforms)["field"], "transform");
     assert!(
-        marks.iter().all(|mark| mark["supported"] == true),
-        "a listed mark must be drawable"
-    );
-    assert_eq!(
-        marks.len(),
-        10 + 7,
-        "ten Vega-Lite marks and seven Charton ones"
+        structured(&transforms)["transforms"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
     );
 
-    // A requirement that depends on the coordinate system carries a note, so a
-    // model does not write a channel the validator would refuse.
-    let bar = marks
-        .iter()
-        .find(|mark| mark["name"] == "bar")
-        .expect("bar is listed");
-    assert!(
-        bar["note"]
-            .as_str()
-            .is_some_and(|note| note.contains("pie")),
-        "a polar bar is a pie without x, and the catalogue must say so"
-    );
-    let polygon = marks
-        .iter()
-        .find(|mark| mark["name"] == "polygon")
-        .expect("polygon is listed");
-    assert!(
-        polygon["note"]
-            .as_str()
-            .is_some_and(|note| note.contains("GeoJSON")),
-        "a geo polygon reads its channels from the loader"
-    );
-    let contour = marks
-        .iter()
-        .find(|mark| mark["name"] == "contour")
-        .expect("contour is listed");
-    assert!(
-        contour["note"]
-            .as_str()
-            .is_some_and(|note| note.contains("charton.z")),
-        "contour reads its height from charton.z, not from a channel"
-    );
+    let themes = server.call(4, "list_themes", json!({}));
+    assert_eq!(structured(&themes)["field"], "theme");
+    assert_eq!(structured(&themes)["themes"][0]["name"], "light");
 }
 
 #[test]
-fn list_themes_lists_what_a_spec_may_name() {
-    let scratch = Scratch::new("themes");
-    let mut server = Server::start(&scratch, &[]);
+fn get_schema_defaults_to_core_and_focuses_a_mark() {
+    let scratch = Scratch::new("schema");
+    let mut server = Server::start(&scratch);
 
-    let response = server.call(1, "list_themes", json!({}));
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let payload: Value = serde_json::from_str(text).expect("JSON");
-    assert_eq!(payload["field"], "theme");
-    assert_eq!(payload["themes"][0]["name"], "light");
+    let core = server.call(1, "get_schema", json!({}));
+    assert!(!is_error(&core));
+    let payload = structured(&core);
+    assert_eq!(payload["tier"], "core");
+    assert!(
+        payload["schema"]["$id"]
+            .as_str()
+            .is_some_and(|id| id.contains("charton"))
+    );
+    let core_bytes = serde_json::to_string(&payload["schema"])
+        .expect("json")
+        .len();
+    assert!(core_bytes <= 20 * 1024, "core schema is {core_bytes} bytes");
+    assert_eq!(payload["examples"].as_array().map(Vec::len), Some(1));
+
+    let full = server.call(2, "get_schema", json!({ "tier": "full" }));
+    let full_payload = structured(&full);
+    assert_eq!(full_payload["tier"], "full");
+    assert!(
+        serde_json::to_string(&full_payload["schema"])
+            .expect("json")
+            .len()
+            > core_bytes
+    );
+
+    let focused = server.call(3, "get_schema", json!({ "mark": "line" }));
+    let focused_payload = structured(&focused);
+    assert_eq!(focused_payload["mark"]["name"], "line");
+    assert_eq!(focused_payload["mark"]["required"], json!(["x", "y"]));
+    assert_eq!(
+        focused_payload["examples"].as_array().map(Vec::len),
+        Some(1)
+    );
+
+    let unknown = server.call(4, "get_schema", json!({ "mark": "nope" }));
+    assert!(is_error(&unknown));
+    let errors = structured(&unknown)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_USAGE");
+    assert!(
+        errors[0]["expected"]
+            .as_array()
+            .is_some_and(|list| list.len() == 17)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -299,45 +356,437 @@ fn list_themes_lists_what_a_spec_may_name() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn profile_data_describes_the_columns() {
-    let scratch = Scratch::new("profile");
+fn describe_data_profiles_a_file_and_recommends_columns() {
+    let scratch = Scratch::new("describe");
     scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
+    let mut server = Server::start(&scratch);
 
-    let response = server.call(1, "profile_data", json!({ "path": "sales.csv" }));
+    let response = server.call(1, "describe_data", json!({ "data": "sales.csv" }));
     assert!(!is_error(&response), "{response}");
+    let payload = structured(&response);
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["rows"], 4);
 
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let profile: Value = serde_json::from_str(text).expect("JSON");
-    assert_eq!(profile["rows"], 3);
-
-    let columns = profile["columns"].as_array().expect("columns");
+    let columns = payload["columns"].as_array().expect("columns");
     let revenue = columns
         .iter()
         .find(|column| column["name"] == "revenue")
-        .expect("revenue column");
+        .expect("revenue");
     assert_eq!(revenue["type"], "continuous");
     assert_eq!(revenue["missing"], 0);
     assert_eq!(revenue["min"], 9.5);
+    assert_eq!(revenue["max"], 15.0);
 
     let month = columns
         .iter()
         .find(|column| column["name"] == "month")
-        .expect("month column");
+        .expect("month");
     assert_eq!(month["type"], "categorical");
 
-    assert_eq!(profile["sample"][0]["month"], "Jan");
+    assert_eq!(payload["sample"][0]["month"], "Jan");
+    let recommendations = &payload["recommendations"];
+    assert_eq!(recommendations["x"][0], "month");
+    assert_eq!(recommendations["y"][0], "revenue");
+    assert_eq!(recommendations["color"][0], "region");
+
+    // The document's `data` block spelling (`{"url": ...}`) is accepted too.
+    let as_document = server.call(
+        2,
+        "describe_data",
+        json!({ "data": { "url": "sales.csv" } }),
+    );
+    assert!(!is_error(&as_document), "{as_document}");
+    assert_eq!(structured(&as_document)["rows"], 4);
+
+    // Every recommendation names a real column.
+    let names: Vec<&str> = columns
+        .iter()
+        .filter_map(|column| column["name"].as_str())
+        .collect();
+    for channel in ["x", "y", "color", "facet"] {
+        for name in recommendations[channel].as_array().expect("array") {
+            assert!(
+                names.contains(&name.as_str().expect("name")),
+                "recommended `{name}` is not a column"
+            );
+        }
+    }
+}
+
+#[test]
+fn describe_data_accepts_inline_rows_and_bounds_the_sample() {
+    let scratch = Scratch::new("describe-inline");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch);
+
+    let inline = json!({ "values": [
+        {"a": 1, "b": "x"}, {"a": 2, "b": "y"}, {"a": 3, "b": "x"}
+    ]});
+    let response = server.call(
+        1,
+        "describe_data",
+        json!({ "data": inline, "sample_rows": 99 }),
+    );
+    assert!(!is_error(&response), "{response}");
+    let payload = structured(&response);
+    assert_eq!(payload["rows"], 3);
+    assert!(
+        payload["sample"]
+            .as_array()
+            .is_some_and(|rows| rows.len() == 3),
+        "sample_rows is capped at the table size"
+    );
+
+    let missing = server.call(2, "describe_data", json!({ "data": "no-sales.csv" }));
+    assert!(is_error(&missing));
+    let errors = structured(&missing)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_IO");
+    assert!(
+        errors[0]["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("sales.csv")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn unknown_arguments_and_bad_columns_name_the_candidates() {
+    let scratch = Scratch::new("args");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch);
+
+    let unknown = server.call(
+        1,
+        "render_chart",
+        json!({ "data": "sales.csv", "mark": "line", "x": "month", "y": "revenue", "bogus": 1 }),
+    );
+    assert!(is_error(&unknown));
+    let errors = structured(&unknown)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_USAGE");
+    assert!(
+        errors[0]["expected"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|v| v == "x"))
+    );
+
+    let bad_column = server.call(
+        2,
+        "render_chart",
+        json!({ "data": "sales.csv", "mark": "line", "x": "month", "y": "profit", "preview": false }),
+    );
+    assert!(is_error(&bad_column));
+    let errors = structured(&bad_column)["errors"]
+        .as_array()
+        .expect("errors");
+    assert_eq!(errors[0]["code"], "E_DATA_FIELD");
+    assert_eq!(errors[0]["at"], "/encoding/y/field");
+
+    let bad_value = server.call(
+        3,
+        "render_chart",
+        json!({ "data": "sales.csv", "mark": "bar", "x": "month", "y": "revenue", "stack": "sideways" }),
+    );
+    assert!(is_error(&bad_value));
+    let errors = structured(&bad_value)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_USAGE");
+    assert!(
+        errors[0]["expected"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|v| v == "zero"))
+    );
 }
 
 // ---------------------------------------------------------------------------
-// Validation and rendering
+// Rendering
+// ---------------------------------------------------------------------------
+
+#[test]
+fn render_chart_writes_the_file_returns_a_preview_and_reports_overwrites() {
+    let scratch = Scratch::new("chart");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch);
+
+    let response = server.call(
+        1,
+        "render_chart",
+        json!({
+            "data": "sales.csv",
+            "mark": "line",
+            "x": "month",
+            "y": "revenue",
+            "color": "region",
+            "output": "out/new/revenue.png",
+        }),
+    );
+    assert!(!is_error(&response), "{response}");
+    assert_eq!(content_types(&response), ["image", "text"]);
+    let image = &response["result"]["content"][0];
+    assert_eq!(image["mimeType"], "image/png");
+    assert!(image["data"].as_str().is_some_and(|data| !data.is_empty()));
+
+    let payload = structured(&response);
+    assert_eq!(payload["ok"], true);
+    let saved = &payload["saved"];
+    let path = PathBuf::from(saved["path"].as_str().expect("path"));
+    assert!(path.is_absolute(), "{path:?}");
+    assert!(path.exists(), "the file was not written");
+    assert_eq!(saved["format"], "png");
+    assert_eq!(saved["overwritten"], false);
+    assert!(saved["bytes"].as_u64().is_some_and(|bytes| bytes > 0));
+    assert_eq!(payload["summary"]["mark"], "line");
+    assert_eq!(payload["summary"]["rows"], 4);
+    assert_eq!(payload["summary"]["width"], 800);
+    assert_eq!(
+        payload["spec"]["data"]["url"],
+        path_is_absolute(&scratch, "sales.csv")
+    );
+
+    // Same call again: overwrite is reported, preview false drops the image.
+    let again = server.call(
+        2,
+        "render_chart",
+        json!({
+            "data": "sales.csv",
+            "mark": "line",
+            "x": "month",
+            "y": "revenue",
+            "color": "region",
+            "output": "out/new/revenue.png",
+            "preview": false,
+        }),
+    );
+    assert!(!is_error(&again), "{again}");
+    assert_eq!(content_types(&again), ["text"]);
+    let payload = structured(&again);
+    assert_eq!(payload["saved"]["overwritten"], true);
+    assert_eq!(payload["saved"]["bytes"], saved["bytes"]);
+}
+
+fn path_is_absolute(scratch: &Scratch, name: &str) -> String {
+    let path = scratch.path.join(name);
+    let canonical = path.canonicalize().unwrap_or(path);
+    let text = canonical.display().to_string();
+    text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
+}
+
+#[test]
+fn render_chart_accepts_inline_data_and_recipes() {
+    let scratch = Scratch::new("recipes");
+    let mut server = Server::start(&scratch);
+
+    let inline = json!([
+        {"category": "a", "start": 1, "end": 4},
+        {"category": "b", "start": 2, "end": 3}
+    ]);
+    let response = server.call(
+        1,
+        "render_chart",
+        json!({
+            "data": inline,
+            "recipe": "dumbbell",
+            "category": "category",
+            "start": "start",
+            "end": "end",
+            "preview": false,
+        }),
+    );
+    assert!(!is_error(&response), "{response}");
+    let payload = structured(&response);
+    assert_eq!(payload["saved"], Value::Null);
+    assert_eq!(payload["summary"]["mark"], "dumbbell");
+    assert_eq!(payload["summary"]["rows"], 2);
+    assert!(payload["spec"]["data"]["values"].is_array());
+    assert_eq!(payload["spec"]["charton"]["flip"], true);
+
+    let missing_column = server.call(
+        2,
+        "render_chart",
+        json!({ "data": inline, "recipe": "dumbbell", "category": "category", "preview": false }),
+    );
+    assert!(is_error(&missing_column));
+    let errors = structured(&missing_column)["errors"]
+        .as_array()
+        .expect("errors");
+    assert_eq!(errors[0]["code"], "E_USAGE");
+    assert!(
+        errors[0]["expected"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|value| value == "start"))
+    );
+}
+
+#[test]
+fn render_chart_writes_svg_and_pdf_by_extension() {
+    let scratch = Scratch::new("formats");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch);
+
+    let svg = server.call(
+        1,
+        "render_chart",
+        json!({
+            "data": "sales.csv", "mark": "bar", "x": "region", "y": "revenue",
+            "output": "chart.svg", "preview": false,
+        }),
+    );
+    assert!(!is_error(&svg), "{svg}");
+    let path = PathBuf::from(structured(&svg)["saved"]["path"].as_str().expect("path"));
+    let text = std::fs::read_to_string(&path).expect("svg");
+    assert!(text.starts_with("<svg"), "{text:?}");
+    assert_eq!(structured(&svg)["saved"]["format"], "svg");
+
+    let pdf = server.call(
+        2,
+        "render_chart",
+        json!({
+            "data": "sales.csv", "mark": "bar", "x": "region", "y": "revenue",
+            "output": "chart.pdf", "preview": false,
+        }),
+    );
+    assert!(!is_error(&pdf), "{pdf}");
+    let path = PathBuf::from(structured(&pdf)["saved"]["path"].as_str().expect("path"));
+    let bytes = std::fs::read(&path).expect("pdf");
+    assert!(bytes.starts_with(b"%PDF"), "not a PDF");
+
+    let bad_extension = server.call(
+        3,
+        "render_chart",
+        json!({
+            "data": "sales.csv", "mark": "bar", "x": "region", "y": "revenue",
+            "output": "chart.gif", "preview": false,
+        }),
+    );
+    assert!(is_error(&bad_extension));
+    let errors = structured(&bad_extension)["errors"]
+        .as_array()
+        .expect("errors");
+    assert_eq!(errors[0]["code"], "E_USAGE");
+    assert_eq!(errors[0]["expected"], json!(["svg", "png", "pdf"]));
+}
+
+#[test]
+fn render_chart_honours_the_presentation_arguments() {
+    let scratch = Scratch::new("presentation");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch);
+
+    let sized = server.call(
+        1,
+        "render_chart",
+        json!({
+            "data": "sales.csv", "mark": "line", "x": "month", "y": "revenue",
+            "width": 640, "height": 480, "theme": "dark", "preview": false,
+        }),
+    );
+    assert!(!is_error(&sized), "{sized}");
+    assert_eq!(structured(&sized)["summary"]["width"], 640);
+    assert_eq!(structured(&sized)["summary"]["height"], 480);
+
+    let too_wide = server.call(
+        2,
+        "render_chart",
+        json!({
+            "data": "sales.csv", "mark": "line", "x": "month", "y": "revenue",
+            "width": 9000, "preview": false,
+        }),
+    );
+    assert!(is_error(&too_wide));
+    let errors = structured(&too_wide)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_LIMIT");
+}
+
+#[test]
+fn render_spec_reads_a_spec_file_and_resolves_its_data_beside_it() {
+    let scratch = Scratch::new("render-spec-file");
+    scratch.write("charts/sales.csv", SALES);
+    let spec = scratch.write(
+        "charts/spec.json",
+        r#"{
+            "data": { "url": "sales.csv" },
+            "mark": "line",
+            "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
+        }"#,
+    );
+    let mut server = Server::start(&scratch);
+
+    let response = server.call(
+        1,
+        "render_spec",
+        json!({ "spec": spec.display().to_string(), "output": "rendered.svg", "preview": false }),
+    );
+    assert!(!is_error(&response), "{response}");
+    let payload = structured(&response);
+    assert_eq!(payload["saved"]["format"], "svg");
+    assert_eq!(
+        PathBuf::from(payload["saved"]["path"].as_str().expect("path")),
+        scratch.path.join("rendered.svg")
+    );
+    assert_eq!(payload["summary"]["rows"], 4);
+}
+
+#[test]
+fn render_spec_returns_a_png_preview_by_default() {
+    let scratch = Scratch::new("render-spec");
+    scratch.write("sales.csv", SALES);
+    let mut server = Server::start(&scratch);
+
+    let spec = json!({
+        "data": { "url": "sales.csv" },
+        "mark": "line",
+        "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
+    });
+    let response = server.call(1, "render_spec", json!({ "spec": spec }));
+    assert!(!is_error(&response), "{response}");
+    assert_eq!(content_types(&response), ["image", "text"]);
+    assert_eq!(response["result"]["content"][0]["mimeType"], "image/png");
+    assert_eq!(structured(&response)["saved"], Value::Null);
+    assert_eq!(structured(&response)["summary"]["mark"], "line");
+
+    let no_preview = server.call(
+        2,
+        "render_spec",
+        json!({
+            "spec": spec,
+            "width": 640,
+            "height": 480,
+            "font_scale": 1.0,
+            "theme": "light",
+            "preview": false,
+        }),
+    );
+    assert!(!is_error(&no_preview), "{no_preview}");
+    assert_eq!(content_types(&no_preview), ["text"]);
+    assert_eq!(structured(&no_preview)["summary"]["width"], 640);
+}
+
+#[test]
+fn render_spec_renders_geo_documents() {
+    let scratch = Scratch::new("geo");
+    scratch.write("world.geojson", GEOJSON);
+    let mut server = Server::start(&scratch);
+
+    let geo = server.call(
+        1,
+        "render_spec",
+        json!({ "spec": {
+            "data": { "url": "world.geojson" },
+            "charton": { "mark": "polygon", "coord": "geo" },
+            "encoding": { "color": { "field": "value" } }
+        }, "preview": false }),
+    );
+    assert!(!is_error(&geo), "{geo}");
+    assert_eq!(structured(&geo)["ok"], true);
+}
+
+// ---------------------------------------------------------------------------
+// Validation
 // ---------------------------------------------------------------------------
 
 #[test]
 fn validate_spec_returns_actionable_diagnostics() {
     let scratch = Scratch::new("validate");
     scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
+    let mut server = Server::start(&scratch);
 
     let response = server.call(
         1,
@@ -349,348 +798,197 @@ fn validate_spec_returns_actionable_diagnostics() {
         }}),
     );
     assert!(is_error(&response), "a bad spec must be a tool error");
+    let errors = structured(&response)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_UNKNOWN_MARK");
+    assert_eq!(errors[0]["at"], "/mark");
+    assert_eq!(errors[0]["hint"], "Did you mean `line`?");
 
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let report: Value = serde_json::from_str(text).expect("JSON");
-    assert_eq!(report["errors"][0]["code"], "E_UNKNOWN_MARK");
-    assert_eq!(report["errors"][0]["at"], "/mark");
-    assert_eq!(report["errors"][0]["hint"], "Did you mean `line`?");
-}
-
-#[test]
-fn validate_spec_checks_the_data_when_given_it() {
-    let scratch = Scratch::new("validate-data");
-    scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
-
-    let response = server.call(
-        1,
+    let ok = server.call(
+        2,
         "validate_spec",
-        json!({
-            "spec": {
-                "data": { "url": "sales.csv" },
-                "mark": "line",
-                "encoding": { "x": { "field": "month" }, "y": { "field": "profit" } }
-            },
-            "data": "sales.csv",
-        }),
-    );
-    assert!(is_error(&response));
-
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let report: Value = serde_json::from_str(text).expect("JSON");
-    assert_eq!(report["errors"][0]["code"], "E_DATA_FIELD");
-    assert_eq!(report["errors"][0]["at"], "/encoding/y/field");
-}
-
-#[test]
-fn render_spec_returns_svg_as_text() {
-    let scratch = Scratch::new("render");
-    scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
-
-    let response = server.call(
-        1,
-        "render_spec",
         json!({ "spec": {
             "data": { "url": "sales.csv" },
             "mark": "line",
             "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
         }}),
     );
-    assert!(!is_error(&response), "{response}");
-    assert_eq!(content_0(&response)["type"], "text");
-    assert!(
-        content_0(&response)["text"]
-            .as_str()
-            .is_some_and(|text| text.starts_with("<svg"))
-    );
+    assert!(!is_error(&ok), "{ok}");
+    assert_eq!(structured(&ok), &json!({"ok": true, "errors": []}));
 }
 
 #[test]
-fn render_spec_uses_the_shared_terminal_presentation_by_default() {
-    let scratch = Scratch::new("render-presentation");
+fn validate_spec_checks_the_data_it_can_find() {
+    let scratch = Scratch::new("validate-data");
     scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
+    let mut server = Server::start(&scratch);
 
-    let spec = json!({
-        "data": { "url": "sales.csv" },
-        "mark": "line",
-        "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
-    });
-
-    let default = server.call(1, "render_spec", json!({ "spec": spec.clone() }));
-    assert!(!is_error(&default), "{default}");
-    let svg = content_0(&default)["text"].as_str().expect("text");
-    assert!(svg.contains("width=\"800\" height=\"600\""), "{svg:.200}");
-
-    let sized = server.call(
-        2,
-        "render_spec",
-        json!({ "spec": spec.clone(), "width": 640, "height": 480, "font_scale": 1.0 }),
-    );
-    assert!(!is_error(&sized), "{sized}");
-    let svg = content_0(&sized)["text"].as_str().expect("text");
-    assert!(svg.contains("width=\"640\" height=\"480\""), "{svg:.200}");
-
-    let dark = server.call(3, "render_spec", json!({ "spec": spec, "theme": "dark" }));
-    assert!(!is_error(&dark), "{dark}");
-    let svg = content_0(&dark)["text"].as_str().expect("text");
-    // The dark preset's background, in the short hex spelling the writer emits
-    // for an opaque colour.
-    assert!(svg.to_ascii_lowercase().contains("#1e1e2e"), "{svg:.200}");
-}
-
-#[test]
-fn render_spec_renders_geo_and_polar_documents() {
-    let scratch = Scratch::new("render-geo-polar");
-    scratch.write("world.geojson", GEOJSON);
-    let mut server = Server::start(&scratch, &[]);
-
-    let geo = server.call(
+    // The spec names its data: the check covers the columns.
+    let response = server.call(
         1,
-        "render_spec",
+        "validate_spec",
         json!({ "spec": {
-            "data": { "url": "world.geojson" },
-            "charton": { "mark": "polygon", "coord": "geo" },
-            "encoding": { "color": { "field": "value" } }
+            "data": { "url": "sales.csv" },
+            "mark": "line",
+            "encoding": { "x": { "field": "month" }, "y": { "field": "profit" } }
         }}),
     );
-    assert!(!is_error(&geo), "{geo}");
+    assert!(is_error(&response));
+    let errors = structured(&response)["errors"].as_array().expect("errors");
+    assert_eq!(errors[0]["code"], "E_DATA_FIELD");
+    assert_eq!(errors[0]["at"], "/encoding/y/field");
+
+    // An explicit `data` overrides the spec's own source.
+    let override_response = server.call(
+        2,
+        "validate_spec",
+        json!({
+            "spec": {
+                "data": { "url": "missing.csv" },
+                "mark": "line",
+                "encoding": { "x": { "field": "month" }, "y": { "field": "profit" } }
+            },
+            "data": "sales.csv",
+        }),
+    );
+    assert!(is_error(&override_response));
+    let errors = structured(&override_response)["errors"]
+        .as_array()
+        .expect("errors");
+    assert_eq!(errors[0]["code"], "E_DATA_FIELD");
+
+    // A spec file resolves its data.url relative to the spec file.
+    scratch.write("charts/sales.csv", SALES);
+    let spec = scratch.write(
+        "charts/spec.json",
+        r#"{
+            "data": { "url": "sales.csv" },
+            "mark": "line",
+            "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
+        }"#,
+    );
+    let ok = server.call(
+        3,
+        "validate_spec",
+        json!({ "spec": spec.display().to_string() }),
+    );
+    assert!(!is_error(&ok), "{ok}");
+
+    // A spec that names no data is reported by the validator as missing data.
+    let structural = server.call(
+        4,
+        "validate_spec",
+        json!({ "spec": { "mark": "line", "encoding": { "x": { "field": "a" }, "y": { "field": "b" } } } }),
+    );
+    assert!(is_error(&structural), "{structural}");
+    let errors = structured(&structural)["errors"]
+        .as_array()
+        .expect("errors");
+    assert_eq!(errors[0]["code"], "E_MISSING_FIELD");
+    assert_eq!(errors[0]["at"], "/data");
+}
+
+// ---------------------------------------------------------------------------
+// Protocol behaviour
+// ---------------------------------------------------------------------------
+
+#[test]
+fn protocol_mistakes_are_jsonrpc_errors_and_the_server_survives() {
+    let scratch = Scratch::new("protocol");
+    let mut server = Server::start(&scratch);
+
+    let unknown_method = server.exchange(&json!({
+        "jsonrpc": "2.0", "id": 1, "method": "resources/list",
+    }));
+    assert_eq!(unknown_method["error"]["code"], -32601);
+
+    let unknown_tool = server.call(2, "nope", json!({}));
+    assert_eq!(unknown_tool["error"]["code"], -32602);
+
+    server.send_raw("{not json");
+    let parse_error = server.read();
+    assert_eq!(parse_error["error"]["code"], -32700);
+
+    // An oversized message is refused before it is parsed, and the loop goes on.
+    let huge = format!(
+        r#"{{"jsonrpc":"2.0","id":3,"method":"ping","params":{{"pad":"{}"}}}}"#,
+        "x".repeat(9 * 1024 * 1024)
+    );
+    server.send_raw(&huge);
+    let too_long = server.read();
+    assert_eq!(too_long["error"]["code"], -32600);
     assert!(
-        content_0(&geo)["text"]
+        too_long["error"]["message"]
             .as_str()
-            .is_some_and(|text| text.starts_with("<svg"))
+            .is_some_and(|message| message.contains("limit"))
     );
 
-    let pie = server.call(
-        2,
-        "render_spec",
-        json!({ "spec": {
-            "data": { "values": [
-                { "g": "a", "v": 10 }, { "g": "b", "v": 20 }
-            ]},
-            "mark": "bar",
-            "encoding": {
-                "y": { "field": "v" },
-                "color": { "field": "g" }
-            },
-            "charton": { "coord": "polar", "innerRadius": 0.5 }
-        }}),
-    );
-    assert!(!is_error(&pie), "{pie}");
-    assert!(
-        content_0(&pie)["text"]
-            .as_str()
-            .is_some_and(|text| text.starts_with("<svg"))
-    );
+    let alive = server.still_alive(4);
+    assert_eq!(alive["result"], json!({}));
+
+    server.notify(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
 }
 
 #[test]
-fn render_spec_returns_png_as_an_image() {
-    let scratch = Scratch::new("png");
+fn reads_and_writes_leave_audit_lines_on_stderr_only() {
+    let scratch = Scratch::new("audit");
     scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
+    let mut server = Server::start(&scratch);
 
     let response = server.call(
         1,
-        "render_spec",
+        "render_chart",
         json!({
-            "spec": {
-                "data": { "url": "sales.csv" },
-                "mark": "bar",
-                "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
-            },
-            "format": "png",
+            "data": "sales.csv", "mark": "line", "x": "month", "y": "revenue",
+            "output": "audit.svg", "preview": false,
         }),
     );
     assert!(!is_error(&response), "{response}");
 
-    let content = content_0(&response);
-    assert_eq!(content["type"], "image");
-    assert_eq!(content["mimeType"], "image/png");
-    let data = content["data"].as_str().expect("base64 payload");
-    assert!(data.starts_with("iVBORw0KGgo"), "not a PNG payload");
-}
-
-#[test]
-fn a_spec_that_cannot_render_returns_its_diagnostics_instead_of_a_chart() {
-    let scratch = Scratch::new("render-bad");
-    scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
-
-    let response = server.call(
-        1,
-        "render_spec",
-        json!({ "spec": { "data": { "url": "sales.csv" }, "mark": "line" } }),
+    let stderr = server.stderr_text();
+    let events: Vec<Value> = stderr
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|line| line["event"] == "mcp.io")
+        .collect();
+    assert!(
+        events
+            .iter()
+            .any(|event| event["op"] == "read" && event["ok"] == true),
+        "{stderr}"
     );
-    assert!(is_error(&response));
-    let text = content_0(&response)["text"].as_str().expect("text");
-    assert!(text.contains("E_MISSING_FIELD"), "{text}");
-}
-
-// ---------------------------------------------------------------------------
-// The sandbox
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a_path_outside_the_root_is_refused() {
-    let scratch = Scratch::new("escape");
-    scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
-
-    for path in ["../outside.csv", "/etc/passwd", "sub/../../outside.csv"] {
-        let response = server.call(1, "profile_data", json!({ "path": path }));
-        assert!(is_error(&response), "`{path}` must be refused: {response}");
-        let text = content_0(&response)["text"].as_str().expect("text");
-        assert!(
-            text.contains("outside the root") || text.contains("cannot read"),
-            "unexpected message: {text}"
-        );
+    assert!(
+        events
+            .iter()
+            .any(|event| event["op"] == "write" && event["ok"] == true),
+        "{stderr}"
+    );
+    for event in &events {
+        assert!(event["tool"].is_string());
+        assert!(event["path"].is_string());
+        assert!(event["bytes"].is_u64());
     }
-
-    // Still serving after three refusals.
-    assert!(server.still_alive(9)["result"].is_object());
 }
 
 #[test]
-fn a_spec_cannot_read_data_outside_the_root() {
-    let scratch = Scratch::new("escape-spec");
-    let mut server = Server::start(&scratch, &[]);
+fn absolute_paths_outside_the_cwd_are_read_and_written() {
+    let scratch = Scratch::new("outside");
+    let other = Scratch::new("elsewhere");
+    let input = other.write("sales.csv", SALES);
+    let output = other.path.join("nested").join("chart.svg");
+    let mut server = Server::start(&scratch);
 
     let response = server.call(
         1,
-        "render_spec",
-        json!({ "spec": {
-            "data": { "url": "../../../etc/passwd" },
-            "mark": "point",
-            "encoding": { "x": { "field": "a" }, "y": { "field": "b" } }
-        }}),
-    );
-    assert!(is_error(&response));
-}
-
-#[test]
-fn export_spec_is_disabled_until_asked_for() {
-    let scratch = Scratch::new("export-off");
-    scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &[]);
-
-    let spec = json!({
-        "data": { "url": "sales.csv" },
-        "mark": "point",
-        "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
-    });
-    let response = server.call(
-        1,
-        "export_spec",
-        json!({ "spec": spec, "path": "out.json" }),
-    );
-    assert!(is_error(&response));
-    assert!(!scratch.path.join("out.json").exists());
-}
-
-#[test]
-fn export_spec_writes_a_canonical_document() {
-    let scratch = Scratch::new("export-on");
-    scratch.write("sales.csv", SALES);
-    let mut server = Server::start(&scratch, &["--allow-write"]);
-
-    let spec = json!({
-        "data": { "url": "sales.csv" },
-        "mark": "point",
-        "encoding": { "x": { "field": "month" }, "y": { "field": "revenue" } }
-    });
-    let response = server.call(
-        1,
-        "export_spec",
-        json!({ "spec": spec, "path": "out.json" }),
+        "render_chart",
+        json!({
+            "data": input.display().to_string(),
+            "mark": "bar",
+            "x": "region",
+            "y": "revenue",
+            "output": output.display().to_string(),
+            "preview": false,
+        }),
     );
     assert!(!is_error(&response), "{response}");
-
-    let written = std::fs::read_to_string(scratch.path.join("out.json")).expect("file written");
-    let parsed: Value = serde_json::from_str(&written).expect("valid JSON");
-    assert_eq!(parsed["mark"], "point");
-    // Canonical: a trailing newline, and defaults omitted.
-    assert!(written.ends_with('\n'));
-    assert!(parsed["data"]["url"].is_string());
-}
-
-// ---------------------------------------------------------------------------
-// Protocol hygiene
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a_broken_line_is_reported_and_the_server_survives() {
-    let scratch = Scratch::new("garbage");
-    let mut server = Server::start(&scratch, &[]);
-
-    server.send(&json!({ "this is": "not a message" }));
-    writeln!(server.stdin, "{{not json").expect("write garbage");
-    server.stdin.flush().expect("flush");
-
-    // The first line is a JSON object without a method; the second is not JSON.
-    let first = server.read();
-    let second = server.read();
-    assert!(
-        first["error"]["code"] == -32600 || first["error"]["code"] == -32700,
-        "{first}"
-    );
-    assert!(
-        second["error"]["code"] == -32700 || second["error"]["code"] == -32600,
-        "{second}"
-    );
-
-    assert!(server.still_alive(42)["result"].is_object());
-}
-
-#[test]
-fn an_unknown_method_and_an_unknown_tool_are_protocol_errors() {
-    let scratch = Scratch::new("unknown");
-    let mut server = Server::start(&scratch, &[]);
-
-    let method = server.exchange(&json!({"jsonrpc": "2.0", "id": 1, "method": "nope"}));
-    assert_eq!(method["error"]["code"], -32601);
-
-    let tool = server.exchange(&json!({
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": { "name": "nope", "arguments": {} },
-    }));
-    assert_eq!(tool["error"]["code"], -32602);
-    assert!(
-        tool["error"]["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("profile_data")),
-        "the error must list what exists: {tool}"
-    );
-}
-
-#[test]
-fn list_transforms_names_the_whole_vocabulary() {
-    let scratch = Scratch::new("transforms");
-    let mut server = Server::start(&scratch, &[]);
-
-    let response = server.call(1, "list_transforms", json!({}));
-    assert!(!is_error(&response));
-    let text = content_0(&response)["text"].as_str().expect("text");
-    let payload: Value = serde_json::from_str(text).expect("JSON");
-
-    let transforms = payload["transforms"].as_array().expect("transforms");
-    let names: Vec<&str> = transforms
-        .iter()
-        .map(|entry| entry["name"].as_str().expect("name"))
-        .collect();
-    assert_eq!(names.len(), 10);
-    assert!(names.contains(&"density"));
-    assert!(names.contains(&"quantile-box"));
-    assert!(names.contains(&"window"));
-
-    let density = transforms
-        .iter()
-        .find(|entry| entry["name"] == "density")
-        .expect("density is listed");
-    assert_eq!(density["namespace"], "charton");
-    assert_eq!(density["required"], json!(["op", "field"]));
+    assert!(output.exists(), "absolute output path was not written");
 }
