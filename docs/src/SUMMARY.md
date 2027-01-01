@@ -48,6 +48,7 @@
 
 # Production
 - [Performance & Scaling](industrial/performance.md)
+- [Performance Benchmark](industrial/benchmark.md)
 - [Themes](industrial/themes.md)
 - [Errors & Diagnostics](industrial/safety.md)
 - [CI & Deployment](industrial/production.md)
