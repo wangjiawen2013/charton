@@ -40,16 +40,27 @@ Results are shown as a winner summary followed by detailed timings grouped by ou
 
 ### Winner summary
 
-A condition is one output format combined with one chart type (wgpu is collapsed into one column because only charton provides it). A check mark marks the library that was fastest at the most data sizes within that condition, with ties sharing the mark; a library can therefore win individual data sizes without winning a condition. "Case wins" counts the individual format x chart x size cases won out of all 120 cases (shared ties are counted for both libraries).
+A condition is one output format combined with one chart type (wgpu is collapsed into one row because only charton provides it). A ✅ marks the library that was fastest at the most data sizes within that condition, with ties sharing the mark; a library can therefore win individual data sizes without winning a condition. "Case wins" counts the individual format x chart x size cases won out of all 120 cases (shared ties are counted for both libraries).
 
-| Library | SVG scatter (circle) | SVG scatter (triangle) | SVG line | SVG histogram | SVG box plot | PNG scatter (circle) | PNG scatter (triangle) | PNG line | PNG histogram | PNG box plot | PDF scatter (circle) | PDF scatter (triangle) | PDF line | PDF histogram | PDF box plot | wgpu (all) | Case wins (of 120) |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---:|
-| charton | ✓ | ✓ | ✓ |  |  |  | ✓ |  |  |  | ✓ | ✓ | ✓ | ✓ |  | ✓ | 72 |
-| plotters |  |  |  | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |  |  |  | 31 |
-| kuva |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 6 |
-| charts-rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  | 6 |
-| ggplot-rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 4 |
-| matplotlib |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  | 3 |
+| Condition | charton | plotters | kuva | charts-rs | ggplot-rs | matplotlib |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| SVG scatter (circle) | ✅ |  |  |  |  |  |
+| SVG scatter (triangle) | ✅ |  |  |  |  |  |
+| SVG line | ✅ |  |  |  |  |  |
+| SVG histogram |  | ✅ |  |  |  |  |
+| SVG box plot |  | ✅ |  |  |  |  |
+| PNG scatter (circle) |  | ✅ |  |  |  |  |
+| PNG scatter (triangle) | ✅ |  |  |  |  |  |
+| PNG line |  | ✅ |  |  |  |  |
+| PNG histogram |  | ✅ |  |  |  |  |
+| PNG box plot |  | ✅ |  |  |  |  |
+| PDF scatter (circle) | ✅ |  |  |  |  |  |
+| PDF scatter (triangle) | ✅ |  |  |  |  |  |
+| PDF line | ✅ |  |  |  |  | ✅ |
+| PDF histogram | ✅ |  |  |  |  |  |
+| PDF box plot |  |  |  | ✅ |  |  |
+| wgpu (all) | ✅ |  |  |  |  |  |
+| Case wins (of 120) | 72 | 31 | 6 | 6 | 4 | 3 |
 
 ### SVG
 
