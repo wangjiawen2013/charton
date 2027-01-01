@@ -10,7 +10,7 @@ This section records a comparison benchmark of charton 0.10.1 against kuva 0.6.0
 | GPU | Intel UHD Graphics, driver 32.0.101.7076 |
 | Memory | 15.7 GB |
 | OS | Windows 11 (10.0.26300) |
-| Rust | 1.100.1 (release, `opt-level = 3`) |
+| Rust | 1.100.1; benchmark builds use release with `opt-level = 3` |
 | Python | 3.12.13, matplotlib 3.10.8, numpy 2.4.4 |
 | Libraries | charton 0.10.1 (`png,pdf,wgpu`); kuva 0.6.0 (`png,pdf,embed_font`); charts-rs 2.9.0 (`png,pdf`); ggplot-rs 0.78.1 (`png,pdf` + default `polars,plotters`); matplotlib 3.10.8 |
 
@@ -24,10 +24,10 @@ This section records a comparison benchmark of charton 0.10.1 against kuva 0.6.0
   - Histogram and box plot: approximately normal distribution (mean 50), sharing the same data.
 - **Data generation**: produced in memory from a fixed index hash (SplitMix64), with no files written; every library receives exactly the same values. Data generation is not included in the timing.
 - **Timing scope**: starts from constructing the library's own data container from the shared in-memory arrays, and includes chart construction, statistics (histogram binning, box plot statistics), layout, rendering and encoding into in-memory bytes, ending when the result bytes are obtained. It excludes process startup, dependency import, random data generation and disk writes.
-- **Repetitions and statistics**: each case runs in a separate subprocess, with one warm-up render followed by the timed render. `n <= 10,000` uses the median of 5 runs, `n = 100,000` uses the median of 3 runs, and `n = 500,000` / `1,000,000` are single measurements (charton's large wgpu cases were additionally re-measured with 5 runs and a median). Each case has a timeout; none fired in this run. The 500,000/1,000,000 entries for non-wgpu backends are single runs, so treat those values as indicative; absolute times are specific to this machine.
+- **Repetitions and statistics**: each timed run is a fresh subprocess that performs one warm-up render and then the timed render. `n <= 10,000` uses the median of 5 runs, `n = 100,000` the median of 3 runs, and `n = 500,000` / `1,000,000` are single runs (charton's large wgpu cases use 5 runs and a median). Each case has a timeout; none fired in this run. Absolute times are specific to this machine, and the 500,000/1,000,000 entries for non-wgpu backends are single-run values and should be treated as indicative.
 - **Units**: all values in the tables are milliseconds (ms), rounded for readability (two decimals below 10 ms, one decimal below 100 ms, integers above). `ERR` means the library itself returned an error.
 - **Backend notes**:
-  - `wgpu` is available only in charton; the other libraries have no wgpu backend and are not listed for it. The wgpu column is the time of a single warmed `render -> RGBA` readback frame (800x600x4 bytes) reusing the device, excluding device and pipeline initialization.
+  - `wgpu` is available only in charton; the other libraries have no wgpu backend and therefore do not appear in the wgpu section. The wgpu values are the time of a single warmed `render -> RGBA` readback frame (800x600x4 bytes) reusing the device, excluding device and pipeline initialization.
   - charton / kuva / ggplot-rs / matplotlib call their default in-memory output APIs for SVG, PNG and PDF. ggplot-rs uses its default features: plotters drives SVG and PNG, while PDF uses the built-in backend.
   - charts-rs PNG and PDF go through `chart.svg() -> svg_to_png / svg_to_pdf`, so their timing includes SVG generation.
   - charts-rs's box plot API only accepts a five-number summary, so its box plot timing includes sorting and quantile computation over the raw n samples; charts-rs's line chart API requires one x-axis label string per point, so its timing includes label generation.
@@ -35,123 +35,199 @@ This section records a comparison benchmark of charton 0.10.1 against kuva 0.6.0
 
 ## Results
 
-In each table, the fastest value within the same output format at each data size is shown in **bold** (`ERR` cells are excluded; ties are all bolded).
+Results are shown as a winner summary followed by detailed timings grouped by output format. Values are milliseconds (ms); `ERR` means the library itself returned an error.
 
-### Scatter (circle)
+### Winner summary
 
-| Library / format | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+A condition is one output format combined with one chart type (wgpu is collapsed into one column because only charton provides it). A check mark marks the library that was fastest at the most data sizes within that condition, with ties sharing the mark; a library can therefore win individual data sizes without winning a condition. "Case wins" counts the individual format x chart x size cases won out of all 120 cases; shared ties are counted for both libraries.
+
+| Library | SVG scatter (circle) | SVG scatter (triangle) | SVG line | SVG histogram | SVG box plot | PNG scatter (circle) | PNG scatter (triangle) | PNG line | PNG histogram | PNG box plot | PDF scatter (circle) | PDF scatter (triangle) | PDF line | PDF histogram | PDF box plot | wgpu (all) | Case wins |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---:|
+| charton | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |  |  | ✓ | ✓ | ✓ | ✓ |  | ✓ | 80 |
+| kuva |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 8 |
+| charts-rs |  |  |  |  | ✓ |  |  |  |  | ✓ |  |  |  |  | ✓ |  | 17 |
+| ggplot-rs |  |  |  |  |  | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | 13 |
+| matplotlib |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  | 4 |
+
+### SVG
+
+#### Scatter (circle)
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
 |---|---:|---:|---:|---:|---:|---:|
-| charton / svg | 0.07 | **0.16** | **0.84** | **8.44** | **35.9** | **75.5** |
-| charton / png | 5.84 | 8.88 | 30.0 | **24.2** | **94.1** | **178** |
-| charton / pdf | **0.90** | **8.98** | **91.0** | **912** | **4526** | **9050** |
-| charton / wgpu (RGBA) | **2.75** | **2.72** | **3.52** | **12.2** | **37.4** | **54.6** |
-| kuva / svg | **0.03** | 0.17 | 1.43 | 14.4 | 78.7 | 160 |
-| kuva / png | 4.46 | 7.28 | 28.5 | 24.9 | 108 | 211 |
-| kuva / pdf | 29.4 | 38.8 | 143 | 1172 | 5734 | ERR |
-| charts-rs / svg | 0.13 | 0.84 | 9.01 | 84.8 | 427 | 873 |
-| charts-rs / png | 3.05 | 11.7 | 88.4 | 863 | 4275 | ERR |
-| charts-rs / pdf | 2.54 | 14.3 | 132 | 1317 | 6543 | ERR |
-| ggplot-rs / svg | 0.23 | 1.62 | 14.7 | 148 | 721 | 1441 |
-| ggplot-rs / png | **1.39** | **2.60** | **13.4** | 109 | 532 | 1060 |
-| ggplot-rs / pdf | 1.95 | 11.8 | 110 | 1081 | 5372 | 10756 |
-| matplotlib / svg | 23.3 | 34.2 | 131 | 1108 | 5451 | 10984 |
-| matplotlib / png | 28.5 | 34.1 | 48.0 | 195 | 846 | 1702 |
-| matplotlib / pdf | 30.6 | 39.2 | 123 | 954 | 4757 | 9455 |
+| charton | 0.07 | 0.16 | 0.84 | 8.44 | 35.9 | 75.5 |
+| kuva | 0.03 | 0.17 | 1.43 | 14.4 | 78.7 | 160 |
+| charts-rs | 0.13 | 0.84 | 9.01 | 84.8 | 427 | 873 |
+| ggplot-rs | 0.23 | 1.62 | 14.7 | 148 | 721 | 1441 |
+| matplotlib | 23.3 | 34.2 | 131 | 1108 | 5451 | 10984 |
 
-### Scatter (triangle)
+#### Scatter (triangle)
 
-| Library / format | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
 |---|---:|---:|---:|---:|---:|---:|
-| charton / svg | **0.08** | **0.20** | **1.45** | **12.8** | **62.4** | **129** |
-| charton / png | 5.81 | 9.09 | 31.3 | **25.4** | **102** | **193** |
-| charton / pdf | **0.50** | **3.36** | **37.5** | **372** | **1847** | **3684** |
-| charton / wgpu (RGBA) | **2.59** | **2.87** | **4.04** | **17.9** | **39.9** | **66.9** |
-| kuva / svg | 0.09 | 0.67 | 5.95 | 60.1 | 303 | 609 |
-| kuva / png | 5.26 | 9.85 | 41.6 | 154 | 766 | 1483 |
-| kuva / pdf | 29.3 | 34.1 | 83.1 | 575 | 2792 | ERR |
-| charts-rs / svg | 0.13 | 0.92 | 9.86 | 94.0 | 483 | 960 |
-| charts-rs / png | 2.55 | 8.90 | 59.7 | 581 | 2853 | ERR |
-| charts-rs / pdf | 1.69 | 6.16 | 51.5 | 516 | 2586 | ERR |
-| ggplot-rs / svg | 0.24 | 1.68 | 15.5 | 151 | 770 | 1527 |
-| ggplot-rs / png | **1.33** | **2.89** | **16.9** | 146 | 724 | 1436 |
-| ggplot-rs / pdf | 1.62 | 5.46 | 46.0 | 445 | 2197 | 4392 |
-| matplotlib / svg | 22.6 | 32.7 | 131 | 1115 | 5452 | 11018 |
-| matplotlib / png | 27.8 | 32.2 | 49.2 | 175 | 755 | 1527 |
-| matplotlib / pdf | 30.2 | 36.4 | 122 | 958 | 4699 | 9365 |
+| charton | 0.08 | 0.20 | 1.45 | 12.8 | 62.4 | 129 |
+| kuva | 0.09 | 0.67 | 5.95 | 60.1 | 303 | 609 |
+| charts-rs | 0.13 | 0.92 | 9.86 | 94.0 | 483 | 960 |
+| ggplot-rs | 0.24 | 1.68 | 15.5 | 151 | 770 | 1527 |
+| matplotlib | 22.6 | 32.7 | 131 | 1115 | 5452 | 11018 |
 
-### Line
+#### Line
 
-| Library / format | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
 |---|---:|---:|---:|---:|---:|---:|
-| charton / svg | 0.05 | **0.14** | **0.74** | **6.22** | **28.4** | **56.5** |
-| charton / png | 6.34 | 6.58 | 7.92 | 18.6 | 63.2 | 180 |
-| charton / pdf | **0.39** | **1.05** | **10.9** | 120 | 563 | 1090 |
-| charton / wgpu (RGBA) | **2.53** | **2.53** | **3.28** | **20.5** | **36.2** | **58.4** |
-| kuva / svg | **0.03** | **0.14** | 1.02 | 10.1 | 49.9 | 100 |
-| kuva / png | 5.12 | 5.33 | 6.17 | **15.9** | **59.8** | 120 |
-| kuva / pdf | 28.8 | 29.1 | 40.5 | 150 | 556 | 1065 |
-| charts-rs / svg | 0.05 | 0.34 | 4.46 | 27.2 | 124 | 245 |
-| charts-rs / png | 3.23 | 10.9 | 86.1 | 773 | 3711 | ERR |
-| charts-rs / pdf | 2.62 | 15.9 | 163 | 1289 | 4424 | ERR |
-| ggplot-rs / svg | 0.15 | 0.82 | 7.23 | 68.0 | 344 | 674 |
-| ggplot-rs / png | **1.28** | **1.54** | **3.62** | 24.1 | 112 | 223 |
-| ggplot-rs / pdf | 1.40 | 2.13 | 13.9 | 137 | 644 | 1264 |
-| matplotlib / svg | 25.1 | 25.5 | 28.3 | 36.3 | 66.3 | 108 |
-| matplotlib / png | 31.2 | 31.4 | 35.3 | 47.1 | 75.9 | **113** |
-| matplotlib / pdf | 30.9 | 32.1 | 41.5 | **57.1** | **86.3** | **122** |
+| charton | 0.05 | 0.14 | 0.74 | 6.22 | 28.4 | 56.5 |
+| kuva | 0.03 | 0.14 | 1.02 | 10.1 | 49.9 | 100 |
+| charts-rs | 0.05 | 0.34 | 4.46 | 27.2 | 124 | 245 |
+| ggplot-rs | 0.15 | 0.82 | 7.23 | 68.0 | 344 | 674 |
+| matplotlib | 25.1 | 25.5 | 28.3 | 36.3 | 66.3 | 108 |
 
-### Histogram
+#### Histogram
 
-| Library / format | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
 |---|---:|---:|---:|---:|---:|---:|
-| charton / svg | 0.05 | 0.07 | **0.15** | **0.80** | **4.10** | **7.05** |
-| charton / png | 5.38 | 5.70 | 5.98 | 6.33 | 9.20 | **12.7** |
-| charton / pdf | **0.39** | **0.40** | **0.44** | **1.28** | **3.90** | **7.48** |
-| charton / wgpu (RGBA) | **2.87** | **3.13** | **3.04** | **3.52** | **6.17** | **9.92** |
-| kuva / svg | **0.02** | **0.03** | 0.18 | 1.12 | 6.23 | 13.3 |
-| kuva / png | 3.97 | 4.04 | 4.22 | 5.26 | 10.1 | 16.3 |
-| kuva / pdf | 28.0 | 28.4 | 29.4 | 29.4 | 35.6 | 44.6 |
-| charts-rs / svg | 0.06 | 0.08 | 0.21 | 1.21 | 5.89 | 11.0 |
-| charts-rs / png | 2.38 | 2.76 | 3.11 | **3.74** | **8.81** | 13.7 |
-| charts-rs / pdf | 1.42 | 1.52 | 1.71 | 2.38 | 7.16 | 13.5 |
-| ggplot-rs / svg | 0.19 | 0.33 | 1.38 | 11.6 | 56.8 | 114 |
-| ggplot-rs / png | **1.51** | **1.41** | **2.41** | 12.6 | 57.6 | 118 |
-| ggplot-rs / pdf | 1.31 | 1.53 | 2.46 | 12.8 | 58.5 | 116 |
-| matplotlib / svg | 35.6 | 34.1 | 35.5 | 35.7 | 38.0 | 44.9 |
-| matplotlib / png | 37.9 | 35.9 | 36.1 | 37.9 | 42.8 | 48.9 |
-| matplotlib / pdf | 41.7 | 39.8 | 41.1 | 41.8 | 44.5 | 49.7 |
+| charton | 0.05 | 0.07 | 0.15 | 0.80 | 4.10 | 7.05 |
+| kuva | 0.02 | 0.03 | 0.18 | 1.12 | 6.23 | 13.3 |
+| charts-rs | 0.06 | 0.08 | 0.21 | 1.21 | 5.89 | 11.0 |
+| ggplot-rs | 0.19 | 0.33 | 1.38 | 11.6 | 56.8 | 114 |
+| matplotlib | 35.6 | 34.1 | 35.5 | 35.7 | 38.0 | 44.9 |
 
-### Box plot
+#### Box plot
 
-| Library / format | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
 |---|---:|---:|---:|---:|---:|---:|
-| charton / svg | 0.06 | 0.20 | 1.52 | 13.1 | 68.5 | 139 |
-| charton / png | 4.56 | 4.60 | 5.99 | 18.7 | 73.1 | 138 |
-| charton / pdf | **0.34** | **0.43** | 1.82 | 14.8 | 70.1 | 141 |
-| charton / wgpu (RGBA) | **2.56** | **2.81** | **3.49** | **16.6** | **69.3** | **137** |
-| kuva / svg | **0.02** | 0.05 | 0.52 | 5.11 | 27.1 | 56.6 |
-| kuva / png | 3.91 | 3.84 | 4.26 | 8.65 | 30.6 | 60.2 |
-| kuva / pdf | 28.8 | 29.0 | 29.9 | 34.4 | 57.3 | 86.4 |
-| charts-rs / svg | **0.02** | **0.04** | **0.27** | **2.90** | **15.9** | **32.7** |
-| charts-rs / png | 1.44 | **1.38** | **1.68** | **4.23** | **17.3** | **35.5** |
-| charts-rs / pdf | 1.12 | 1.20 | **1.43** | **4.08** | **16.9** | **33.9** |
-| ggplot-rs / svg | 0.13 | 0.68 | 5.38 | 51.0 | 259 | 523 |
-| ggplot-rs / png | **1.33** | 1.66 | 6.27 | 52.7 | 269 | 523 |
-| ggplot-rs / pdf | 1.24 | 1.68 | 6.77 | 51.6 | 263 | 534 |
-| matplotlib / svg | 20.3 | 16.1 | 16.6 | 19.2 | 30.2 | 42.1 |
-| matplotlib / png | 23.6 | 19.5 | 20.3 | 22.5 | 30.6 | 44.5 |
-| matplotlib / pdf | 26.5 | 22.7 | 24.6 | 26.6 | 35.9 | 51.5 |
+| charton | 0.06 | 0.20 | 1.52 | 13.1 | 68.5 | 139 |
+| kuva | 0.02 | 0.05 | 0.52 | 5.11 | 27.1 | 56.6 |
+| charts-rs | 0.02 | 0.04 | 0.27 | 2.90 | 15.9 | 32.7 |
+| ggplot-rs | 0.13 | 0.68 | 5.38 | 51.0 | 259 | 523 |
+| matplotlib | 20.3 | 16.1 | 16.6 | 19.2 | 30.2 | 42.1 |
 
-> There are 8 failing cases, all triggered at 1,000,000 points by the SVG parser node limit:
+### PNG
+
+#### Scatter (circle)
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 5.84 | 8.88 | 30.0 | 24.2 | 94.1 | 178 |
+| kuva | 4.46 | 7.28 | 28.5 | 24.9 | 108 | 211 |
+| charts-rs | 3.05 | 11.7 | 88.4 | 863 | 4275 | ERR |
+| ggplot-rs | 1.39 | 2.60 | 13.4 | 109 | 532 | 1060 |
+| matplotlib | 28.5 | 34.1 | 48.0 | 195 | 846 | 1702 |
+
+#### Scatter (triangle)
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 5.81 | 9.09 | 31.3 | 25.4 | 102 | 193 |
+| kuva | 5.26 | 9.85 | 41.6 | 154 | 766 | 1483 |
+| charts-rs | 2.55 | 8.90 | 59.7 | 581 | 2853 | ERR |
+| ggplot-rs | 1.33 | 2.89 | 16.9 | 146 | 724 | 1436 |
+| matplotlib | 27.8 | 32.2 | 49.2 | 175 | 755 | 1527 |
+
+#### Line
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 6.34 | 6.58 | 7.92 | 18.6 | 63.2 | 180 |
+| kuva | 5.12 | 5.33 | 6.17 | 15.9 | 59.8 | 120 |
+| charts-rs | 3.23 | 10.9 | 86.1 | 773 | 3711 | ERR |
+| ggplot-rs | 1.28 | 1.54 | 3.62 | 24.1 | 112 | 223 |
+| matplotlib | 31.2 | 31.4 | 35.3 | 47.1 | 75.9 | 113 |
+
+#### Histogram
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 5.38 | 5.70 | 5.98 | 6.33 | 9.20 | 12.7 |
+| kuva | 3.97 | 4.04 | 4.22 | 5.26 | 10.1 | 16.3 |
+| charts-rs | 2.38 | 2.76 | 3.11 | 3.74 | 8.81 | 13.7 |
+| ggplot-rs | 1.51 | 1.41 | 2.41 | 12.6 | 57.6 | 118 |
+| matplotlib | 37.9 | 35.9 | 36.1 | 37.9 | 42.8 | 48.9 |
+
+#### Box plot
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 4.56 | 4.60 | 5.99 | 18.7 | 73.1 | 138 |
+| kuva | 3.91 | 3.84 | 4.26 | 8.65 | 30.6 | 60.2 |
+| charts-rs | 1.44 | 1.38 | 1.68 | 4.23 | 17.3 | 35.5 |
+| ggplot-rs | 1.33 | 1.66 | 6.27 | 52.7 | 269 | 523 |
+| matplotlib | 23.6 | 19.5 | 20.3 | 22.5 | 30.6 | 44.5 |
+
+### PDF
+
+#### Scatter (circle)
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 0.90 | 8.98 | 91.0 | 912 | 4526 | 9050 |
+| kuva | 29.4 | 38.8 | 143 | 1172 | 5734 | ERR |
+| charts-rs | 2.54 | 14.3 | 132 | 1317 | 6543 | ERR |
+| ggplot-rs | 1.95 | 11.8 | 110 | 1081 | 5372 | 10756 |
+| matplotlib | 30.6 | 39.2 | 123 | 954 | 4757 | 9455 |
+
+#### Scatter (triangle)
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 0.50 | 3.36 | 37.5 | 372 | 1847 | 3684 |
+| kuva | 29.3 | 34.1 | 83.1 | 575 | 2792 | ERR |
+| charts-rs | 1.69 | 6.16 | 51.5 | 516 | 2586 | ERR |
+| ggplot-rs | 1.62 | 5.46 | 46.0 | 445 | 2197 | 4392 |
+| matplotlib | 30.2 | 36.4 | 122 | 958 | 4699 | 9365 |
+
+#### Line
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 0.39 | 1.05 | 10.9 | 120 | 563 | 1090 |
+| kuva | 28.8 | 29.1 | 40.5 | 150 | 556 | 1065 |
+| charts-rs | 2.62 | 15.9 | 163 | 1289 | 4424 | ERR |
+| ggplot-rs | 1.40 | 2.13 | 13.9 | 137 | 644 | 1264 |
+| matplotlib | 30.9 | 32.1 | 41.5 | 57.1 | 86.3 | 122 |
+
+#### Histogram
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 0.39 | 0.40 | 0.44 | 1.28 | 3.90 | 7.48 |
+| kuva | 28.0 | 28.4 | 29.4 | 29.4 | 35.6 | 44.6 |
+| charts-rs | 1.42 | 1.52 | 1.71 | 2.38 | 7.16 | 13.5 |
+| ggplot-rs | 1.31 | 1.53 | 2.46 | 12.8 | 58.5 | 116 |
+| matplotlib | 41.7 | 39.8 | 41.1 | 41.8 | 44.5 | 49.7 |
+
+#### Box plot
+
+| Library | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| charton | 0.34 | 0.43 | 1.82 | 14.8 | 70.1 | 141 |
+| kuva | 28.8 | 29.0 | 29.9 | 34.4 | 57.3 | 86.4 |
+| charts-rs | 1.12 | 1.20 | 1.43 | 4.08 | 16.9 | 33.9 |
+| ggplot-rs | 1.24 | 1.68 | 6.77 | 51.6 | 263 | 534 |
+| matplotlib | 26.5 | 22.7 | 24.6 | 26.6 | 35.9 | 51.5 |
+
+### wgpu
+
+Only charton provides a wgpu backend; the table shows its warm `render -> RGBA` readback time (800x600x4 bytes, excluding device/pipeline initialization). Other libraries have no wgpu backend.
+
+| Chart | 100 | 1,000 | 10,000 | 100,000 | 500,000 | 1,000,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| scatter (circle) | 2.75 | 2.72 | 3.52 | 12.2 | 37.4 | 54.6 |
+| scatter (triangle) | 2.59 | 2.87 | 4.04 | 17.9 | 39.9 | 66.9 |
+| line | 2.53 | 2.53 | 3.28 | 20.5 | 36.2 | 58.4 |
+| histogram | 2.87 | 3.13 | 3.04 | 3.52 | 6.17 | 9.92 |
+| box plot | 2.56 | 2.81 | 3.49 | 16.6 | 69.3 | 137 |
+
+> **Failed cases (8)**: all at 1,000,000 points, where SVG parsing hit the node limit:
+>
 > - kuva / pdf: scatter (circle, triangle) -> `SVG data parsing failed cause nodes limit reached`
 > - charts-rs / png and charts-rs / pdf: scatter (circle, triangle), line -> `SVG data parsing failed cause nodes limit reached`
 
-### Summary of results
+### Key observations
 
 - **Small data sizes**: at 100-1,000 points, SVG generation for charton, kuva and charts-rs is mostly within ~1 ms; charts-rs PDF is ~1-16 ms at 1,000 points, charton PDF up to ~9 ms for scatter, and kuva PDF has a fixed conversion overhead of about 29-40 ms; matplotlib has a fixed per-figure overhead of about 20-42 ms.
 - **SVG**: for 1,000,000-point circle scatter plots, charton is fastest (~75.5 ms), kuva ~160 ms, charts-rs ~873 ms, ggplot-rs ~1.44 s, matplotlib ~11.0 s. Line charts are generally faster; at 1,000,000 points charton is ~57 ms and kuva ~100 ms.
-- **PNG**: charton, kuva and ggplot-rs are mostly within 200 ms up to 100,000 points; charts-rs is slower through its resvg conversion (~4.3 s at 500,000 points, and hits the node limit error at 1,000,000 points); matplotlib has a fixed overhead of roughly 30-40 ms at small sizes and reaches ~1.5-1.7 s for 1,000,000-point scatter plots.
-- **PDF**: charton's line, histogram and box plot at 1,000,000 points take ~1.09 s, ~7.5 ms and ~141 ms respectively, while its circle scatter PDF takes ~9.05 s (triangle scatter ~3.68 s); ggplot-rs at 1,000,000 points takes ~10.8 s for scatter and ~1.26 s for line; charts-rs takes ~2.6-6.5 s at 500,000 points and errors at 1,000,000 points for scatter/line; kuva's PDF has a fixed overhead starting at ~29 ms and errors for 1,000,000-point scatter; matplotlib's 1,000,000-point circle scatter takes ~9.46 s.
+- **PNG**: charton, kuva and ggplot-rs are mostly within 200 ms up to 100,000 points; charts-rs is slower through its resvg conversion (~4.3 s at 500,000 points, and hits the node limit error at 1,000,000 points for scatter and line); matplotlib has a fixed overhead of roughly 30-40 ms at small sizes and reaches ~1.5-1.7 s for 1,000,000-point scatter plots.
+- **PDF**: charton's line, histogram and box plot at 1,000,000 points take ~1.09 s, ~7.5 ms and ~141 ms respectively, while its circle scatter PDF takes ~9.05 s (triangle scatter ~3.68 s); ggplot-rs at 1,000,000 points takes ~10.8 s for circle scatter (~4.4 s triangle) and ~1.26 s for line; charts-rs takes ~2.6-6.5 s at 500,000 points and errors at 1,000,000 points for scatter/line; kuva's PDF has a fixed overhead starting at ~29 ms and errors for 1,000,000-point scatter; matplotlib's 1,000,000-point circle scatter takes ~9.46 s.
 - **Histogram and box plot**: at 1,000,000 points, charton, kuva and charts-rs are mostly in the 7-90 ms range (charton box plot ~137-141 ms); ggplot-rs grows clearly with data size, ~114 ms for histogram and ~523 ms for box plot; matplotlib stays roughly stable at 42-52 ms.
 - **wgpu (charton only)**: ~2.5-4 ms at small sizes; at 1,000,000 points, scatter/line are ~55-67 ms, histogram ~9.9 ms, box plot ~137 ms (including statistics and grouping construction).
 - **Output size reference**: for 1,000,000-point circle scatter plots, SVG sizes are charton 42.7 MB, kuva 57.8 MB, charts-rs 80.9 MB, ggplot-rs 91.9 MB and matplotlib 106.7 MB; PNG is about 11-18 KB; charton wgpu RGBA is a fixed 1.92 MB. For PDF, charton is ~69.6 MB, ggplot-rs ~79.6 MB and matplotlib ~16.0 MB.
@@ -179,7 +255,23 @@ In each table, the fastest value within the same output format at each data size
 ## Appendix: complete code
 
 Directory layout (create before running; only the code in this section needs to be kept after benchmarking):
-#### Workspace and dependency configuration
+
+```text
+benchmarks/
+  Cargo.toml
+  charton-bench/Cargo.toml
+  charton-bench/src/main.rs
+  kuva-bench/Cargo.toml
+  kuva-bench/src/main.rs
+  charts-rs-bench/Cargo.toml
+  charts-rs-bench/src/main.rs
+  ggplot-rs-bench/Cargo.toml
+  ggplot-rs-bench/src/main.rs
+  mpl_bench.py
+  run.py
+```
+
+### Workspace and dependency configuration
 
 `benchmarks/Cargo.toml`
 
@@ -190,7 +282,6 @@ resolver = "2"
 
 [profile.release]
 opt-level = 3
-
 ```
 
 `benchmarks/charton-bench/Cargo.toml`
@@ -203,7 +294,6 @@ edition = "2021"
 
 [dependencies]
 charton = { version = "=0.10.1", features = ["png", "pdf", "wgpu"] }
-
 ```
 
 `benchmarks/kuva-bench/Cargo.toml`
@@ -216,7 +306,6 @@ edition = "2021"
 
 [dependencies]
 kuva = { version = "=0.6.0", features = ["png", "pdf", "embed_font"] }
-
 ```
 
 `benchmarks/charts-rs-bench/Cargo.toml`
@@ -229,7 +318,6 @@ edition = "2021"
 
 [dependencies]
 charts-rs = { version = "=2.9.0", features = ["png", "pdf"] }
-
 ```
 
 `benchmarks/ggplot-rs-bench/Cargo.toml`
@@ -242,8 +330,9 @@ edition = "2021"
 
 [dependencies]
 ggplot-rs = { version = "=0.78.1", features = ["png", "pdf"] }
-
 ```
+
+### Benchmark runners
 
 `benchmarks/charton-bench/src/main.rs`
 
@@ -358,7 +447,6 @@ fn main() {
         Err(e) => { println!("ERR\t{}", e.replace(['\t','\n'], " ")); std::process::exit(1); }
     }
 }
-
 ```
 
 `benchmarks/kuva-bench/src/main.rs`
@@ -445,7 +533,6 @@ fn main() {
         Err(e) => { println!("ERR\t{}", e.replace(['\t','\n'], " ")); std::process::exit(1); }
     }
 }
-
 ```
 
 `benchmarks/charts-rs-bench/src/main.rs`
@@ -568,7 +655,6 @@ fn main() {
         Err(e) => { println!("ERR\t{}", e.replace(['\t','\n'], " ")); std::process::exit(1); }
     }
 }
-
 ```
 
 `benchmarks/ggplot-rs-bench/src/main.rs`
@@ -667,8 +753,9 @@ fn main() {
         Err(e) => { println!("ERR\t{}", e.replace(['\t','\n'], " ")); std::process::exit(1); }
     }
 }
-
 ```
+
+### Orchestration scripts
 
 `benchmarks/mpl_bench.py`
 
@@ -743,7 +830,6 @@ def main():
     print(f"RESULT\t{ms:.3f}\t{len(b)}")
 
 main()
-
 ```
 
 `benchmarks/run.py`
@@ -832,6 +918,5 @@ def main():
                         print(f"{lib:10s} {chart:16s} n={n:<7d} {fmt:4s} {status:7s} {rec.get('ms','')} ms {rec.get('bytes','')} B", flush=True)
 
 main()
-
 ```
 
