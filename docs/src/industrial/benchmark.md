@@ -25,7 +25,7 @@ This section records a comparison benchmark of charton 0.10.1 against plotters 0
 - **Data generation**: produced in memory from a fixed index hash (SplitMix64), with no files written; every library receives exactly the same values. Data generation is not included in the timing.
 - **Timing scope**: starts with building the chart from the shared in-memory arrays (including any library-specific data container), and includes chart construction, statistics (histogram binning, box plot statistics), layout, rendering and encoding into in-memory bytes, ending when the result bytes are obtained. It excludes process startup, dependency import, random data generation and disk writes.
 - **Repetitions and statistics**: each timed run is a fresh subprocess that performs one warm-up render and then the timed render. `n <= 10,000` uses the median of 5 runs, `n = 100,000` the median of 3 runs, and `n = 500,000` / `1,000,000` are single runs (charton's large wgpu cases use 5 runs and a median). Each case has a timeout; none fired in this run. Absolute times are specific to this machine, and the 500,000/1,000,000 entries for non-wgpu backends are single-run values and should be treated as indicative.
-- **Units**: all values in the tables are milliseconds (ms), rounded for readability (two decimals below 10 ms, one decimal below 100 ms, integers above). `ERR` means the library itself returned an error.
+- **Units**: all timing values are in milliseconds (ms), rounded for readability (two decimals below 10 ms, one decimal below 100 ms, integers above). `ERR` means the library itself returned an error.
 - **Backend notes**:
   - `wgpu` is available only in charton; the other libraries have no wgpu backend and therefore do not appear in the wgpu section. The wgpu values are the time of a single warmed `render -> RGBA` readback frame (800x600x4 bytes) reusing the device, excluding device and pipeline initialization.
   - charton / kuva / ggplot-rs / matplotlib call their default in-memory output APIs for SVG, PNG and PDF. ggplot-rs uses its default features: the plotters backend drives its SVG and PNG output, while PDF uses the built-in backend.
@@ -40,7 +40,7 @@ Results are shown as a winner summary followed by detailed timings grouped by ou
 
 ### Winner summary
 
-A condition is one output format combined with one chart type (wgpu is collapsed into one row because only charton provides it). A ✅ marks the library that was fastest at the most data sizes within that condition, with ties sharing the mark; a library can therefore win individual data sizes without winning a condition. "Case wins" counts the individual format x chart x size cases won out of all 120 cases (shared ties are counted for both libraries).
+A condition is one output format combined with one chart type (wgpu is collapsed into one row because only charton provides it). A ✅ marks the library that was fastest at the most data sizes within that condition, with ties sharing the mark; a library can therefore win individual data sizes without winning a condition. "Case wins" counts the individual format x chart x size cases won across the 120 cases. Ties are counted for both libraries, so the totals sum to 122: two cases are ties (SVG line at 1,000 points, charton and kuva both 0.14 ms; SVG box plot at 100 points, kuva and charts-rs both 0.02 ms).
 
 | Condition | charton | plotters | kuva | charts-rs | ggplot-rs | matplotlib |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -60,7 +60,7 @@ A condition is one output format combined with one chart type (wgpu is collapsed
 | PDF histogram | ✅ |  |  |  |  |  |
 | PDF box plot |  |  |  | ✅ |  |  |
 | wgpu (all) | ✅ |  |  |  |  |  |
-| Case wins (of 120) | 72 | 31 | 6 | 6 | 4 | 3 |
+| Case wins (ties shared; total 122) | 72 | 31 | 6 | 6 | 4 | 3 |
 
 ### SVG
 
