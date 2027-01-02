@@ -11,6 +11,7 @@
 [![Documentation](https://docs.rs/charton/badge.svg)](https://docs.rs/charton)
 [![Build Status](https://github.com/wangjiawen2013/charton/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjiawen2013/charton/actions)
 [![License](https://img.shields.io/badge/license-Apache2.0-blue.svg)](LICENSE)
+[![Glama MCP server](https://glama.ai/mcp/servers/wangjiawen2013/charton/badges/score.svg)](https://glama.ai/mcp/servers/wangjiawen2013/charton)
 
 <p align="center">
   <b>意到图成</b><br>
@@ -132,6 +133,8 @@ open points.csv | to json | charton point - -x x -y y                 # 在终�
 同一个二进制也可作为 MCP 服务：把客户端指向 charton，Agent 就得到九个工具来查看数据、
 发现能力、校验和出图——工具与协议说明见
 [CLI README](charton-cli/README.md#mcp-server)。
+
+已收录于 [Glama](https://glama.ai/mcp/servers/wangjiawen2013/charton)。
 
 ```json
 {
