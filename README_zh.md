@@ -26,6 +26,8 @@ Charton 的声明式 API 灵感来自 [Altair](https://altair-viz.github.io/)，
 [Polars](https://github.com/pola-rs/polars) 的 DataFrame。它既可在 CPU 上渲染，
 也可通过 wgpu 在 GPU 上运行。
 
+Charton 非常快。基准测试结果见[这里](https://github.com/wangjiawen2013/charton/blob/main/docs/src/industrial/benchmark.md)。
+
 <table>
     <tr>
         <td><img src="docs/src/images/grid_line.svg" alt="Grid Lines" /><p align="center">Grid Lines</p></td>
