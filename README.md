@@ -28,6 +28,9 @@ implementation — not a port — with its own `Dataset` table type; it also
 accepts [Polars](https://github.com/pola-rs/polars) DataFrames. It renders on the
 CPU, or on the GPU through wgpu.
 
+Charton is blazing fast. See the
+[benchmark results](https://github.com/wangjiawen2013/charton/blob/main/docs/src/industrial/benchmark.md).
+
 <table>
     <tr>
         <td><img src="docs/src/images/grid_line.svg" alt="Grid Lines" /><p align="center">Grid Lines</p></td>
