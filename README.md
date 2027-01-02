@@ -11,6 +11,7 @@
 [![Documentation](https://docs.rs/charton/badge.svg)](https://docs.rs/charton)
 [![Build Status](https://github.com/wangjiawen2013/charton/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjiawen2013/charton/actions)
 [![License](https://img.shields.io/badge/license-Apache2.0-blue.svg)](LICENSE)
+[![Glama MCP server](https://glama.ai/mcp/servers/wangjiawen2013/charton/badges/score.svg)](https://glama.ai/mcp/servers/wangjiawen2013/charton)
 
 <p align="center">
   <b>Chart like You Mean It</b><br>
@@ -137,6 +138,8 @@ open points.csv | to json | charton point - -x x -y y                 # draw it 
 The same binary as an MCP server: point your client at charton and the agent
 gets nine tools to describe, discover, validate and render charts — tool and
 protocol reference in the [CLI README](charton-cli/README.md#mcp-server).
+
+Listed on [Glama](https://glama.ai/mcp/servers/wangjiawen2013/charton).
 
 ```json
 {
