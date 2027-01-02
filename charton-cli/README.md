@@ -4,6 +4,10 @@
 a table (CSV, TSV, JSON or GeoJSON) into a chart in the terminal or saves it as
 SVG, PNG or PDF.
 
+<p align="center">
+  <img src="assets/nushell-demo.gif" alt="charton drawing a bubble chart inline in the terminal" />
+</p>
+
 ## Install
 
 Prebuilt binaries are published for Linux x64, Windows x64 and Apple Silicon:
